@@ -1,0 +1,36 @@
+{
+    "name": "droost/cockpit",
+    "type": "project",
+    "description": "The Droost Cockpit: one MySQL database that owns the tickets, the runs and what is known for the projects droost works on, served to desktop apps and agents as an MCP server. Plain PHP, no runtime packages.",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": "^8.3",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*"
+    },
+    "require-dev": {
+        "drupal/coder": "^8.3.31",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpunit/phpunit": "^11.5 || ^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Droost\\Cockpit\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Droost\\Cockpit\\Tests\\": "tests/"
+        }
+    },
+    "bin": ["bin/cockpit"],
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        }
+    }
+}

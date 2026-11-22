@@ -1,0 +1,17 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * @file
+ * The `cockpit` command. See `cockpit help`.
+ */
+
+declare(strict_types=1);
+
+use Droost\Cockpit\Cli\Application;
+use Droost\Cockpit\Cockpit;
+
+require dirname(__DIR__) . '/src/autoload.php';
+
+$application = new Application(static fn (): Cockpit => Cockpit::boot());
+exit($application->run(array_slice($argv, 1)));
