@@ -14,9 +14,15 @@ project="${DDEV_SITENAME}"
 command="${1:-status}"
 [ $# -gt 0 ] && shift
 
+# The project's droost, when it has one: its brief becomes the project's facts.
+droost=""
+for candidate in /var/www/html/tools/droost/vendor/bin/droost /var/www/html/vendor/bin/droost; do
+  if [ -x "$candidate" ]; then droost="--droost=$candidate"; break; fi
+done
+
 case "$command" in
   setup)
-    php "$cockpit" setup "$project" --dir=/var/www/html --env-file=/var/www/html/.ddev/droost-cockpit/seat.env "$@"
+    php "$cockpit" setup "$project" --dir=/var/www/html --env-file=/var/www/html/.ddev/droost-cockpit/seat.env $droost "$@"
     echo
     echo "Next: ddev restart (so droost sees its token), then ddev cockpit connect."
     ;;
@@ -27,7 +33,7 @@ case "$command" in
     php "$cockpit" ticket:import "$project" "/var/www/html/${1:-droost/tickets}"
     ;;
   project:sync)
-    php "$cockpit" project:sync "$project" /var/www/html
+    php "$cockpit" project:sync "$project" /var/www/html $droost
     ;;
   ticket:list)
     php "$cockpit" ticket:list "$project" "$@"

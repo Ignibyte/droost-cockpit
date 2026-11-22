@@ -26,14 +26,16 @@ final class Application {
 
       status                               the cockpit, its schema, its projects
       migrate                              bring the database to this code's schema
-      setup <slug> [--dir=…] [--env-file=…] [--name=…]
+      setup <slug> [--dir=…] [--env-file=…] [--name=…] [--droost=…]
                                            one project ready to use: the project, a manager's seat
                                            (desk), an agent's seat, its documents, and the agent's
                                            token written to the env file for droost to read
 
       project:add <slug> [--name=…] [--description=…] [--repo=…] [--prefix=TICKET]
       project:list
-      project:sync <slug> <dir>            keep the project's AGENTS.md, droost wiki and lever file
+      project:sync <slug> <dir> [--droost=<its droost command>]
+                                           keep the project's AGENTS.md, droost wiki and lever file,
+                                           and with --droost its facts from `droost brief`
       ticket:import <slug> <dir>           bring in a folder of droost Markdown tickets (droost/tickets)
       ticket:list <slug> [--status=…]
 
@@ -151,7 +153,7 @@ final class Application {
         return 0;
 
       case 'project:sync':
-        return $this->sync($args[0] ?? '', $args[1] ?? '');
+        return $this->sync($args[0] ?? '', $args[1] ?? '', $options['droost'] ?? '');
 
       case 'ticket:import':
         return $this->import($args[0] ?? '', $args[1] ?? '');
@@ -321,7 +323,7 @@ final class Application {
       }
     }
     if ($dir !== '' && is_dir($dir)) {
-      $this->sync($slug, $dir);
+      $this->sync($slug, $dir, $options['droost'] ?? '');
     }
     return 0;
   }
@@ -351,8 +353,11 @@ final class Application {
 
   /**
    * Keeps a project's own account of itself: the files an agent reads.
+   *
+   * With the project's droost command, its brief (Drupal and PHP versions,
+   * custom code, house rules) becomes the project's facts.
    */
-  private function sync(string $slug, string $dir): int {
+  private function sync(string $slug, string $dir, string $droost = ''): int {
     $cockpit = $this->cockpit();
     $project = $cockpit->projects->id($slug);
     $dir = rtrim($dir, '/');
@@ -395,7 +400,51 @@ final class Application {
     }
     $removed = $cockpit->knowledge->pruneDocuments($project, $kept);
     $this->say(sprintf('%s: %d document(s), %d changed, %d removed.', $slug, count($kept), $changed, $removed));
+    if ($droost !== '') {
+      $this->brief($slug, $dir, $droost);
+    }
     return 0;
+  }
+
+  /**
+   * Reads `droost brief` in a project and keeps what it says as facts.
+   *
+   * A brief that cannot be read is said on stderr and changes nothing: the
+   * documents are kept either way.
+   */
+  private function brief(string $slug, string $dir, string $droost): void {
+    $process = proc_open([$droost, 'brief'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $dir);
+    if (!is_resource($process)) {
+      fwrite($this->err, sprintf("could not run %s brief.\n", $droost));
+      return;
+    }
+    $output = (string) stream_get_contents($pipes[1]);
+    proc_close($process);
+    $data = Json::record(Json::object($output)['data'] ?? NULL);
+    if ($data === []) {
+      fwrite($this->err, sprintf("%s brief answered no facts.\n", $droost));
+      return;
+    }
+    $facts = [];
+    $known = [
+      'drupal',
+      'php',
+      'docroot',
+      'custom',
+      'contrib_count',
+      'enabled_count',
+      'house_rules',
+      'code_index',
+      'wiki_pages',
+    ];
+    foreach ($known as $key) {
+      if (array_key_exists($key, $data)) {
+        $facts[$key] = $data[$key];
+      }
+    }
+    $facts['facts_as_of'] = gmdate('Y-m-d\TH:i:s\Z');
+    $this->cockpit()->projects->update($slug, ['facts' => $facts]);
+    $this->say(sprintf('%s: facts from droost brief (Drupal %s, PHP %s).', $slug, Json::string($data, 'drupal', '?'), Json::string($data, 'php', '?')));
   }
 
   /**

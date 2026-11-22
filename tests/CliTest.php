@@ -93,6 +93,27 @@ final class CliTest extends CockpitTestCase {
   }
 
   /**
+   * A project's droost brief becomes its facts.
+   */
+  public function testDroostBriefBecomesFacts(): void {
+    $this->project();
+    $fixtures = __DIR__ . '/fixtures';
+
+    $synced = $this->cockpit(['project:sync', 'demo', $fixtures . '/project', '--droost=' . $fixtures . '/droost-brief']);
+    $missing = $this->cockpit(['project:sync', 'demo', $fixtures . '/project', '--droost=/bin/false']);
+
+    self::assertSame(0, $synced['exit'], $synced['err']);
+    self::assertStringContainsString('demo: facts from droost brief (Drupal 11.4.13, PHP 8.4.18).', $synced['out']);
+    $facts = $this->cockpit->projects->get('demo')['facts'];
+    self::assertSame('11.4.13', self::dig($facts, 'drupal'));
+    self::assertSame(['HR1: New markup lives in an SDC component'], self::dig($facts, 'house_rules'));
+    self::assertSame(158, self::dig($facts, 'contrib_count'));
+    self::assertIsArray($facts);
+    self::assertArrayNotHasKey('something_new', $facts, 'only the facts the cockpit knows are kept');
+    self::assertSame([0, "/bin/false brief answered no facts.\n"], [$missing['exit'], $missing['err']]);
+  }
+
+  /**
    * Markdown tickets come in with their numbers, states and text.
    */
   public function testMarkdownTicketsAreImported(): void {

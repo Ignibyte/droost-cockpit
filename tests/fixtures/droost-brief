@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for a project's droost: answers `brief` as droost does.
+cat <<'JSON'
+{"success": true, "message": "Drupal 11.4.13, PHP 8.4.18.", "data": {"drupal": "11.4.13", "php": "8.4.18", "docroot": "/var/www/html/web", "custom": [], "contrib_count": 158, "enabled_count": null, "house_rules": ["HR1: New markup lives in an SDC component"], "code_index": "built", "wiki_pages": 0, "something_new": true}}
+JSON
