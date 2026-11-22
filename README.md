@@ -41,9 +41,11 @@ ddev cockpit connect                      # what to paste into Claude Desktop an
 ```
 
 `ddev cockpit setup` can be run again: it adds what is missing and changes
-nothing else. It also keeps the project's own account of itself (AGENTS.md,
-`droost/wiki`, `droost/droost.yml`), which `ddev cockpit project:sync`
-refreshes.
+nothing else. It also keeps the project's own account of itself: its files
+(AGENTS.md, `droost/wiki`, `droost/droost.yml`) as documents, and, when the
+project has droost, what `droost brief` says (Drupal and PHP versions,
+custom code, house rules) as the project's facts. `ddev cockpit
+project:sync` refreshes both.
 
 To give droost its tickets from the cockpit, add to `droost/droost.yml`:
 
@@ -183,6 +185,8 @@ anything.
   project or for all. An entry is never rewritten by another seat; a newer
   one supersedes it and both stay.
 - **Documents**: a project's own files as it last sent them.
+- **Facts**: short and structured, on the project (`project_get`): what
+  `droost brief` says, and what a manager adds with `project_update`.
 - **Runs**: every event droost relayed, and from them where each run is,
   which gates are failing, and how it ended.
 
