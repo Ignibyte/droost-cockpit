@@ -66,11 +66,17 @@ What the add-on adds to the project:
 | a web daemon | PHP's own server in the web container, on port 8787 |
 | `https://<project>.ddev.site:8787` | the cockpit, through ddev's router (`http://127.0.0.1:8787` inside the container) |
 | `ddev cockpit …` | the cockpit's command |
+| `ddev cockpit-runner …` | optional: starts an agent for each ticket handed to the agent seat (below) |
 | `.ddev/droost-cockpit/` | the cockpit's code, and `seat.env` (ignored by git) with the agent seat's token |
 
 The cockpit has a database of its own, and not a schema in the project's
 `db`, because `ddev snapshot restore` and `ddev import-db` put the site's
 database back to an earlier state, and the tickets must not go back with it.
+
+Installing it again updates the code and keeps the database and the seat's
+token. `ddev add-on remove droost-cockpit` takes the files out and keeps
+the database volume, as does `ddev delete`; the volume is removed with
+`docker volume rm droost-cockpit-db-<project>`.
 
 ## Connect a desktop app
 
@@ -191,13 +197,39 @@ mode `droost ticket list`, `show` and `new` ask the cockpit, `droost ticket
 move` is refused ("move tickets in the cockpit"), and every event a run
 writes is posted here.
 
-Three routes are this cockpit's own, which `/v1` allows a server to add:
+Six routes are this cockpit's own, which `/v1` allows a server to add:
 
 | Method | Path | |
 |---|---|---|
+| GET | `/seat` | whose token this is: `{"seat": {name, role, project}}` |
+| POST | `/items/{id}/comments` | `{"text": "…"}`: a line on the ticket's log |
+| POST | `/items/{id}/release` | `{"reason": "…"}`: the seat lets go of a ticket it holds |
 | GET | `/answers` | the answers a person gave here that the project has not taken |
 | POST | `/answers/{id}/delivered` | the project took one |
 | PUT | `/documents` | `{"documents": [{"path", "body"}], "prune": bool}`: the project's own files |
+
+## Start an agent for a ticket (optional)
+
+A manager hands a ticket to a seat. An agent already in that seat sees it
+(`ticket_mine`). To have one started instead, a person runs the runner in a
+terminal on the machine where the agent's command is, and keeps it open:
+
+```bash
+ddev cockpit-runner --command='claude -p "Build ticket {ticket} with droost."'
+```
+
+It sits in the project's agent seat, takes the ready tickets handed to that
+seat one at a time, and runs the command for each, in the project's
+directory, with `COCKPIT_TICKET` and `COCKPIT_TICKET_TITLE` set. It moves
+nothing: the agent runs droost, and the run moves the ticket. A ticket that
+is still `ready` when its command ends started no run, so the runner lets
+go of it, with why, and no runner starts it again until a person hands it
+over again.
+
+The command is the person's, and so is what it lets the agent do. The
+runner is the host's PHP (`php .ddev/droost-cockpit/bin/cockpit-runner
+--help` for a cockpit that is not under ddev: `--url`, `--token-file`,
+`--dir`, `--interval`, `--once`).
 
 ## Run it somewhere else
 
@@ -237,9 +269,9 @@ The tests empty the `cockpit_test` database and nothing else.
 
 ## What is not built
 
-- **Starting an agent.** A manager hands a ticket to a seat, and the agent
-  in that seat sees it (`ticket_mine`). Nothing here starts the agent: a
-  person opens the session, or picks the `work_next` prompt.
+- **A real agent started by the runner.** The runner was run with a
+  command that only writes a file. It has not been run with `claude -p` or
+  `codex exec` through a whole ticket.
 - **Taking an answer back to the project.** `question_answer` records the
   answer and `/answers` serves it, but droost does not fetch it yet. Until
   it does, the person's answer is typed in the project's terminal

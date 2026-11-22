@@ -48,11 +48,17 @@ and the Drupal site that hosted the pages.
 | Notes a worker leaves for the next one | `knowledge`, for every seat |
 | Specs | a knowledge entry of kind `spec` |
 
+| New | |
+|---|---|
+| The runner | optional, beside the project: a person's own command, started for each ready ticket handed to the agent seat. What the bridge and tmux did, without typing into a terminal |
+| Ticket import | droost's Markdown tickets come in with their numbers and states |
+| Documents | a project's AGENTS.md, droost wiki and lever file, kept and searched with the entries |
+
 | Dropped | Why |
 |---|---|
 | The Drupal host, its entities, Views, permissions, recipes | the owner's direction |
 | The web workspace and its live stream | the desktop app is the workspace |
-| The bridge, tmux and typed triggers | the desktop app starts and steers its own agents |
+| The bridge, tmux and typed triggers | the desktop app starts and steers its own agents, or the runner starts a person's command |
 | The mailbox | a ticket handed to a seat, and its log, carry what the mail did |
 | Worktrees, snapshots, the design upload | site-builder features, not the ticket hub. Not judged unwanted: not rebuilt yet |
 | The remote-agent API | an agent on another host is a seat with a token over HTTP |
@@ -141,22 +147,38 @@ On 2026-11-22, on this machine:
   seen" time shows. A model turn could not be run: Codex's sign-in on this
   machine had expired.
 
+- The suite ran on MySQL 8.4 and, once, on MariaDB 11.8.
+- The add-on was installed from nothing into a new ddev project, set up,
+  removed, and installed over itself in `droost-cms-latest`.
+- The runner ran on the host from `ddev cockpit-runner` with a command
+  that only writes a file: it ran in the project's directory for the
+  ticket handed to the agent seat, and a second runner found nothing to
+  start.
+
 Not run: Claude Desktop itself (it is a window; the stdio lines are the
-ones Claude Code and the Inspector used), a cockpit on another machine,
-and a whole droost run through to `review` against the cockpit.
+ones Claude Code and the Inspector used), a cockpit on another machine, a
+whole droost run through to `review` against the cockpit, and the runner
+with a real agent's command.
 
 ## The owner's to decide
 
 1. **Where it lives.** A repository of its own, as here, or inside
    droost/workflow.
-2. **Starting agents.** Whether the cockpit should start an agent for a
-   ticket handed to a seat (a runner beside the project that calls
-   `claude -p` or `codex exec`), or whether that stays with the desktop
-   app.
-3. **Answers back to the project.** The cockpit serves them at
-   `/answers`. Taking them into a run is droost's (`droost
-   workflow:answer` is the operator's verb), so the fetch belongs in
-   droost/workflow.
+2. **Starting agents.** The runner is there and off until a person
+   starts it. It runs whatever command it is given, so what an unattended
+   agent may do is set by that command's own flags. Whether a command
+   should ship as the default, and with which permissions, is not decided
+   here.
+3. **Answers back to the project.** The cockpit records the answer and
+   serves it at `/answers`, and nothing takes it into the run. This was
+   left unbuilt on purpose. `droost workflow:answer` records a HUMAN's
+   decision and droost accepts it only from a terminal. A manager's seat
+   is a model acting for the person, so a relay that typed the cockpit's
+   answer into that command would let a model's words be recorded as the
+   person's whenever the desktop app did not ask them first. Where that
+   line sits is the owner's: the relay could require the person's
+   desktop app to have asked, or the answer could stay typed in the
+   terminal as now.
 4. **The site-builder features** of the Drupal cockpit: worktrees,
    snapshots, the design upload and intake. Each could be tools here.
 5. **Sign-in for a remote cockpit.** Bearer tokens work for Codex and

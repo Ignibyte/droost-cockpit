@@ -35,6 +35,21 @@ $fail = static function (string $line): never {
   exit(2);
 };
 
+if (isset($options['help'])) {
+  fwrite(STDOUT, <<<'TEXT'
+    cockpit-runner --command='<what starts an agent>' [options]
+
+      --command=…      run for each ready ticket handed to this seat; {ticket} is the
+                       ticket's id, and COCKPIT_TICKET and COCKPIT_TICKET_TITLE are set
+      --dir=…          where the command runs: the project (default: here)
+      --url=…          the cockpit's origin (default: DROOST_COCKPIT_URL)
+      --token-file=…   an env file with DROOST_COCKPIT_TOKEN (default: that variable)
+      --interval=20    seconds between looks
+      --once           look once: exit 0 when a ticket was started, 1 when none waited
+
+    TEXT);
+  exit(0);
+}
 $command = $options['command'] ?? '';
 if ($command === '') {
   $fail('give the command that starts an agent: --command=\'claude -p "Build ticket {ticket} with droost."\'');

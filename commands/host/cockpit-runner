@@ -2,7 +2,7 @@
 #ddev-generated
 ## Description: Start an agent for each ready ticket handed to this project's agent seat
 ## Usage: cockpit-runner --command='<what starts an agent; {ticket} is the ticket id>' [--once] [--interval=20]
-## Example: ddev cockpit-runner --command='claude -p "Build ticket {ticket} with droost: droost workflow:run --ticket={ticket}"'
+## Example: ddev cockpit-runner --command='claude -p "Build ticket {ticket} with droost."'
 
 # Runs on the host, where the agent's command is, with the host's PHP. It
 # sits in the project's agent seat (the token `ddev cockpit setup` wrote)

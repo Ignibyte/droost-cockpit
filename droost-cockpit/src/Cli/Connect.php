@@ -73,8 +73,13 @@ final class Connect {
       $out[] = '  work_item:';
       $out[] = '    provider: droost_cockpit';
       $out[] = '    cockpit: { url_env: DROOST_COCKPIT_URL, token_env: DROOST_COCKPIT_TOKEN }';
-      $out[] = sprintf('  export DROOST_COCKPIT_URL=%s', $url);
-      $out[] = sprintf('  export DROOST_COCKPIT_TOKEN=%s', $token);
+      if ($container !== '') {
+        $out[] = 'The add-on sets both variables in the web container, where droost runs.';
+      }
+      else {
+        $out[] = sprintf('  export DROOST_COCKPIT_URL=%s', $url);
+        $out[] = sprintf('  export DROOST_COCKPIT_TOKEN=%s', $token);
+      }
     }
     return implode("\n", $out);
   }
