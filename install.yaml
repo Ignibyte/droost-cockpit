@@ -1,0 +1,61 @@
+# The Droost Cockpit as a ddev add-on: `ddev add-on get <this directory or
+# repository>`, then `ddev restart` and `ddev cockpit setup`. See README.md.
+name: droost-cockpit
+ddev_version_constraint: '>= v1.24.0'
+
+pre_install_actions:
+  - |
+    #ddev-description:Refuse to install beside the Drupal cockpit
+    # The add-on this one replaces (ddev-droost-cockpit, name `cockpit`) also
+    # has a `ddev cockpit` command and a `cockpit` service. Pre-install
+    # actions run from the project root.
+    if [ -f .ddev/docker-compose.cockpit.yaml ]; then
+      echo "droost-cockpit: the Drupal cockpit's add-on is installed here. Remove it first: ddev add-on remove cockpit" >&2
+      exit 1
+    fi
+
+  - |
+    #ddev-description:Clear the cockpit's code from an earlier install
+    # ddev leaves a file alone when it has no ddev marker, and the cockpit's
+    # PHP has none, so an update would keep the old code. The four code
+    # folders are removed here and copied fresh below. seat.env, the agent
+    # seat's token, is not in them and stays.
+    if [ -n "${DDEV_APPROOT:-}" ] && [ -d "${DDEV_APPROOT}/.ddev/droost-cockpit" ]; then
+      for part in bin migrations public src; do
+        rm -rf "${DDEV_APPROOT}/.ddev/droost-cockpit/${part}"
+      done
+    fi
+
+project_files:
+  - config.droost-cockpit.yaml
+  - docker-compose.droost-cockpit.yaml
+  - commands/web/cockpit
+  - commands/host/cockpit-runner
+  - droost-cockpit/.gitignore
+  - droost-cockpit/bin
+  - droost-cockpit/migrations
+  - droost-cockpit/public
+  - droost-cockpit/src
+
+post_install_actions:
+  - |
+    #ddev-description:Say what to do next
+    echo "droost-cockpit: installed. Next:"
+    echo "  ddev restart            # starts the cockpit's MySQL and its web daemon"
+    echo "  ddev cockpit setup      # the project, a manager's seat and an agent's seat"
+    echo "  ddev cockpit connect    # what to paste into Claude Desktop and Codex"
+
+removal_actions:
+  - |
+    #ddev-description:Keep the cockpit's database, and say how to remove it
+    echo "droost-cockpit: removed. Its database is kept in the volume droost-cockpit-db-${DDEV_SITENAME}."
+    echo "To delete the tickets too: ddev stop && docker volume rm droost-cockpit-db-${DDEV_SITENAME}"
+  - |
+    #ddev-description:Remove the cockpit's code and the agent seat's token
+    if [ -n "${DDEV_APPROOT:-}" ] && [ -d "${DDEV_APPROOT}/.ddev/droost-cockpit" ]; then
+      for part in bin migrations public src; do
+        rm -rf "${DDEV_APPROOT}/.ddev/droost-cockpit/${part}"
+      done
+      rm -f "${DDEV_APPROOT}/.ddev/droost-cockpit/seat.env" "${DDEV_APPROOT}/.ddev/droost-cockpit/.gitignore"
+      rmdir "${DDEV_APPROOT}/.ddev/droost-cockpit" 2>/dev/null || true
+    fi

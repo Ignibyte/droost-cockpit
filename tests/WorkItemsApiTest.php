@@ -7,7 +7,9 @@ namespace Droost\Cockpit\Tests;
 use Droost\Cockpit\Domain\Seat;
 
 /**
- * `/work-items/v1` as droost/workflow's docs/cockpit-provider-api.md has it.
+ * The API at `/work-items/v1`.
+ *
+ * It is tested as droost/workflow's docs/cockpit-provider-api.md has it.
  */
 final class WorkItemsApiTest extends CockpitTestCase {
 
@@ -28,7 +30,7 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * A revoked seat's token stops working.
    */
-  public function testARevokedTokenIsRefused(): void {
+  public function testRevokedTokenIsRefused(): void {
     $token = $this->token('agent', Seat::AGENT, $this->project());
     self::assertSame(200, $this->request('GET', self::BASE . '/items', $token)->status);
     $this->cockpit->seats->revoke('agent');
@@ -38,10 +40,14 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * POST /items files a ticket in backlog, numbered one after the last.
    */
-  public function testATicketIsFiledInBacklog(): void {
+  public function testTicketIsFiledInBacklog(): void {
     $token = $this->token('agent', Seat::AGENT, $this->project());
 
-    $first = $this->request('POST', self::BASE . '/items', $token, ['title' => 'A news listing', 'type' => 'feature', 'body' => 'Build it.']);
+    $first = $this->request('POST', self::BASE . '/items', $token, [
+      'title' => 'A news listing',
+      'type' => 'feature',
+      'body' => 'Build it.',
+    ]);
     $second = $this->request('POST', self::BASE . '/items', $token, ['title' => 'Fix the footer', 'type' => 'bug']);
 
     self::assertSame(201, $first->status);
@@ -63,7 +69,7 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * A ticket with no title or no type is 400, and nothing is filed.
    */
-  public function testATicketNeedsATitleAndAType(): void {
+  public function testTicketNeedsTitleAndType(): void {
     $token = $this->token('agent', Seat::AGENT, $this->project());
 
     self::assertSame(400, $this->request('POST', self::BASE . '/items', $token, ['title' => 'No type'])->status);
@@ -116,7 +122,7 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * A seat reads its own project's tickets and no other's.
    */
-  public function testASeatSeesOnlyItsProject(): void {
+  public function testSeatSeesOnlyItsProject(): void {
     $one = $this->project('one');
     $two = $this->project('two');
     $this->cockpit->tickets->create($one, 'In one', 'feature');
@@ -132,7 +138,7 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * A manager bound to no project is 403 until it names one.
    */
-  public function testAManagerOfEveryProjectNamesOne(): void {
+  public function testManagerOfEveryProjectNamesOne(): void {
     $project = $this->project('one');
     $this->cockpit->tickets->create($project, 'In one', 'feature');
     $token = $this->token('desk', Seat::MANAGER, NULL);
@@ -148,7 +154,10 @@ final class WorkItemsApiTest extends CockpitTestCase {
   public function testEventsAreStoredOnceEach(): void {
     $project = $this->project();
     $token = $this->token('agent', Seat::AGENT, $project);
-    $events = [self::event(1, 'run.started', ['preset' => 'standard']), self::event(2, 'phase.began', ['phase' => 'plan'])];
+    $events = [
+      self::event(1, 'run.started', ['preset' => 'standard']),
+      self::event(2, 'phase.began', ['phase' => 'plan']),
+    ];
 
     $first = $this->request('POST', self::BASE . '/events', $token, ['events' => $events]);
     $again = $this->request('POST', self::BASE . '/events', $token, ['events' => array_merge($events, [self::event(3, 'phase.ended', ['phase' => 'plan'])])]);
@@ -163,7 +172,7 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * What is not a list of events is 400, and a bad batch stores none of it.
    */
-  public function testABadBatchIsRefusedWhole(): void {
+  public function testBadBatchIsRefusedWhole(): void {
     $project = $this->project();
     $token = $this->token('agent', Seat::AGENT, $project);
 
@@ -178,7 +187,7 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * More than 100 events, or more than 256 KiB of them, is 413.
    */
-  public function testABatchOverTheLimitsIsRefused(): void {
+  public function testBatchOverTheLimitsIsRefused(): void {
     $token = $this->token('agent', Seat::AGENT, $this->project());
     $many = [];
     for ($i = 1; $i <= 101; $i++) {
@@ -201,17 +210,26 @@ final class WorkItemsApiTest extends CockpitTestCase {
     $token = $this->token('agent', Seat::AGENT, $project);
     $desk = $this->manager();
     $this->request('POST', self::BASE . '/events', $token, [
-      'events' => [self::event(1, 'question.asked', ['question_id' => 'q-1', 'question' => ['question' => 'Which menu?', 'options' => ['Main', 'Footer']]])],
+      'events' => [
+        self::event(1, 'question.asked', [
+          'question_id' => 'q-1',
+          'question' => ['question' => 'Which menu?', 'options' => ['Main', 'Footer']],
+        ]),
+      ],
     ]);
     $question = $this->cockpit->runs->questions($project)[0];
 
     self::assertSame(['answers' => []], self::body($this->request('GET', self::BASE . '/answers', $token)));
-    $this->cockpit->runs->answer((int) $question['id'], 'Main', $desk);
-    $answers = self::body($this->request('GET', self::BASE . '/answers', $token))['answers'];
-    self::assertIsArray($answers);
-    self::assertSame(['q-1', 'Main', 'desk'], [$answers[0]['ref'], $answers[0]['answer'], $answers[0]['answered_by']]);
+    $id = self::whole($question['id']);
+    $this->cockpit->runs->answer($id, 'Main', $desk);
+    $answers = self::body($this->request('GET', self::BASE . '/answers', $token));
+    self::assertSame(['q-1', 'Main', 'desk'], [
+      self::dig($answers, 'answers', 0, 'ref'),
+      self::dig($answers, 'answers', 0, 'answer'),
+      self::dig($answers, 'answers', 0, 'answered_by'),
+    ]);
 
-    self::assertSame(200, $this->request('POST', self::BASE . '/answers/' . $question['id'] . '/delivered', $token)->status);
+    self::assertSame(200, $this->request('POST', self::BASE . '/answers/' . $id . '/delivered', $token)->status);
     self::assertSame(['answers' => []], self::body($this->request('GET', self::BASE . '/answers', $token)));
     self::assertSame(404, $this->request('POST', self::BASE . '/answers/999/delivered', $token)->status);
   }
@@ -219,15 +237,25 @@ final class WorkItemsApiTest extends CockpitTestCase {
   /**
    * PUT /documents keeps what a project sends, and prunes what it dropped.
    */
-  public function testAProjectSendsItsDocuments(): void {
+  public function testProjectSendsItsDocuments(): void {
     $project = $this->project();
     $token = $this->token('agent', Seat::AGENT, $project);
-    $send = fn (array $documents, bool $prune = FALSE) => self::body($this->request('PUT', self::BASE . '/documents', $token, ['documents' => $documents, 'prune' => $prune]));
+    $send = fn (array $documents, bool $prune = FALSE) => self::body($this->request('PUT', self::BASE . '/documents', $token, [
+      'documents' => $documents,
+      'prune' => $prune,
+    ]));
 
-    self::assertSame(['documents' => 2, 'changed' => 2, 'removed' => 0], $send([['path' => 'AGENTS.md', 'body' => 'Agents.'], ['path' => 'droost/wiki/site.md', 'body' => 'Site.']]));
-    self::assertSame(['documents' => 1, 'changed' => 0, 'removed' => 1], $send([['path' => 'AGENTS.md', 'body' => 'Agents.']], TRUE));
+    self::assertSame(['documents' => 2, 'changed' => 2, 'removed' => 0], $send([
+      ['path' => 'AGENTS.md', 'body' => 'Agents.'],
+      ['path' => 'droost/wiki/site.md', 'body' => 'Site.'],
+    ]));
+    self::assertSame(['documents' => 1, 'changed' => 0, 'removed' => 1], $send([
+      ['path' => 'AGENTS.md', 'body' => 'Agents.'],
+    ], TRUE));
     self::assertSame(['AGENTS.md'], array_column($this->cockpit->knowledge->documents($project), 'path'));
-    self::assertSame(400, $this->request('PUT', self::BASE . '/documents', $token, ['documents' => [['path' => '../etc/passwd', 'body' => 'x']]])->status);
+    self::assertSame(400, $this->request('PUT', self::BASE . '/documents', $token, [
+      'documents' => [['path' => '../etc/passwd', 'body' => 'x']],
+    ])->status);
   }
 
 }

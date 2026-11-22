@@ -16,7 +16,7 @@
   </testsuites>
   <source>
     <include>
-      <directory>src</directory>
+      <directory>droost-cockpit/src</directory>
     </include>
   </source>
 </phpunit>

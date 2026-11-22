@@ -1,0 +1,23 @@
+#ddev-generated
+# The Droost Cockpit's web daemon: PHP's own server, in the web container,
+# serving .ddev/droost-cockpit/public on port 8787.
+#
+#   https://<project>.ddev.site:8787/mcp             the MCP endpoint
+#   https://<project>.ddev.site:8787/work-items/v1   what droost speaks
+#   http://127.0.0.1:8787                            the same, from inside the container
+#
+# Four workers, so one slow request does not hold the rest.
+web_extra_daemons:
+  - name: droost-cockpit
+    command: "env PHP_CLI_SERVER_WORKERS=4 php -S 0.0.0.0:8787 -t /var/www/html/.ddev/droost-cockpit/public /var/www/html/.ddev/droost-cockpit/public/index.php"
+    directory: /var/www/html
+
+web_extra_exposed_ports:
+  - name: droost-cockpit
+    container_port: 8787
+    http_port: 8786
+    https_port: 8787
+
+hooks:
+  post-start:
+    - exec: php /var/www/html/.ddev/droost-cockpit/bin/cockpit migrate

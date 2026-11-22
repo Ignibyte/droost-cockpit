@@ -15,7 +15,7 @@ final class TicketsTest extends CockpitTestCase {
   /**
    * A manager moves a ticket along the table, and only along it.
    */
-  public function testAManagerMovesATicketAlongTheTable(): void {
+  public function testManagerMovesTicketAlongTheTable(): void {
     $project = $this->project();
     $desk = $this->manager();
     $this->cockpit->tickets->create($project, 'One', 'feature');
@@ -32,7 +32,7 @@ final class TicketsTest extends CockpitTestCase {
   /**
    * A move the table does not have is refused, and says where it can go.
    */
-  public function testAMoveOffTheTableIsRefused(): void {
+  public function testMoveOffTheTableIsRefused(): void {
     $project = $this->project();
     $desk = $this->manager();
     $this->cockpit->tickets->create($project, 'One', 'feature');
@@ -54,7 +54,7 @@ final class TicketsTest extends CockpitTestCase {
   /**
    * An agent's seat never moves a ticket, to any state.
    */
-  public function testAnAgentDoesNotMoveATicket(): void {
+  public function testAnAgentDoesNotMoveTicket(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $this->cockpit->tickets->create($project, 'One', 'feature');
@@ -114,7 +114,7 @@ final class TicketsTest extends CockpitTestCase {
   /**
    * A ticket another seat holds, or one not ready, is not claimed.
    */
-  public function testAHeldOrUnreadyTicketIsNotClaimed(): void {
+  public function testHeldOrUnreadyTicketIsNotClaimed(): void {
     $project = $this->project();
     $desk = $this->manager();
     $one = $this->agent($project, 'agent-one');
@@ -140,7 +140,7 @@ final class TicketsTest extends CockpitTestCase {
   /**
    * The holder lets go of its ticket; another agent's seat cannot.
    */
-  public function testOnlyTheHolderOrAManagerReleases(): void {
+  public function testOnlyTheHolderOrManagerReleases(): void {
     $project = $this->project();
     $desk = $this->manager();
     $one = $this->agent($project, 'agent-one');
@@ -195,7 +195,7 @@ final class TicketsTest extends CockpitTestCase {
   /**
    * Everything that happens to a ticket is in its log, in order.
    */
-  public function testATicketsLogSaysWhatHappened(): void {
+  public function testTicketsLogSaysWhatHappened(): void {
     $project = $this->project();
     $desk = $this->manager();
     $agent = $this->agent($project);
@@ -208,7 +208,11 @@ final class TicketsTest extends CockpitTestCase {
 
     self::assertSame(['created', 'moved', 'claimed', 'comment'], array_column($history, 'kind'));
     self::assertSame(['agent', 'desk', 'agent', 'agent'], array_column($history, 'actor'));
-    self::assertSame(['backlog', 'ready', 'the client asked for it'], [$history[1]['from'], $history[1]['to'], $history[1]['text']]);
+    self::assertSame(['backlog', 'ready', 'the client asked for it'], [
+      $history[1]['from'],
+      $history[1]['to'],
+      $history[1]['text'],
+    ]);
     self::assertSame('The menu block is in the header region.', $history[3]['text']);
   }
 

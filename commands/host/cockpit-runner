@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#ddev-generated
+## Description: Start an agent for each ready ticket handed to this project's agent seat
+## Usage: cockpit-runner --command='<what starts an agent; {ticket} is the ticket id>' [--once] [--interval=20]
+## Example: ddev cockpit-runner --command='claude -p "Build ticket {ticket} with droost: droost workflow:run --ticket={ticket}"'
+
+# Runs on the host, where the agent's command is, with the host's PHP. It
+# sits in the project's agent seat (the token `ddev cockpit setup` wrote)
+# and reaches the cockpit on its plain-HTTP port, which needs no CA.
+
+set -eu
+if ! command -v php >/dev/null 2>&1; then
+  echo "cockpit-runner needs PHP on this machine: it runs here, beside the agent's command, and not in the container." >&2
+  exit 1
+fi
+exec php "${DDEV_APPROOT}/.ddev/droost-cockpit/bin/cockpit-runner" \
+  --dir="${DDEV_APPROOT}" \
+  --url="http://${DDEV_HOSTNAME%%,*}:8786" \
+  --token-file="${DDEV_APPROOT}/.ddev/droost-cockpit/seat.env" \
+  "$@"

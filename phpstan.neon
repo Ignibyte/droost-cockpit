@@ -1,0 +1,12 @@
+includes:
+  - vendor/phpstan/phpstan-phpunit/extension.neon
+  - vendor/phpstan/phpstan-phpunit/rules.neon
+
+parameters:
+  level: max
+  paths:
+    - droost-cockpit/src
+    - droost-cockpit/bin/cockpit
+    - droost-cockpit/bin/cockpit-runner
+    - droost-cockpit/public
+    - tests

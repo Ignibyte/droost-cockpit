@@ -18,7 +18,7 @@
     },
     "autoload": {
         "psr-4": {
-            "Droost\\Cockpit\\": "src/"
+            "Droost\\Cockpit\\": "droost-cockpit/src/"
         }
     },
     "autoload-dev": {
@@ -26,7 +26,7 @@
             "Droost\\Cockpit\\Tests\\": "tests/"
         }
     },
-    "bin": ["bin/cockpit"],
+    "bin": ["droost-cockpit/bin/cockpit"],
     "config": {
         "sort-packages": true,
         "allow-plugins": {

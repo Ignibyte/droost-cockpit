@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="droost_cockpit">
+  <description>Drupal and DrupalPractice, as the other droost packages use.</description>
+  <rule ref="Drupal"/>
+  <rule ref="DrupalPractice"/>
+  <arg name="extensions" value="php"/>
+  <arg value="s"/>
+  <file>droost-cockpit/src</file>
+  <file>droost-cockpit/public</file>
+  <file>droost-cockpit/bin/cockpit</file>
+  <file>droost-cockpit/bin/cockpit-runner</file>
+  <file>tests</file>
+  <exclude-pattern>vendor/*</exclude-pattern>
+</ruleset>

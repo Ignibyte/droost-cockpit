@@ -1,0 +1,3 @@
+#ddev-generated
+# The agent seat's token, written by `ddev cockpit setup`. Never commit it.
+seat.env

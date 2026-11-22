@@ -1,0 +1,114 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * @file
+ * Starts an agent for each ticket handed to this project's agent seat.
+ *
+ * Run it on the machine where the agent's command runs, from a terminal a
+ * person keeps open: it is their choice to let an agent start unattended,
+ * and their command that decides what the agent may do.
+ *
+ *   cockpit-runner --command='claude -p "Build ticket {ticket} with droost."'
+ *     [--dir=<the project>] [--url=<the cockpit>] [--token-file=<an env file>]
+ *     [--interval=20] [--once]
+ *
+ * The cockpit's URL is --url or DROOST_COCKPIT_URL. The seat's token is
+ * DROOST_COCKPIT_TOKEN, or that line of --token-file (the add-on's
+ * .ddev/droost-cockpit/seat.env).
+ */
+
+declare(strict_types=1);
+
+use Droost\Cockpit\Runner\Runner;
+
+require dirname(__DIR__) . '/src/autoload.php';
+
+$options = [];
+foreach (array_slice($argv, 1) as $arg) {
+  if (preg_match('/^--([a-z][a-z-]*)(?:=(.*))?$/s', $arg, $m) === 1) {
+    $options[$m[1]] = $m[2] ?? '1';
+  }
+}
+$fail = static function (string $line): never {
+  fwrite(STDERR, 'cockpit-runner: ' . $line . "\n");
+  exit(2);
+};
+
+$command = $options['command'] ?? '';
+if ($command === '') {
+  $fail('give the command that starts an agent: --command=\'claude -p "Build ticket {ticket} with droost."\'');
+}
+$dir = $options['dir'] ?? (string) getcwd();
+if (!is_dir($dir)) {
+  $fail(sprintf('%s is not a directory.', $dir));
+}
+$url = rtrim($options['url'] ?? (string) getenv('DROOST_COCKPIT_URL'), '/');
+if (preg_match('#^https?://#', $url) !== 1) {
+  $fail('name the cockpit: --url=http://<project>.ddev.site:8786, or DROOST_COCKPIT_URL.');
+}
+$token = (string) getenv('DROOST_COCKPIT_TOKEN');
+if (isset($options['token-file'])) {
+  $file = (string) @file_get_contents($options['token-file']);
+  $token = preg_match('/^DROOST_COCKPIT_TOKEN=(\S+)$/m', $file, $m) === 1 ? $m[1] : '';
+}
+if ($token === '') {
+  $fail('no token: set DROOST_COCKPIT_TOKEN, or --token-file=.ddev/droost-cockpit/seat.env.');
+}
+
+$http = static function (string $method, string $path, ?array $body) use ($url, $token): array {
+  $context = stream_context_create([
+    'http' => [
+      'method' => $method,
+      'header' => "Authorization: Bearer {$token}\r\nContent-Type: application/json\r\nAccept: application/json",
+      'content' => $body === NULL ? '' : (string) json_encode($body),
+      'timeout' => 10,
+      'ignore_errors' => TRUE,
+      'follow_location' => 0,
+    ],
+  ]);
+  // PHP leaves the answer's headers in this local variable, and leaves it
+  // alone when nothing answered.
+  $http_response_header = [];
+  $raw = @file_get_contents($url . '/work-items/v1' . $path, FALSE, $context);
+  $status = 0;
+  foreach ($http_response_header as $line) {
+    if (preg_match('#^HTTP/\S+ (\d{3})#', $line, $m) === 1) {
+      $status = (int) $m[1];
+    }
+  }
+  $decoded = is_string($raw) ? json_decode($raw, TRUE) : NULL;
+  $record = [];
+  foreach (is_array($decoded) ? $decoded : [] as $key => $value) {
+    $record[(string) $key] = $value;
+  }
+  return ['status' => $status, 'body' => $record];
+};
+$exec = static function (string $line, array $env) use ($dir): int {
+  $environment = [];
+  foreach ($env + getenv() as $name => $value) {
+    $environment[(string) $name] = $value;
+  }
+  $process = proc_open($line, [STDIN, STDOUT, STDERR], $pipes, $dir, $environment);
+  return is_resource($process) ? proc_close($process) : 127;
+};
+$log = static function (string $line): void {
+  fwrite(STDOUT, date('H:i:s') . ' ' . $line . "\n");
+};
+
+$runner = new Runner($http, $exec, $log);
+try {
+  $log(sprintf('In the seat %s at %s. Waiting for ready tickets handed to it.', $runner->seat(), $url));
+  do {
+    $started = $runner->tick($command);
+    if (isset($options['once'])) {
+      exit($started === NULL ? 1 : 0);
+    }
+    if ($started === NULL) {
+      sleep(max(2, (int) ($options['interval'] ?? 20)));
+    }
+  } while (TRUE);
+}
+catch (RuntimeException $e) {
+  $fail($e->getMessage());
+}

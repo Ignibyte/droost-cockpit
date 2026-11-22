@@ -1,0 +1,55 @@
+#ddev-generated
+# The Droost Cockpit's own MySQL, and what the web container needs to reach
+# it.
+#
+# The cockpit has a database of its own, and not a schema in the project's
+# `db`, for two reasons. `ddev snapshot restore` and `ddev import-db` put the
+# site's database back to an earlier state, and the tickets must not go back
+# with it. And the project's database may be MariaDB or PostgreSQL, while the
+# cockpit is written for MySQL.
+services:
+  droost-cockpit-db:
+    container_name: ddev-${DDEV_SITENAME}-droost-cockpit-db
+    image: mysql:8.4
+    restart: "no"
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    environment:
+      MYSQL_DATABASE: cockpit
+      MYSQL_USER: cockpit
+      MYSQL_PASSWORD: cockpit
+      MYSQL_ROOT_PASSWORD: root
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - droost-cockpit-db:/var/lib/mysql
+      - ".:/mnt/ddev_config"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ucockpit -pcockpit --silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  web:
+    environment:
+      # Where the cockpit's own code finds its database.
+      - COCKPIT_DB_DSN=mysql:host=droost-cockpit-db;port=3306;dbname=cockpit;charset=utf8mb4
+      - COCKPIT_DB_USER=cockpit
+      - COCKPIT_DB_PASSWORD=cockpit
+      # Where droost, run in this container, finds the cockpit. The token it
+      # sends is DROOST_COCKPIT_TOKEN, from the env file below.
+      - DROOST_COCKPIT_URL=http://127.0.0.1:8787
+    # The agent seat's token, which `ddev cockpit setup` writes. The file is
+    # ignored by git (.ddev/droost-cockpit/.gitignore) and is not there until
+    # setup has run.
+    env_file:
+      - path: ./droost-cockpit/seat.env
+        required: false
+    depends_on:
+      droost-cockpit-db:
+        condition: service_healthy
+
+volumes:
+  droost-cockpit-db:
+    name: droost-cockpit-db-${DDEV_SITENAME}

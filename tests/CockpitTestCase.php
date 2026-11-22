@@ -47,7 +47,7 @@ abstract class CockpitTestCase extends TestCase {
       $user = 'root';
       $password = 'root';
     }
-    $config = new Config($dsn, is_string($user) ? $user : '', is_string($password) ? $password : '', dirname(__DIR__));
+    $config = new Config($dsn, is_string($user) ? $user : '', is_string($password) ? $password : '', dirname(__DIR__) . '/droost-cockpit');
     $db = Database::connect($config->dsn, $config->user, $config->password);
     $this->cockpit = new Cockpit($db, $config);
 
@@ -146,6 +146,26 @@ abstract class CockpitTestCase extends TestCase {
       $body[(string) $key] = $value;
     }
     return $body;
+  }
+
+  /**
+   * A value inside nested arrays, each step asserted to be there.
+   */
+  protected static function dig(mixed $value, string|int ...$path): mixed {
+    foreach ($path as $key) {
+      self::assertIsArray($value, sprintf('there is an array to read %s from', $key));
+      self::assertArrayHasKey($key, $value);
+      $value = $value[$key];
+    }
+    return $value;
+  }
+
+  /**
+   * A value asserted to be a whole number.
+   */
+  protected static function whole(mixed $value): int {
+    self::assertIsInt($value);
+    return $value;
   }
 
   /**

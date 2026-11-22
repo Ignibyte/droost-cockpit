@@ -25,7 +25,7 @@ final class KnowledgeTest extends CockpitTestCase {
     $short = $this->cockpit->knowledge->search('np', $project);
 
     self::assertSame(['Where the menu lives'], array_column($byWord, 'title'));
-    self::assertStringContainsString('header region of droost_theme', $byWord[0]['excerpt']);
+    self::assertStringContainsString('header region of droost_theme', (string) json_encode($byWord[0]['excerpt']));
     self::assertSame('theme, menu', $byWord[0]['tags']);
     self::assertSame(['Where the menu lives'], array_column($byTag, 'title'));
     self::assertSame(['Rebuild the stylesheet'], array_column($byKind, 'title'));
@@ -36,16 +36,17 @@ final class KnowledgeTest extends CockpitTestCase {
   /**
    * A newer entry supersedes an older one: both stay, one is found.
    */
-  public function testASupersededEntryIsKeptAndNotFound(): void {
+  public function testSupersededEntryIsKeptAndNotFound(): void {
     $project = $this->project();
     $old = $this->cockpit->knowledge->add($project, 'decision', 'Listings use Views', 'News is a View.', '', 'agent-one');
-    $new = $this->cockpit->knowledge->add($project, 'decision', 'Listings use Canvas', 'News is a Canvas page, since 2026-11.', '', 'agent-two', (int) $old['id']);
+    $oldId = self::whole($old['id']);
+    $new = $this->cockpit->knowledge->add($project, 'decision', 'Listings use Canvas', 'News is a Canvas page, since 2026-11.', '', 'agent-two', $oldId);
 
     self::assertSame([$new['id']], array_column($this->cockpit->knowledge->search('news', $project), 'id'));
-    self::assertSame($new['id'], $this->cockpit->knowledge->get((int) $old['id'])['superseded_by']);
-    self::assertSame('News is a View.', $this->cockpit->knowledge->get((int) $old['id'])['body']);
+    self::assertSame($new['id'], $this->cockpit->knowledge->get($oldId)['superseded_by']);
+    self::assertSame('News is a View.', $this->cockpit->knowledge->get($oldId)['body']);
     $this->expectException(CockpitError::class);
-    $this->cockpit->knowledge->add($project, 'decision', 'Again', 'Twice.', '', 'agent-one', (int) $old['id']);
+    $this->cockpit->knowledge->add($project, 'decision', 'Again', 'Twice.', '', 'agent-one', $oldId);
   }
 
   /**
@@ -75,10 +76,13 @@ final class KnowledgeTest extends CockpitTestCase {
     self::assertTrue($this->cockpit->knowledge->putDocument($project, 'droost/wiki/site.md', "# The site\n\nEvents are an event content type with a zebra listing at /events."));
 
     $found = $this->cockpit->knowledge->search('zebra listing', $project);
-    self::assertSame([['document', 'droost/wiki/site.md']], array_map(static fn (array $hit): array => [$hit['kind'], $hit['path'] ?? NULL], $found));
-    self::assertStringContainsString('zebra listing at /events', $found[0]['excerpt']);
+    self::assertSame([['document', 'droost/wiki/site.md']], array_map(static fn (array $hit): array => [
+      $hit['kind'],
+      $hit['path'] ?? NULL,
+    ], $found));
+    self::assertStringContainsString('zebra listing at /events', (string) json_encode($found[0]['excerpt'], JSON_UNESCAPED_SLASHES));
     self::assertSame([], $this->cockpit->knowledge->search('zebra', $project, 'fact'));
-    self::assertSame(1, count($this->cockpit->knowledge->documents($project)));
+    self::assertCount(1, $this->cockpit->knowledge->documents($project));
     self::assertStringContainsString('zebra', $this->cockpit->knowledge->document($project, 'droost/wiki/site.md')['body']);
     self::assertSame(1, $this->cockpit->knowledge->pruneDocuments($project, []));
   }

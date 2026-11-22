@@ -14,20 +14,32 @@ final class RunsTest extends CockpitTestCase {
   /**
    * A run moves its ticket to in_progress and review, and never to done.
    */
-  public function testARunMovesItsTicket(): void {
+  public function testRunMovesItsTicket(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $this->cockpit->tickets->create($project, 'One', 'feature');
 
-    $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started', ['preset' => 'high', 'mode' => 'agentic']), self::event(2, 'phase.began', ['phase' => 'plan'])]);
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(1, 'run.started', ['preset' => 'high', 'mode' => 'agentic']),
+      self::event(2, 'phase.began', ['phase' => 'plan']),
+    ]);
     $started = $this->cockpit->tickets->get($project, 'TICKET-1');
-    $this->cockpit->runs->ingest($project, $agent, [self::event(3, 'phase.began', ['phase' => 'complete']), self::event(4, 'run.completed', ['outcome' => ['outcome' => 'completed']])]);
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(3, 'phase.began', ['phase' => 'complete']),
+      self::event(4, 'run.completed', ['outcome' => ['outcome' => 'completed']]),
+    ]);
     $completed = $this->cockpit->tickets->get($project, 'TICKET-1');
 
     self::assertSame(['in_progress', 'agent'], [$started['status'], $started['assignee']]);
     self::assertSame('review', $completed['status']);
     $run = $this->cockpit->runs->list($project)[0];
-    self::assertSame(['run-8c2d4e6f1a3b', 'TICKET-1', 'agent', 'completed', 'complete'], [$run['run_id'], $run['ticket'], $run['seat'], $run['status'], $run['phase']]);
+    self::assertSame(['run-8c2d4e6f1a3b', 'TICKET-1', 'agent', 'completed', 'complete'], [
+      $run['run_id'],
+      $run['ticket'],
+      $run['seat'],
+      $run['status'],
+      $run['phase'],
+    ]);
     self::assertSame(['preset' => 'high', 'mode' => 'agentic'], $run['levers']);
     $moves = array_values(array_filter($this->cockpit->tickets->history($project, 'TICKET-1'), static fn (array $entry): bool => $entry['kind'] === 'moved'));
     self::assertSame(['droost', 'droost'], array_column($moves, 'actor'));
@@ -37,7 +49,7 @@ final class RunsTest extends CockpitTestCase {
   /**
    * Events sent twice are read once: the ticket is not moved again.
    */
-  public function testAResentBatchChangesNothing(): void {
+  public function testResentBatchChangesNothing(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $desk = $this->manager();
@@ -53,7 +65,7 @@ final class RunsTest extends CockpitTestCase {
   /**
    * A run on a ticket that is done leaves it done, and says so in its log.
    */
-  public function testARunDoesNotReopenADoneTicket(): void {
+  public function testRunDoesNotReopenDoneTicket(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $desk = $this->manager();
@@ -72,11 +84,14 @@ final class RunsTest extends CockpitTestCase {
   /**
    * A ticket in review goes back to in_progress when a new run starts.
    */
-  public function testANewRunOnATicketInReviewIsRework(): void {
+  public function testNewRunOnTicketInReviewIsRework(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $this->cockpit->tickets->create($project, 'One', 'feature');
-    $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started'), self::event(2, 'run.completed', ['outcome' => []])]);
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(1, 'run.started'),
+      self::event(2, 'run.completed', ['outcome' => []]),
+    ]);
 
     $this->cockpit->runs->ingest($project, $agent, [self::event(3, 'run.started', [], 'run-second')]);
 
@@ -88,7 +103,7 @@ final class RunsTest extends CockpitTestCase {
   /**
    * An attempt's failing gates are the run's, until the next attempt.
    */
-  public function testARunShowsTheGatesFailingNow(): void {
+  public function testRunShowsTheGatesFailingNow(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $report = static fn (string $phpunit): array => [
@@ -101,9 +116,14 @@ final class RunsTest extends CockpitTestCase {
       ],
     ];
 
-    $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started'), self::event(2, 'phase.attempted', ['phase' => 'code', 'attempt' => 1, 'report' => $report('failed')])]);
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(1, 'run.started'),
+      self::event(2, 'phase.attempted', ['phase' => 'code', 'attempt' => 1, 'report' => $report('failed')]),
+    ]);
     $failing = $this->cockpit->runs->list($project)[0];
-    $this->cockpit->runs->ingest($project, $agent, [self::event(3, 'phase.attempted', ['phase' => 'code', 'attempt' => 2, 'report' => $report('passed')])]);
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(3, 'phase.attempted', ['phase' => 'code', 'attempt' => 2, 'report' => $report('passed')]),
+    ]);
     $passing = $this->cockpit->runs->list($project)[0];
 
     self::assertSame([['gate' => 'phpunit', 'status' => 'failed', 'summary' => '2 tests failed']], $failing['failing']);
@@ -111,20 +131,25 @@ final class RunsTest extends CockpitTestCase {
     self::assertSame([[], 2], [$passing['failing'], $passing['attempts']]);
     $events = $this->cockpit->runs->get($project, 'run-8c2d4e6f1a3b')['events'];
     self::assertIsArray($events);
-    self::assertSame('code, attempt 1: failing phpunit', $events[1]['summary']);
-    self::assertSame('code, attempt 2: every gate passed', $events[2]['summary']);
+    self::assertSame('code, attempt 1: failing phpunit', self::dig($events, 1, 'summary'));
+    self::assertSame('code, attempt 2: every gate passed', self::dig($events, 2, 'summary'));
   }
 
   /**
    * A paused run's question is open until a person answers it.
    */
-  public function testAQuestionWaitsForAPerson(): void {
+  public function testQuestionWaitsForPerson(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $desk = $this->manager();
     $asked = self::event(2, 'question.asked', [
       'question_id' => 'q-code-1',
-      'question' => ['phase' => 'code', 'headline' => 'phpunit keeps failing', 'question' => 'Carry on or stop?', 'options' => ['Carry on', 'Stop the run']],
+      'question' => [
+        'phase' => 'code',
+        'headline' => 'phpunit keeps failing',
+        'question' => 'Carry on or stop?',
+        'options' => ['Carry on', 'Stop the run'],
+      ],
     ]);
     $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started'), $asked]);
 
@@ -136,19 +161,26 @@ final class RunsTest extends CockpitTestCase {
     self::assertSame('waiting', $this->cockpit->runs->list($project)[0]['status']);
 
     try {
-      $this->cockpit->runs->answer((int) $open[0]['id'], 'Carry on', $agent);
+      $this->cockpit->runs->answer(self::whole($open[0]['id']), 'Carry on', $agent);
       self::fail('an agent answered a question');
     }
     catch (CockpitError $e) {
       self::assertSame(403, $e->status);
     }
-    $answered = $this->cockpit->runs->answer((int) $open[0]['id'], 'Carry on', $desk);
-    self::assertSame(['answered', 'Carry on', 'desk', FALSE], [$answered['status'], $answered['answer'], $answered['answered_by'], $answered['delivered']]);
+    $answered = $this->cockpit->runs->answer(self::whole($open[0]['id']), 'Carry on', $desk);
+    self::assertSame(['answered', 'Carry on', 'desk', FALSE], [
+      $answered['status'],
+      $answered['answer'],
+      $answered['answered_by'],
+      $answered['delivered'],
+    ]);
     self::assertSame([], $this->cockpit->runs->questions($project));
     self::assertCount(1, $this->cockpit->runs->pendingAnswers($project));
 
     // The project took the answer and its own event says so.
-    $this->cockpit->runs->ingest($project, $agent, [self::event(3, 'question.answered', ['question_id' => 'q-code-1', 'answer' => 'Carry on'])]);
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(3, 'question.answered', ['question_id' => 'q-code-1', 'answer' => 'Carry on']),
+    ]);
     self::assertSame([], $this->cockpit->runs->pendingAnswers($project));
     self::assertSame('running', $this->cockpit->runs->list($project)[0]['status']);
     self::assertTrue($this->cockpit->runs->questions($project, 'answered')[0]['delivered']);
@@ -167,10 +199,14 @@ final class RunsTest extends CockpitTestCase {
     ]);
 
     $question = $this->cockpit->runs->questions($project, 'all')[0];
-    self::assertSame(['answered', 'Main', 'the project'], [$question['status'], $question['answer'], $question['answered_by']]);
+    self::assertSame(['answered', 'Main', 'the project'], [
+      $question['status'],
+      $question['answer'],
+      $question['answered_by'],
+    ]);
     self::assertSame([], $this->cockpit->runs->pendingAnswers($project));
     $this->expectException(CockpitError::class);
-    $this->cockpit->runs->answer((int) $question['id'], 'Footer', $desk);
+    $this->cockpit->runs->answer(self::whole($question['id']), 'Footer', $desk);
   }
 
   /**
@@ -179,17 +215,32 @@ final class RunsTest extends CockpitTestCase {
   public function testAnIntakesQuestionsReplaceThosePending(): void {
     $project = $this->project();
     $agent = $this->agent($project);
-    $ask = static fn (int $seq, array $questions): array => self::event($seq, 'intake.asked', ['intake_id' => 'intake-1', 'asked_at' => 'now', 'questions' => $questions], 'intake-1', NULL);
+    $ask = static fn (int $seq, array $questions): array => self::event($seq, 'intake.asked', [
+      'intake_id' => 'intake-1',
+      'asked_at' => 'now',
+      'questions' => $questions,
+    ], 'intake-1', NULL);
     $this->cockpit->runs->ingest($project, $agent, [
-      self::event(1, 'intake.opened', ['intake_id' => 'intake-1', 'request' => 'Build me a site off this html', 'source' => 'design/'], 'intake-1', NULL),
+      self::event(1, 'intake.opened', [
+        'intake_id' => 'intake-1',
+        'request' => 'Build me a site off this html',
+        'source' => 'design/',
+      ], 'intake-1', NULL),
       $ask(2, [
         ['id' => 'Q1', 'question' => 'Is the blog a content type?', 'options' => ['Yes', 'No'], 'recommended' => 0],
         ['id' => 'Q2', 'question' => 'One menu or two?', 'options' => ['One', 'Two'], 'recommended' => 1],
       ]),
     ]);
     $this->cockpit->runs->ingest($project, $agent, [
-      self::event(3, 'intake.answered', ['intake_id' => 'intake-1', 'question' => 'Is the blog a content type?', 'answer' => 'Yes', 'via' => 'terminal'], 'intake-1', NULL),
-      $ask(4, [['id' => 'approval', 'question' => 'Approve this roadmap?', 'options' => ['Yes', 'No'], 'recommended' => 0]]),
+      self::event(3, 'intake.answered', [
+        'intake_id' => 'intake-1',
+        'question' => 'Is the blog a content type?',
+        'answer' => 'Yes',
+        'via' => 'terminal',
+      ], 'intake-1', NULL),
+      $ask(4, [
+        ['id' => 'approval', 'question' => 'Approve this roadmap?', 'options' => ['Yes', 'No'], 'recommended' => 0],
+      ]),
     ]);
 
     $open = $this->cockpit->runs->questions($project);
@@ -204,7 +255,7 @@ final class RunsTest extends CockpitTestCase {
   /**
    * A reset run stops being active, and its ticket's log says so.
    */
-  public function testAResetRunIsNoLongerActive(): void {
+  public function testResetRunIsNoLongerActive(): void {
     $project = $this->project();
     $agent = $this->agent($project);
     $this->cockpit->tickets->create($project, 'One', 'feature');
@@ -226,13 +277,16 @@ final class RunsTest extends CockpitTestCase {
     $project = $this->project();
     $agent = $this->agent($project);
 
-    $counts = $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started', [], 'run-x', 'TICKET-404'), self::event(2, 'weather.changed', ['to' => 'rain'], 'run-x', 'TICKET-404')]);
+    $counts = $this->cockpit->runs->ingest($project, $agent, [
+      self::event(1, 'run.started', [], 'run-x', 'TICKET-404'),
+      self::event(2, 'weather.changed', ['to' => 'rain'], 'run-x', 'TICKET-404'),
+    ]);
 
     self::assertSame(['accepted' => 2, 'duplicates' => 0], $counts);
     self::assertSame('TICKET-404', $this->cockpit->runs->list($project)[0]['ticket']);
     $whole = $this->cockpit->runs->get($project, 'run-x', TRUE)['events'];
     self::assertIsArray($whole);
-    self::assertSame(['to' => 'rain'], $whole[1]['payload']);
+    self::assertSame(['to' => 'rain'], self::dig($whole, 1, 'payload'));
   }
 
 }
