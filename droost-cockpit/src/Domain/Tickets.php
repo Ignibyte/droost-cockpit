@@ -63,7 +63,7 @@ final class Tickets {
    *   project's own word.
    * @param string $body
    *   Its text.
-   * @param \Droost\Cockpit\Domain\Actor|null $by
+   * @param \Droost\Cockpit\Domain\ActorInterface|null $by
    *   Who files it.
    * @param int $priority
    *   Higher is sooner.
@@ -73,7 +73,7 @@ final class Tickets {
    * @return array<string, mixed>
    *   The ticket.
    */
-  public function create(int $projectId, string $title, string $type, string $body = '', ?Actor $by = NULL, int $priority = 0, array $extra = []): array {
+  public function create(int $projectId, string $title, string $type, string $body = '', ?ActorInterface $by = NULL, int $priority = 0, array $extra = []): array {
     $title = trim($title);
     $type = strtolower(trim($type));
     if ($title === '' || $type === '') {
@@ -242,7 +242,7 @@ final class Tickets {
         ->setParameter('like', '%' . addcslashes(trim($text), '%_\\') . '%')
         ->setParameter('exact', trim($text));
     }
-    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $ticket): bool => $ticket instanceof Ticket));
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -254,7 +254,7 @@ final class Tickets {
    *   The ticket.
    * @param string $to
    *   The state.
-   * @param \Droost\Cockpit\Domain\Actor $by
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who moves it.
    * @param string $reason
    *   Why.
@@ -262,7 +262,7 @@ final class Tickets {
    * @return array<string, mixed>
    *   The ticket as it now stands.
    */
-  public function move(int $projectId, string $key, string $to, Actor $by, string $reason = ''): array {
+  public function move(int $projectId, string $key, string $to, ActorInterface $by, string $reason = ''): array {
     if (!$by->isManager()) {
       throw CockpitError::forbidden('a ticket moves on its run\'s events or on a manager\'s word: an agent\'s seat does not move one. Run it (droost run --ticket=<id>) and the cockpit moves it.');
     }
@@ -313,13 +313,13 @@ final class Tickets {
    *   The ticket.
    * @param array<string, mixed> $changes
    *   Any of title, type, body, priority, extra (merged; null removes).
-   * @param \Droost\Cockpit\Domain\Actor $by
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who edits.
    *
    * @return array<string, mixed>
    *   The ticket as it now stands.
    */
-  public function update(int $projectId, string $key, array $changes, Actor $by): array {
+  public function update(int $projectId, string $key, array $changes, ActorInterface $by): array {
     $ticket = $this->entity($projectId, $key);
     if (!$by->isManager() && !in_array($ticket->status, ['backlog', 'ready'], TRUE)) {
       throw CockpitError::forbidden(sprintf('%s is %s: an agent edits a ticket only before work on it starts. Comment on it.', $key, $ticket->status));
@@ -374,7 +374,7 @@ final class Tickets {
    * @return array<string, mixed>
    *   The ticket.
    */
-  public function comment(int $projectId, string $key, string $text, Actor $by): array {
+  public function comment(int $projectId, string $key, string $text, ActorInterface $by): array {
     if (trim($text) === '') {
       throw CockpitError::invalid('a comment needs its text.');
     }
@@ -451,7 +451,7 @@ final class Tickets {
    * @return array<string, mixed>
    *   The ticket.
    */
-  public function assign(int $projectId, string $key, ?Seat $to, Actor $by): array {
+  public function assign(int $projectId, string $key, ?Seat $to, ActorInterface $by): array {
     if (!$by->isManager()) {
       throw CockpitError::forbidden('handing a ticket to a seat is a manager\'s: an agent claims one for itself.');
     }
@@ -476,7 +476,7 @@ final class Tickets {
    * @return array<string, mixed>
    *   The ticket.
    */
-  public function release(int $projectId, string $key, Actor $by, string $reason = ''): array {
+  public function release(int $projectId, string $key, ActorInterface $by, string $reason = ''): array {
     $ticket = $this->entity($projectId, $key);
     if ($ticket->assignee === NULL) {
       return $this->shape($ticket);
@@ -512,7 +512,7 @@ final class Tickets {
    * @return array<string, mixed>
    *   The ticket.
    */
-  public function linkSpec(int $projectId, string $key, ?Spec $spec, Actor $by): array {
+  public function linkSpec(int $projectId, string $key, ?Spec $spec, ActorInterface $by): array {
     $ticket = $this->entity($projectId, $key);
     if ($spec !== NULL && $spec->project->id !== $projectId) {
       throw CockpitError::invalid(sprintf('the spec %s is another project\'s.', $spec->slug));
@@ -541,13 +541,13 @@ final class Tickets {
    *   What it is measured from.
    * @param string $head
    *   Where it is at.
-   * @param \Droost\Cockpit\Domain\Actor $by
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who sends it.
    *
    * @return array<string, mixed>
    *   The diff's numbers: files, additions, deletions, truncated.
    */
-  public function putDiff(int $projectId, string $key, string $diff, string $base, string $head, Actor $by): array {
+  public function putDiff(int $projectId, string $key, string $diff, string $base, string $head, ActorInterface $by): array {
     $ticket = $this->entity($projectId, $key);
     $truncated = strlen($diff) > TicketDiff::MAX_BYTES;
     if ($truncated) {
@@ -621,13 +621,13 @@ final class Tickets {
    *   One project, or NULL for every project.
    * @param int $limit
    *   At most this many.
-   * @param string|null $actor
-   *   Only what one actor did, by name.
+   * @param \Droost\Cockpit\Entity\Seat|null $seat
+   *   Only what one seat did, and what droost did in that seat's runs.
    *
    * @return list<\Droost\Cockpit\Entity\TicketLog>
    *   The entries, each with its ticket.
    */
-  public function activity(?int $projectId, int $limit = 50, ?string $actor = NULL): array {
+  public function activity(?int $projectId, int $limit = 50, ?Seat $seat = NULL): array {
     $query = $this->unit->em->createQueryBuilder()
       ->select('l', 't')
       ->from(TicketLog::class, 'l')
@@ -637,10 +637,10 @@ final class Tickets {
     if ($projectId !== NULL) {
       $query->andWhere('t.project = :project')->setParameter('project', $projectId);
     }
-    if ($actor !== NULL && $actor !== '') {
-      $query->andWhere('l.actor = :actor')->setParameter('actor', $actor);
+    if ($seat !== NULL) {
+      $query->andWhere('l.seat = :seat')->setParameter('seat', $seat);
     }
-    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $entry): bool => $entry instanceof TicketLog));
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -711,7 +711,7 @@ final class Tickets {
   /**
    * Applies a move the table allows, and logs it.
    */
-  private function transition(int $projectId, string $key, string $to, ?Actor $by, string $actor, string $reason, bool $byRun): Ticket {
+  private function transition(int $projectId, string $key, string $to, ?ActorInterface $by, string $actor, string $reason, bool $byRun): Ticket {
     if (!in_array($to, self::STATES, TRUE)) {
       throw CockpitError::invalid(sprintf('unknown state "%s": a ticket is %s.', $to, implode(', ', self::STATES)));
     }
@@ -746,7 +746,7 @@ final class Tickets {
   /**
    * Appends to a ticket's log.
    */
-  private function log(Ticket $ticket, ?Actor $by, string $kind, ?string $from, ?string $to, string $text, ?string $actor = NULL): void {
+  private function log(Ticket $ticket, ?ActorInterface $by, string $kind, ?string $from, ?string $to, string $text, ?string $actor = NULL): void {
     $entry = new TicketLog($ticket, mb_substr($actor ?? ($by === NULL ? 'cockpit' : $by->actorName()), 0, 190), $kind, $text);
     $entry->seat = $by instanceof Seat ? $by : NULL;
     $entry->user = $by instanceof User ? $by : NULL;

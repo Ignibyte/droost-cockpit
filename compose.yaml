@@ -1,0 +1,47 @@
+# The Droost Cockpit standing alone: one cockpit for any number of projects
+# and agents, wherever they are.
+#
+#   docker compose up -d --build
+#   docker compose exec cockpit php bin/cockpit user:add <you> --admin
+#   docker compose exec cockpit php bin/cockpit project:add <slug>
+#
+# It listens on http://localhost:8787 (COCKPIT_PORT changes the port), on
+# this machine only. To reach it from other machines, put
+# a proxy with TLS in front and keep the port closed to the world. Change
+# the database passwords below before it holds anything that matters.
+services:
+  cockpit:
+    build: ./droost-cockpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${COCKPIT_PORT:-8787}:8787"
+    environment:
+      DATABASE_URL: "mysql://cockpit:${COCKPIT_DB_PASSWORD:-cockpit}@db:3306/cockpit?serverVersion=8.4.0&charset=utf8mb4"
+    volumes:
+      - cockpit-state:/app/var/state
+      - ./extensions:/app/extensions
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: cockpit
+      MYSQL_USER: cockpit
+      MYSQL_PASSWORD: "${COCKPIT_DB_PASSWORD:-cockpit}"
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - cockpit-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ucockpit -p$$MYSQL_PASSWORD --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+volumes:
+  cockpit-db:
+  cockpit-state:

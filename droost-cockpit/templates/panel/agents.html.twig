@@ -1,0 +1,26 @@
+{% import '_ui.html.twig' as ui %}
+<div class="card card--flush">
+  <div class="card__header">
+    <div class="card__title">Agents</div>
+    <div class="card__actions"><a href="{{ path('cockpit_agents') }}">All</a></div>
+  </div>
+  {% if seats %}
+    <table class="table table--compact">
+      <tbody>
+      {% for seat in seats %}
+        {% set h = cockpit_health(seat) %}
+        <tr>
+          <td>
+            <div class="nowrap">{{ ui.dot(h.status) }} <a href="{{ path('cockpit_agent', {name: seat.name}) }}">{{ seat.name }}</a></div>
+            <div class="muted">{{ seat.role }}{% if seat.host %} · {{ seat.host }}{% endif %}{% for t in cockpit_holding(seat) %}{{ loop.first ? ' · holds ' : ', ' }}<span class="mono nowrap">{{ t.key }}</span>{% endfor %}</div>
+          </td>
+          <td><span class="badge badge--{{ h.status }}">{{ h.status|label }}</span></td>
+          <td class="table__num muted">{{ seat.lastSeenAt ? seat.lastSeenAt|ago : 'never' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="card__body">{{ ui.empty('No seat yet.', 'An agent or a desktop app needs a seat to talk to the cockpit.') }}</div>
+  {% endif %}
+</div>

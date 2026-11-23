@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Event;
 
-use Droost\Cockpit\Domain\Actor;
+use Droost\Cockpit\Domain\ActorInterface;
 use Droost\Cockpit\Entity\Question;
 
 /**
@@ -17,7 +17,7 @@ final class QuestionAnswered {
 
   public function __construct(
     public readonly Question $question,
-    public readonly ?Actor $actor,
+    public readonly ?ActorInterface $actor,
   ) {}
 
 }

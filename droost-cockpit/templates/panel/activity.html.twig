@@ -1,0 +1,10 @@
+{% import '_ui.html.twig' as ui %}
+<div class="card">
+  <div class="card__header">
+    <div class="card__title">Lately</div>
+    <div class="card__actions"><a href="{{ path('cockpit_activity') }}">All activity</a></div>
+  </div>
+  <div class="card__body">
+    {% if entries %}{{ ui.timeline(entries, true) }}{% else %}{{ ui.empty('Nothing has happened yet.') }}{% endif %}
+  </div>
+</div>

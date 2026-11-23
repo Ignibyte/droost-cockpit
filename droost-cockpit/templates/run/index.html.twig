@@ -1,0 +1,38 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Runs{% endblock %}
+{% block subtitle %}{{ project.name }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Runs</span>{% endblock %}
+{% block tabs %}
+  <nav class="tabs" aria-label="Sections">
+    {% for value, label in {'': 'All', active: 'Under way', waiting: 'Waiting on a person', completed: 'Completed', reset: 'Reset', abandoned: 'Abandoned'} %}
+      <a class="tabs__tab{{ status == value ? ' is-active' }}" href="{{ path('cockpit_runs', {project: project.slug, status: value}) }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+{% endblock %}
+{% block body %}
+  {% if runs %}
+    <div class="card card--flush" id="runs" data-refresh="15">
+      <table class="table">
+        <thead><tr><th>Run</th><th>Ticket</th><th>Agent</th><th>State</th><th>Phase</th><th>Failing now</th><th class="table__num">Started</th><th class="table__num">Last event</th></tr></thead>
+        <tbody>
+        {% for run in runs %}
+          <tr>
+            <td class="nowrap"><a class="mono" href="{{ path('cockpit_run', {project: project.slug, run: run.runId}) }}">{{ run.runId|slice(0, 18) }}</a> {% if run.kind != 'run' %}<span class="badge badge--muted">{{ run.kind }}</span>{% endif %}</td>
+            <td>{% if run.ticketKey %}<a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: run.ticketKey}) }}">{{ run.ticketKey }}</a>{% endif %}</td>
+            <td>{{ run.seat ? run.seat.name : '' }}</td>
+            <td>{{ ui.badge(run.status) }}</td>
+            <td>{{ run.phase }}{% if run.attempts > 1 %} <span class="muted">· attempt {{ run.attempts }}</span>{% endif %}</td>
+            <td>{% if run.status in ['running', 'waiting'] %}{% for gate in run.failing %}<span class="badge badge--danger">{{ gate.gate ?? 'gate' }}</span> {% endfor %}{% endif %}</td>
+            <td class="table__num muted nowrap">{{ run.startedAt|ago }}</td>
+            <td class="table__num muted nowrap">{{ run.lastEventAt|ago }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ ui.empty('No run here.', 'A run appears when droost starts one in the project: droost run --ticket=<id>.') }}
+  {% endif %}
+{% endblock %}

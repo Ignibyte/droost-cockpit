@@ -1,0 +1,15 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Dashboard{% endblock %}
+{% block crumbs %}<span>Dashboard</span>{% endblock %}
+{% block body %}
+  {% if cockpit_projects() is empty %}
+    {{ ui.empty('No project yet.', 'Add one under Projects, or on the host: cockpit setup <slug>.') }}
+  {% endif %}
+  <div class="dashboard" id="dashboard" data-refresh="15">
+    {% for panel in panels %}
+      <section class="dashboard__panel dashboard__panel--{{ panel.width }}" id="panel-{{ panel.id }}">{{ panel.html|raw }}</section>
+    {% endfor %}
+  </div>
+{% endblock %}

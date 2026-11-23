@@ -1,0 +1,38 @@
+{% import '_icons.html.twig' as icons %}
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sign in · Droost Cockpit</title>
+  {{ cockpit_inline('theme') }}
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ asset('cockpit.css') }}?v={{ cockpit_version() }}">
+</head>
+<body class="cockpit">
+<main class="login">
+  <div class="sidebar__brand">
+    {{ icons.brand_mark() }}
+    <span>Droost Cockpit</span>
+  </div>
+  <form class="card form" method="post" action="{{ path('cockpit_login') }}">
+    <div class="card__body stack">
+      <h1 class="page-title">Sign in</h1>
+      {% if error %}<div class="flash flash--error" role="alert">That name and password do not match.</div>{% endif %}
+      {% if nobody %}<div class="flash flash--notice">No one can sign in yet. On the cockpit's host, run <code>cockpit user:add &lt;name&gt; --admin</code>.</div>{% endif %}
+      <div class="field">
+        <label class="field__label" for="username">Name</label>
+        <input class="input" id="username" name="_username" value="{{ last_username }}" autocomplete="username" required autofocus>
+      </div>
+      <div class="field">
+        <label class="field__label" for="password">Password</label>
+        <input class="input" id="password" name="_password" type="password" autocomplete="current-password" required>
+      </div>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+      <div class="form__actions"><button class="btn btn--primary" type="submit">Sign in</button></div>
+    </div>
+  </form>
+</main>
+</body>
+</html>

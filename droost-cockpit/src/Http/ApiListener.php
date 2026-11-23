@@ -69,7 +69,11 @@ final class ApiListener {
       $event->setResponse(new JsonResponse(['error' => in_array($status, [404, 405], TRUE) ? 'no such route' : $error->getMessage()], $status === 405 ? 404 : $status));
       return;
     }
-    $this->logger->error('cockpit: {class}: {message}', ['class' => $error::class, 'message' => $error->getMessage(), 'exception' => $error]);
+    $this->logger->error('cockpit: {class}: {message}', [
+      'class' => $error::class,
+      'message' => $error->getMessage(),
+      'exception' => $error,
+    ]);
     if ($error instanceof DatabaseException) {
       $event->setResponse(new JsonResponse(['error' => 'the cockpit\'s database did not answer'], 503));
       return;

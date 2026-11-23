@@ -1,0 +1,22 @@
+{% import '_ui.html.twig' as ui %}
+<div class="card">
+  <div class="card__header"><div class="card__title">Runs</div></div>
+  <div class="card__body stack">
+    {% for run in runs %}
+      <div class="stack">
+        <div class="row">
+          {{ ui.badge(run.status) }}
+          <a class="mono truncate" href="{{ path('cockpit_run', {project: run.project.slug, run: run.runId}) }}">{{ run.runId }}</a>
+        </div>
+        <div class="muted">{{ run.phase ?: 'not started' }}{% if run.attempts > 1 %} · attempt {{ run.attempts }}{% endif %}{% if run.seat %} · {{ run.seat.name }}{% endif %} · {{ run.lastEventAt|ago }}</div>
+        {% if run.failing and run.status in ['running', 'waiting'] %}
+          <div class="gates">
+            {% for gate in run.failing %}
+              <div class="gate"><span class="gate__name mono">{{ gate.gate ?? '' }}</span> <span class="gate__status badge badge--danger">{{ gate.status ?? 'failed' }}</span><div class="gate__summary">{{ gate.summary ?? '' }}</div></div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</div>

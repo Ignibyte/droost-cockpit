@@ -1,0 +1,125 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% set here = path('cockpit_ticket', {project: project.slug, key: ticket.key}) %}
+{% block title %}<span class="mono muted">{{ ticket.key }}</span> {{ ticket.title }}{% endblock %}
+{% block head_title %}{{ ticket.key }} {{ ticket.title }}{% endblock %}
+{% block subtitle %}{{ ui.badge(ticket.status) }} <span class="badge badge--muted">{{ ticket.type }}</span> filed by {{ ticket.createdBy }} {{ ticket.createdAt|ago }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_tickets', {project: project.slug}) }}">Tickets</a><span>{{ ticket.key }}</span>{% endblock %}
+{% block actions %}<a class="btn" href="{{ path('cockpit_ticket_edit', {project: project.slug, key: ticket.key}) }}">{{ icons.icon('edit') }} Edit</a>{% endblock %}
+{% block tabs %}
+  <nav class="tabs" aria-label="Sections">
+    <a class="tabs__tab{{ tab == 'ticket' ? ' is-active' }}" href="{{ here }}">Ticket</a>
+    <a class="tabs__tab{{ tab == 'diff' ? ' is-active' }}" href="{{ here }}?tab=diff">Diff{% if diff %} <span class="muted">+{{ diff.additions }} −{{ diff.deletions }}</span>{% endif %}</a>
+    <a class="tabs__tab{{ tab == 'history' ? ' is-active' }}" href="{{ here }}?tab=history">History <span class="muted">{{ log|length }}</span></a>
+  </nav>
+{% endblock %}
+{% block body %}
+  <div class="grid grid--side">
+    <div class="stack">
+      {% if tab == 'diff' %}
+        {% if checkout %}
+          <form class="form form--inline" method="post" action="{{ path('cockpit_ticket_diff_read', {project: project.slug, key: ticket.key}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('ticket-act') }}">
+            <label for="base">The project's checkout, against</label>
+            <input class="input mono" id="base" name="base" value="{{ diff and diff.base ? diff.base : 'HEAD' }}" size="14">
+            <button class="btn" type="submit">{{ icons.icon('refresh') }} Read it now</button>
+            <span class="field__help">HEAD shows what is not committed yet; a branch shows everything since it.</span>
+          </form>
+        {% endif %}
+        {% if diff %}
+          <div class="card">
+            <div class="card__body row">
+              <span><strong>{{ diff.files }}</strong> file{{ diff.files == 1 ? '' : 's' }}</span>
+              <span class="diff__stat"><span class="diff__add">+{{ diff.additions }}</span> <span class="diff__del">−{{ diff.deletions }}</span></span>
+              <span class="muted">{% if diff.base %}from <span class="mono">{{ diff.base }}</span>{% endif %}{% if diff.head %} at <span class="mono">{{ diff.head }}</span>{% endif %}</span>
+              <span class="spacer"></span>
+              <span class="muted">sent by {{ diff.sentBy }} {{ diff.at|ago }}</span>
+            </div>
+          </div>
+          {% if diff.truncated %}<div class="flash flash--notice">This diff is longer than the cockpit keeps; what follows is its first part.</div>{% endif %}
+          {{ ui.diff(cockpit_diff_files(diff.body)) }}
+        {% else %}
+          <div class="card"><div class="card__body">{{ ui.empty('No diff yet.', 'The project sends the change as the work goes: the runner does after each command, and so does `cockpit ticket:diff`.') }}</div></div>
+        {% endif %}
+      {% elseif tab == 'history' %}
+        <div class="card"><div class="card__body">{{ ui.timeline(log) }}</div></div>
+      {% else %}
+        <div class="card">
+          <div class="card__body prose">{% if ticket.body|trim %}{{ ticket.body|md }}{% else %}<p class="muted">This ticket has no text.</p>{% endif %}</div>
+        </div>
+        <div class="card">
+          <div class="card__header"><div class="card__title">Comments and moves</div></div>
+          <div class="card__body stack">
+            {% set shown = log|filter(e => e.kind in ['comment', 'moved', 'note', 'assigned', 'released', 'claimed']) %}
+            {% if shown %}{{ ui.timeline(shown) }}{% else %}<p class="muted">Nothing yet.</p>{% endif %}
+            <form class="form" method="post" action="{{ path('cockpit_ticket_comment', {project: project.slug, key: ticket.key}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('ticket-act') }}">
+              <div class="field">
+                <label class="field__label" for="comment">Comment</label>
+                <textarea class="textarea" id="comment" name="text" rows="3" required></textarea>
+                <div class="field__help">The agent that holds the ticket reads this with the ticket.</div>
+              </div>
+              <div class="form__actions"><button class="btn" type="submit">Comment</button></div>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+
+    <aside class="stack">
+      <div class="card">
+        <div class="card__header"><div class="card__title">Move</div></div>
+        <div class="card__body stack">
+          {% if moves %}
+            <form class="form" method="post" action="{{ path('cockpit_ticket_move', {project: project.slug, key: ticket.key}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('ticket-act') }}">
+              <div class="field">
+                <label class="field__label" for="reason">Why (for the log)</label>
+                <input class="input" id="reason" name="reason">
+              </div>
+              <div class="btn-group">
+                {% for to in moves %}
+                  <button class="btn{{ loop.first ? ' btn--primary' }}" type="submit" name="to" value="{{ to }}"{% if to == 'done' %} data-confirm="Accept {{ ticket.key }} as done?"{% endif %}>
+                    {{ {ready: ticket.status == 'backlog' ? 'Approve to build' : (ticket.status == 'done' ? 'Reopen' : 'Back to the queue'), in_progress: ticket.status == 'review' ? 'Send back for rework' : 'Mark in progress', review: 'Mark for review', done: 'Accept as done', backlog: 'Back to backlog'}[to] ?? to }}
+                  </button>
+                {% endfor %}
+              </div>
+            </form>
+            <p class="field__help">A run moves its own ticket to in progress and to review. The rest is yours.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card__header"><div class="card__title">Held by</div></div>
+        <div class="card__body stack">
+          <form class="form form--inline" method="post" action="{{ path('cockpit_ticket_assign', {project: project.slug, key: ticket.key}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('ticket-act') }}">
+            <label class="visually-hidden" for="seat">Seat</label>
+            <select class="select" id="seat" name="seat">
+              <option value="">No one</option>
+              {% for seat in seats %}<option value="{{ seat.name }}"{{ ticket.assignee and ticket.assignee.id == seat.id ? ' selected' }}>{{ seat.name }}</option>{% endfor %}
+            </select>
+            <button class="btn" type="submit">Hand over</button>
+          </form>
+          {% if ticket.assignee %}<div class="muted">{{ ui.health(ticket.assignee) }} <a href="{{ path('cockpit_agent', {name: ticket.assignee.name}) }}">{{ ticket.assignee.name }}</a> since {{ ticket.claimedAt|ago }}</div>{% endif %}
+        </div>
+      </div>
+
+      {% for panel in panels %}{{ panel|raw }}{% endfor %}
+
+      <div class="card">
+        <div class="card__header"><div class="card__title">Details</div></div>
+        <div class="card__body">
+          <dl class="meta">
+            <div class="meta__row"><dt>Priority</dt><dd>{{ ticket.priority }}</dd></div>
+            <div class="meta__row"><dt>Filed</dt><dd title="{{ ticket.createdAt|when }}">{{ ticket.createdAt|ago }} by {{ ticket.createdBy }}</dd></div>
+            <div class="meta__row"><dt>Changed</dt><dd title="{{ ticket.updatedAt|when }}">{{ ticket.updatedAt|ago }}</dd></div>
+            {% for name, value in ticket.extra %}<div class="meta__row"><dt>{{ name }}</dt><dd>{{ value is iterable ? value|json_encode : value }}</dd></div>{% endfor %}
+          </dl>
+        </div>
+      </div>
+    </aside>
+  </div>
+{% endblock %}

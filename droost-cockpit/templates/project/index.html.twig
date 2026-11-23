@@ -1,0 +1,43 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Projects{% endblock %}
+{% block crumbs %}<span>Projects</span>{% endblock %}
+{% block body %}
+  <div class="stack">
+    {% if projects %}
+      <div class="card card--flush">
+        <table class="table">
+          <thead><tr><th>Project</th><th>Code</th>{% for state in ['backlog', 'ready', 'in_progress', 'review', 'done'] %}<th class="table__num">{{ state|label }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for row in projects %}
+            <tr>
+              <td><a href="{{ path('cockpit_project', {project: row.project.slug}) }}">{{ row.project.name }}</a> <span class="muted mono">{{ row.project.slug }}</span></td>
+              <td class="muted truncate">{{ row.project.repo }}</td>
+              {% for state, n in row.counts %}<td class="table__num">{{ n }}</td>{% endfor %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {{ ui.empty('No project yet.') }}
+    {% endif %}
+    {% if is_granted('ROLE_ADMIN') %}
+      <form class="card form" method="post" action="{{ path('cockpit_project_add') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('project') }}">
+        <div class="card__header"><div class="card__title">Add a project</div></div>
+        <div class="card__body stack">
+          <div class="grid grid--3">
+            <div class="field"><label class="field__label" for="slug">Short name</label><input class="input" id="slug" name="slug" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="my-site"></div>
+            <div class="field"><label class="field__label" for="name">Name</label><input class="input" id="name" name="name" placeholder="My site"></div>
+            <div class="field"><label class="field__label" for="prefix">Ticket prefix</label><input class="input" id="prefix" name="prefix" value="TICKET" pattern="[A-Z][A-Z0-9]*"></div>
+          </div>
+          <div class="field"><label class="field__label" for="repo">Where its code is</label><input class="input" id="repo" name="repo" placeholder="A path or a URL"></div>
+          <div class="field"><label class="field__label" for="description">What it is</label><textarea class="textarea" id="description" name="description" rows="2"></textarea></div>
+          <div class="form__actions"><button class="btn btn--primary" type="submit">Add it</button></div>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

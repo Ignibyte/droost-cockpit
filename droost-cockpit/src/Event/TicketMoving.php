@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Event;
 
-use Droost\Cockpit\Domain\Actor;
+use Droost\Cockpit\Domain\ActorInterface;
 use Droost\Cockpit\Entity\Ticket;
 
 /**
@@ -23,7 +23,7 @@ final class TicketMoving extends TicketEvent {
 
   public function __construct(
     Ticket $ticket,
-    ?Actor $actor,
+    ?ActorInterface $actor,
     public readonly string $from,
     public readonly string $to,
     public readonly string $reason,

@@ -204,7 +204,7 @@ final class Seats {
     if ($projectId !== NULL) {
       $query->andWhere('s.project = :project OR s.project IS NULL')->setParameter('project', $projectId);
     }
-    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $seat): bool => $seat instanceof Seat));
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -214,10 +214,9 @@ final class Seats {
    *   The tickets.
    */
   public function holding(Seat $seat): array {
-    $tickets = $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . " t WHERE t.assignee = :seat AND t.status <> 'done' ORDER BY t.number")
+    return $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . " t WHERE t.assignee = :seat AND t.status <> 'done' ORDER BY t.number")
       ->setParameter('seat', $seat)
       ->getResult();
-    return array_values(array_filter($tickets, static fn (mixed $ticket): bool => $ticket instanceof Ticket));
   }
 
 }

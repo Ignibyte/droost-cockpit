@@ -1,0 +1,44 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Activity{% endblock %}
+{% block subtitle %}{{ in ? in.name : 'Every project' }}{% endblock %}
+{% block crumbs %}<span>Activity</span>{% endblock %}
+{% block tabs %}
+  <nav class="tabs" aria-label="Sections">
+    <a class="tabs__tab{{ log == 'tickets' ? ' is-active' }}" href="{{ path('cockpit_activity', {project: in ? in.slug : ''}) }}">Tickets</a>
+    <a class="tabs__tab{{ log == 'runs' ? ' is-active' }}" href="{{ path('cockpit_activity', {log: 'runs', project: in ? in.slug : ''}) }}">Run events</a>
+  </nav>
+{% endblock %}
+{% block body %}
+  <form class="form form--inline" method="get">
+    {% if log == 'runs' %}<input type="hidden" name="log" value="runs">{% endif %}
+    <label class="visually-hidden" for="project">Project</label>
+    <select class="select" id="project" name="project" data-autosubmit>
+      <option value="">Every project</option>
+      {% for one in cockpit_projects() %}<option value="{{ one.slug }}"{{ in and in.id == one.id ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn" type="submit">Show</button></noscript>
+  </form>
+  <div class="card" id="activity" data-refresh="20">
+    <div class="card__body">
+      {% if log == 'tickets' %}
+        {% if entries %}{{ ui.timeline(entries, true) }}{% else %}{{ ui.empty('Nothing has happened yet.') }}{% endif %}
+      {% else %}
+        {% if events %}
+          <div class="timeline">
+            {% for event in events %}
+              <div class="timeline__item timeline__item--event">
+                <div class="timeline__time" title="{{ event.at|when }}">{{ event.at|ago }}</div>
+                <div class="timeline__actor mono">{{ event.type }}</div>
+                <div class="timeline__body"><a class="mono" href="{{ path('cockpit_run', {project: event.project.slug, run: event.runId}) }}">{{ event.workItemId ?? event.runId|slice(0, 18) }}</a> {{ cockpit_event_line(event) }}{% if event.seat %} <span class="muted">· {{ event.seat.name }}</span>{% endif %}</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          {{ ui.empty('No run has sent an event yet.') }}
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

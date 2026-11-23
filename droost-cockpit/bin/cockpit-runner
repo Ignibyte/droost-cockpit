@@ -10,19 +10,41 @@
  * and their command that decides what the agent may do.
  *
  *   cockpit-runner --command='claude -p "Build ticket {ticket} with droost."'
- *     [--dir=<the project>] [--url=<the cockpit>] [--token-file=<an env file>]
- *     [--interval=20] [--once]
+ *     [--answer-command='ddev exec --raw -- droost workflow:answer {answer}']
+ *     [--answers=person|any] [--dir=<the project>] [--url=<the cockpit>]
+ *     [--token-file=<an env file>] [--interval=20] [--once]
  *
  * The cockpit's URL is --url or DROOST_COCKPIT_URL. The seat's token is
  * DROOST_COCKPIT_TOKEN, or that line of --token-file (the add-on's
  * .ddev/droost-cockpit/seat.env).
+ *
+ * Each look it tells the cockpit the seat is idle or working. When a
+ * ticket's command has ended it sends what `git diff HEAD` says in --dir,
+ * where that is a git checkout.
+ *
+ * With --answer-command it also takes the answers people gave in the
+ * cockpit to the questions runs asked: each goes to that command, and the
+ * ticket's command is then run again so the agent goes on.
  */
 
 declare(strict_types=1);
 
 use Droost\Cockpit\Runner\Runner;
 
-require dirname(__DIR__) . '/src/autoload.php';
+// On a person's own machine the runner may have PHP and nothing else. With
+// no Composer autoloader beside it, its classes are found by their names.
+if (is_file(dirname(__DIR__) . '/vendor/autoload.php')) {
+  require dirname(__DIR__) . '/vendor/autoload.php';
+}
+else {
+  spl_autoload_register(static function (string $class): void {
+    $prefix = 'Droost\\Cockpit\\';
+    $file = dirname(__DIR__) . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+    if (str_starts_with($class, $prefix) && is_file($file)) {
+      require $file;
+    }
+  });
+}
 
 $options = [];
 foreach (array_slice($argv, 1) as $arg) {
@@ -41,11 +63,25 @@ if (isset($options['help'])) {
 
       --command=…      run for each ready ticket handed to this seat; {ticket} is the
                        ticket's id, and COCKPIT_TICKET and COCKPIT_TICKET_TITLE are set
-      --dir=…          where the command runs: the project (default: here)
+      --answer-command=…
+                       run for each answer a person gave in the cockpit to a question
+                       a run asked, before the look for tickets; off unless given.
+                       {answer}, {ticket} and {run} are each one quoted argument, and
+                       COCKPIT_ANSWER, COCKPIT_TICKET, COCKPIT_RUN and COCKPIT_QUESTION
+                       are set. When it ends with 0 the cockpit is told the project
+                       has the answer and the ticket's --command is run again; when it
+                       fails the answer stays waiting. For example:
+                         --answer-command='ddev exec --raw -- droost workflow:answer {answer}'
+                       (--raw matters: without it ddev hands the line to a second
+                       shell in the container, which would read the answer as code)
+      --answers=person take only answers a person signed in gave (the default), or
+                       with --answers=any also those a program in a manager's seat gave
+      --dir=…          where the commands run: the project (default: here)
       --url=…          the cockpit's origin (default: DROOST_COCKPIT_URL)
       --token-file=…   an env file with DROOST_COCKPIT_TOKEN (default: that variable)
       --interval=20    seconds between looks
-      --once           look once: exit 0 when a ticket was started, 1 when none waited
+      --once           look once: exit 0 when a ticket was started or an answer handed
+                       on, 1 when nothing waited
 
     TEXT);
   exit(0);
@@ -53,6 +89,14 @@ if (isset($options['help'])) {
 $command = $options['command'] ?? '';
 if ($command === '') {
   $fail('give the command that starts an agent: --command=\'claude -p "Build ticket {ticket} with droost."\'');
+}
+$answerCommand = $options['answer-command'] ?? '';
+if ($answerCommand === '1') {
+  $fail('give the command that takes an answer: --answer-command=\'ddev exec --raw -- droost workflow:answer {answer}\'');
+}
+$answers = $options['answers'] ?? 'person';
+if (!in_array($answers, ['person', 'any'], TRUE)) {
+  $fail('--answers is person or any.');
 }
 $dir = $options['dir'] ?? (string) getcwd();
 if (!is_dir($dir)) {
@@ -76,7 +120,7 @@ $http = static function (string $method, string $path, ?array $body) use ($url, 
     'http' => [
       'method' => $method,
       'header' => "Authorization: Bearer {$token}\r\nContent-Type: application/json\r\nAccept: application/json",
-      'content' => $body === NULL ? '' : (string) json_encode($body),
+      'content' => $body === NULL ? '' : (string) json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
       'timeout' => 10,
       'ignore_errors' => TRUE,
       'follow_location' => 0,
@@ -110,16 +154,43 @@ $exec = static function (string $line, array $env) use ($dir): int {
 $log = static function (string $line): void {
   fwrite(STDOUT, date('H:i:s') . ' ' . $line . "\n");
 };
+$git = static function (array $arguments) use ($dir): ?string {
+  // An array, so no shell reads it.
+  $command = ['git'];
+  foreach ($arguments as $argument) {
+    if (is_string($argument)) {
+      $command[] = $argument;
+    }
+  }
+  $nowhere = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+  $process = @proc_open($command, [1 => ['pipe', 'w'], 2 => ['file', $nowhere, 'w']], $pipes, $dir);
+  if (!is_resource($process)) {
+    return NULL;
+  }
+  // No more is kept than the runner sends. The rest is read and let go, so
+  // git ends as it would have.
+  $printed = (string) stream_get_contents($pipes[1], Runner::DIFF_BYTES + 1);
+  while (!feof($pipes[1]) && fread($pipes[1], 65536) !== FALSE) {
+    continue;
+  }
+  fclose($pipes[1]);
+  return proc_close($process) === 0 ? $printed : NULL;
+};
 
-$runner = new Runner($http, $exec, $log);
+$warn = static function (string $line): void {
+  fwrite(STDERR, date('H:i:s') . ' ' . $line . "\n");
+};
+
+$runner = new Runner($http, $exec, $log, $git, $warn);
 try {
   $log(sprintf('In the seat %s at %s. Waiting for ready tickets handed to it.', $runner->seat(), $url));
   do {
+    $handed = $answerCommand === '' ? 0 : $runner->answers($answerCommand, $command, $answers === 'any');
     $started = $runner->tick($command);
     if (isset($options['once'])) {
-      exit($started === NULL ? 1 : 0);
+      exit($started === NULL && $handed === 0 ? 1 : 0);
     }
-    if ($started === NULL) {
+    if ($started === NULL && $handed === 0) {
       sleep(max(2, (int) ($options['interval'] ?? 20)));
     }
   } while (TRUE);

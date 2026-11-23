@@ -9,7 +9,7 @@ use Droost\Cockpit\Entity\Seat;
 /**
  * One tool a desktop app or an agent can call through MCP.
  *
- * An extension adds tools by giving the cockpit a ToolProvider.
+ * An extension adds tools by giving the cockpit a ToolProviderInterface.
  */
 final class Tool {
 

@@ -1,5 +1,5 @@
-
-###> symfony/framework-bundle ###
+#ddev-generated
+# What a running cockpit writes beside its code. Never commit these.
 /.env.local
 /.env.local.php
 /.env.*.local
@@ -7,9 +7,8 @@
 /public/bundles/
 /var/
 /vendor/
-###< symfony/framework-bundle ###
-
-###> phpunit/phpunit ###
 /phpunit.xml
 /.phpunit.cache/
-###< phpunit/phpunit ###
+# The agent seat's token, written by `ddev cockpit setup`.
+seat.env
+/public/_shots/

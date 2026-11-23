@@ -1,124 +1,154 @@
-# Design: the cockpit in plain PHP
+# Design: the cockpit as a Symfony application
 
-Written 2026-11-22, with the first version. The owner's direction, in their
-words: "look at the Droost cockpit (was written in drupal). Ive changed my
-mind I want it written in easy pure PHP via ddev (you can use symfony
-components)"; "the goal is to provide codex desktop and claude desktop as
-the cockpit and manager of the agent(s). This could be isolated locally or
-it can be a remove system (end goal). It should be an MCP server that
-basically has knowledge of the project, data, and other things used to run
-through tickets as a centralized hive mind. The droost projects use sqlite
-for now but this would be a mysql database that owns the tickets. Basically
-taking droost up 1 level. My thought is maybe the cockpit lives on droost
-itself as an enabled ddev feature".
+Version 0.2, written 2026-11-22. It replaces the first version of the same
+day, which was plain PHP with no packages and no pages.
+
+## The owner's direction
+
+First (0.1): "look at the Droost cockpit (was written in drupal). Ive
+changed my mind I want it written in easy pure PHP via ddev (you can use
+symfony components)"; "the goal is to provide codex desktop and claude
+desktop as the cockpit and manager of the agent(s) … It should be an MCP
+server … a mysql database that owns the tickets … maybe the cockpit lives
+on droost itself as an enabled ddev feature".
+
+Then, having seen 0.1: "im thinking maybe we make this more official with
+some libraries from symfony and use it? Including its ORM, twig etc. … It
+would carry over a gin-like theme (we could use the gin css as a base). And
+what i'd want is basically an ability to have 'agents' either locally or
+remotely in which you could view their health etc. I would not want a built
+in system in which you chat with the agent manager that is claude and codex
+app. But the cockpit is the website side of things in which you can view
+the overall picture, logs, agents etc. One thing in particular i'd like to
+be able to see the tickets being ran, answer the questions there, change
+and edit the specs, decide on things, see diffs maybe etc etc. The cockpit
+can run inside the drupal app itself or stand alone when you are using
+multiple agents."
+
+And: "not in Drupal. But i would like to allow the users to extend its
+functionality without overwriting its core system. Maybe symfony event
+dispatching etc."
 
 ## What the Drupal cockpit was
 
 Read on 2026-11-22 (`ddev-droost-cockpit` and the `druplit` application it
-runs). It is a design-first site builder: a person chats in a web workspace
-with one long-lived manager agent, and the manager sends worker agents to
-build tickets. Its parts:
+runs). A design-first site builder: a person chats in a web workspace with
+one long-lived manager agent, and the manager sends worker agents to build
+tickets. A Drupal site hosted the pages and the ticket and spec entities; a
+SQLite store held runs, sessions, events and the agents' mailbox; a Rust
+bridge and tmux started `claude` in a terminal for each seat and typed into
+it; a scheduler relayed mail and watched runs; two MCP servers; a
+`/work-items/v1` API; worktrees, snapshots, a design upload and an intake
+flow.
 
-| Part | What it did |
+Measured the same day: about 35,000 lines of Drupal modules and 33,500 of a
+framework-free library. Its chat workspace is one module of about 16,000
+lines, and five of the other modules depend on it. Tickets and specs do
+not.
+
+## What this is
+
+The Drupal cockpit's pages without its chat and its terminal bridge, on a
+data model that droost already speaks to.
+
+| From the Drupal cockpit | Here |
 |---|---|
-| A Drupal site | hosted the pages, the routes, the session login and the ticket and spec entities |
-| A store (SQLite) | runs, sessions, events, the agents' mailbox, seats, remote agents |
-| A bridge (Rust) and tmux | started `claude` in a terminal for each seat and typed into it |
-| A scheduler | relayed mail, watched runs, moved tickets, retired idle seats |
-| Two MCP servers | a mailbox for every seat; control tools for the manager |
-| `/work-items/v1` | the API droost speaks |
-| A remote-agent API | agents on other hosts dialling in |
-| Worktrees, snapshots, a design upload, an intake flow | the site-builder features |
-
-## What changed, and why
-
-The desktop app is now the manager and the workspace. That removes the
-largest parts of the old system: the chat workspace, the manager agent's
-own session, the bridge and tmux, the mailbox between manager and worker,
-and the Drupal site that hosted the pages.
-
-| Kept | Where it is now |
-|---|---|
-| Tickets, five states, moved by a run's events | `tickets`, `ticket_log`; `Tickets::MOVES` |
-| `/work-items/v1`, unchanged for droost | `Http/WorkItemsApi.php` |
-| Run events stored once each, runs read from them | `events`, `runs`; `Domain/Runs.php` |
-| Questions shown to the person, answers recorded | `questions`; `question_list`, `question_answer` |
-| Seats with tokens kept as sha256 | `seats` |
+| Tickets, five states, moved by a run's events | `Ticket`, `TicketLog`; `Domain\Tickets` |
+| `/work-items/v1`, unchanged for droost | `Controller\Api\WorkItemsController` |
+| Run events kept once each, runs read from them | `RunEvent`, `Run`; `Domain\Runs` |
+| Questions shown to the person and answered | `Question`; the Questions page, `question_answer` |
+| Seats with tokens kept as sha256 | `Seat`; `Domain\Seats` |
+| Specs | `Spec`, `SpecRevision`; `Domain\Specs` |
 | The manager's control tools | the MCP tools |
-| Notes a worker leaves for the next one | `knowledge`, for every seat |
-| Specs | a knowledge entry of kind `spec` |
+| Pages for a person | Twig pages, a Gin-like stylesheet |
 
-| New | |
+| New here | |
 |---|---|
-| The runner | optional, beside the project: a person's own command, started for each ready ticket handed to the agent seat. What the bridge and tmux did, without typing into a terminal |
-| Ticket import | droost's Markdown tickets come in with their numbers and states |
-| Documents | a project's AGENTS.md, droost wiki and lever file, kept and searched with the entries |
+| A person is an actor beside a seat | `Domain\ActorInterface`: a `Seat`, a `User`, or the `Operator` at the command line |
+| Agent health | `Domain\Health` and its checks; a seat's heartbeat |
+| A ticket's diff | `TicketDiff`, sent by the project |
+| Extension points | events, and five interfaces (`docs/extending.md`) |
+| The runner | optional, beside the project: a person's own command, started for each ready ticket handed to the agent seat |
 
 | Dropped | Why |
 |---|---|
-| The Drupal host, its entities, Views, permissions, recipes | the owner's direction |
-| The web workspace and its live stream | the desktop app is the workspace |
+| Drupal as the host | the owner's direction |
+| The chat workspace and its live stream | the desktop app is where the person talks |
 | The bridge, tmux and typed triggers | the desktop app starts and steers its own agents, or the runner starts a person's command |
 | The mailbox | a ticket handed to a seat, and its log, carry what the mail did |
-| Worktrees, snapshots, the design upload | site-builder features, not the ticket hub. Not judged unwanted: not rebuilt yet |
-| The remote-agent API | an agent on another host is a seat with a token over HTTP |
+| Worktrees, snapshots, the design upload | not judged unwanted: not rebuilt yet |
 
 ## Decisions
 
-**Its own repository, and a ddev add-on.** The owner's thought was that
-the cockpit lives on droost as a ddev feature. This directory is a ddev
-add-on (`install.yaml` at its root), so a droost project turns it on with
-`ddev add-on get`. It is not inside droost/workflow: that library runs in
-every project on the project's PHP with one runtime package, and a web
-server with a MySQL schema does not belong in what every project installs.
-Folding it in later is a `git subtree` and a `droost cockpit` verb; nothing
-here stands in the way.
+**Symfony, with its ORM and Twig.** Symfony 7.4 (the long-term release),
+Doctrine ORM 3, Twig, the Security component for people signing in, and
+Doctrine Migrations for the schema. Drupal is built on the same components,
+so the concepts are the ones a Drupal developer knows: services, events,
+Twig.
 
-**No runtime packages.** The owner allowed Symfony components. None is
-used, for one reason: an add-on copies files into `.ddev/`, and code that
-needs `composer install` to run cannot be dropped in that way. The HTTP
-face is three routes and the MCP server is a JSON-RPC dispatcher; both are
-short. PHPUnit, PHPStan and PHP_CodeSniffer are development packages.
+**Entities hold the data and services hold the rules.** Each table is a
+Doctrine entity with public properties, and nothing but the services in
+`Domain\` changes one: who may move a ticket, that a move is one of the
+table's, that a log is never rewritten. A page and an MCP tool call the
+same service method, so a rule holds for a click as it does for an agent.
+Three statements are SQL and not the ORM's query language, each for a
+reason written beside it: storing a run event while skipping a duplicate,
+and the two full-text searches.
 
-**MySQL of its own, not the project's database.** In the add-on the
-cockpit has a `mysql:8.4` container and volume. `ddev snapshot restore`
+**What is kept together, and events after.** `Domain\Unit` runs a change in
+a transaction and sends its events only when the outermost change is kept.
+A listener never acts on a change that was then undone.
+
+**Extension by Symfony's own means.** Events for what happens; one event
+(`TicketMoving`) that a listener may refuse, for a rule of the owner's own;
+and interfaces found by autoconfiguration for MCP tools, dashboard panels,
+panels beside a ticket, health checks and sidebar links. The cockpit's own
+tools, panels, checks and links come through the same interfaces, and a
+test plugs a stand-in extension into each. A class in `extensions/` is
+enough; a bundle is for what needs packages, templates or tables.
+
+**A person, a manager's seat, an agent's seat.** The owner's rule for droost
+is that the system keeps the AI in line without making the person go
+outside the guard. An agent's seat never moves a ticket, answers a
+question or approves a spec. A person does, by a click, which is inside
+the guard: no terminal. A manager's seat (the desktop app) may too, on the
+person's word, and the cockpit keeps apart which it was: an answer and a
+spec revision each say whether a person signed in gave it or a seat did.
+
+**Its own container.** A Symfony application has packages, so it cannot be
+dropped into `.ddev/` as files and run on the project's PHP, as 0.1 was.
+The add-on builds an image (FrankenPHP, PHP 8.4) from the code it copies in,
+and the same image stands alone (`compose.yaml`). The project's PHP version
+no longer matters.
+
+**MySQL of its own, not the project's database.** `ddev snapshot restore`
 and `ddev import-db` rewind the site's database, and tickets must not
 rewind with it; and the project's database may be MariaDB or PostgreSQL.
-The schema keeps JSON in LONGTEXT and gives no TEXT column a default, so
-MariaDB 10.6 or later runs it too.
+JSON is kept in long text columns (`json_text`), so MariaDB 10.6 or later
+runs the schema too and an object's keys come back in the order they were
+sent.
 
 **The MCP server keeps no session.** Each message is answered from the
-database and the seat that sent it. So one cockpit serves any number of
-desktop apps and agents, PHP's own server is enough locally, and the same
-code runs behind nginx. The HTTP endpoint answers a POST with JSON and
-opens no stream, which the protocol allows; nothing the cockpit does is
-pushed.
+database and the seat that sent it. Over stdio, a long-lived process, the
+entity manager is cleared before each message.
 
-**Two roles, and an agent never moves a ticket.** The owner's rule for
-droost is that the system keeps the AI in line without making the person
-go outside the guard. Here: an agent's seat reads, files, claims and
-comments, and a ticket moves only on its run's events (which droost's
-gates stand behind) or on a manager's word. The person is not sent to a
-terminal for any of it: they say it in their desktop app, which asks them
-before a tool that writes. Tools that only read carry `readOnlyHint`, so
-the app need not ask for those.
+**What an agent wrote is never markup.** Ticket text, comments, specs and
+entries are Markdown rendered with HTML shown as text and unsafe links
+dropped. A test puts a script, an image handler and a `javascript:` link
+through the pages.
 
-**`done` is a person's.** A run moves its ticket to `review` and no
-further, as in droost's solo mode.
+**Forms.** Plain HTML forms with Symfony's CSRF tokens, and the domain
+services' own refusals shown as the message. Symfony's Form component is
+not used: the rules are in the services, and a second set of validation
+rules in form types would be a second place for them.
 
-**A refusal is the tool's answer.** A move the table does not have, a
-manager's tool called from an agent's seat, a ticket that is not there:
-each comes back as the tool's text, marked as an error, saying what would
-work. A model reads it and does the right thing next. Only a tool or
-method that does not exist is a protocol error.
+**Gin's look, not Gin's CSS files.** Gin's stylesheet is written for
+Drupal's markup. `public/cockpit.css` carries Gin's tokens (colours, radii,
+spacing, type) and its shapes (the sidebar, cards, pills, the dark mode),
+written for this markup. Gin is GPL-2.0-or-later, as this is.
 
-**Seats are made from a terminal.** A token shown in a chat is a token in
-a transcript.
-
-**Tokens stay out of committed files.** The add-on writes the agent
-seat's token to `.ddev/droost-cockpit/seat.env`, which its own
-`.gitignore` covers. ddev's generated `.ddev/.gitignore` does not cover
-`.env.web`, which is why that file is not used.
+**Coding standard.** Drupal's, as the other droost packages use, though the
+framework is Symfony: one standard across droost.
 
 ## Two moves the Drupal cockpit did not have
 
@@ -126,62 +156,34 @@ seat's token to `.ddev/droost-cockpit/seat.env`, which its own
 ticket whose run was given up stays `in_progress` with no way back to the
 queue.
 
-## What was run
-
-On 2026-11-22, on this machine:
-
-- The released droost (droost/workflow 1.3.2, in the site
-  `droost-cms-latest`) filed, listed and showed a ticket through the
-  add-on's cockpit. A run started with the same library's checkout
-  (`droost workflow:run --ticket=TICKET-1`) relayed its events, and the
-  cockpit moved the ticket to `in_progress` and showed the run in its plan
-  phase.
-- The MCP Inspector (the protocol's own client) listed and called the
-  tools over HTTP and over stdio.
-- Claude Code, with the cockpit as its only MCP server, read the cockpit
-  in one turn, and in another edited a ticket, moved it to ready, handed
-  it to the agent's seat and wrote a decision down. The database shows
-  each act under the seat that did it.
-- Codex (the binary inside the desktop app, 0.154) accepted both
-  configurations and started the stdio server, which the seat's "last
-  seen" time shows. A model turn could not be run: Codex's sign-in on this
-  machine had expired.
-
-- The suite ran on MySQL 8.4 and, once, on MariaDB 11.8.
-- The add-on was installed from nothing into a new ddev project, set up,
-  removed, and installed over itself in `droost-cms-latest`.
-- The runner ran on the host from `ddev cockpit-runner` with a command
-  that only writes a file: it ran in the project's directory for the
-  ticket handed to the agent seat, and a second runner found nothing to
-  start.
-
-Not run: Claude Desktop itself (it is a window; the stdio lines are the
-ones Claude Code and the Inspector used), a cockpit on another machine, a
-whole droost run through to `review` against the cockpit, and the runner
-with a real agent's command.
-
 ## The owner's to decide
 
-1. **Where it lives.** A repository of its own, as here, or inside
+1. **How an answer reaches a run.** A person's answer on the Questions page
+   is recorded as a person's and served at `/answers` with `by_person`.
+   droost does not fetch it. And droost, rightly, refuses an answer from a
+   program for a hold that waits on a human (`workflow:answer` takes the
+   human's answer from the session's own dialog or from the operator's
+   terminal: "the agent's own words are never the answer"). So for a run a
+   person leads, an answer given here cannot release the hold today, whoever
+   carries it. What would close it is a third source in droost/workflow
+   beside the dialog and the terminal: droost asks the cockpit itself, with
+   the project's seat token, for the answer to that question, and takes it
+   when the cockpit says a person signed in gave it. Then nothing the agent
+   says is trusted, as now. That changes what droost counts as a person's
+   word, so it is the owner's; it was not made here. The runner's
+   `--answer-command` passes answers on for the runs droost does let a
+   program answer.
+2. **Starting agents.** The runner runs whatever command it is given.
+   Whether a command should ship as the default, and with which
+   permissions, is not decided here.
+3. **Where it lives.** A repository of its own, as here, or beside
    droost/workflow.
-2. **Starting agents.** The runner is there and off until a person
-   starts it. It runs whatever command it is given, so what an unattended
-   agent may do is set by that command's own flags. Whether a command
-   should ship as the default, and with which permissions, is not decided
-   here.
-3. **Answers back to the project.** The cockpit records the answer and
-   serves it at `/answers`, and nothing takes it into the run. This was
-   left unbuilt on purpose. `droost workflow:answer` records a HUMAN's
-   decision and droost accepts it only from a terminal. A manager's seat
-   is a model acting for the person, so a relay that typed the cockpit's
-   answer into that command would let a model's words be recorded as the
-   person's whenever the desktop app did not ask them first. Where that
-   line sits is the owner's: the relay could require the person's
-   desktop app to have asked, or the answer could stay typed in the
-   terminal as now.
-4. **The site-builder features** of the Drupal cockpit: worktrees,
-   snapshots, the design upload and intake. Each could be tools here.
-5. **Sign-in for a remote cockpit.** Bearer tokens work for Codex and
+4. **People.** One kind of person today (with or without admin). Whether
+   projects need their own members, and how people are added besides the
+   command line.
+5. **Sign-in for a remote cockpit's MCP.** Bearer tokens work for Codex and
    Claude Code. Claude's custom connectors want OAuth.
-6. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are
+6. **The site-builder features** of the Drupal cockpit: worktrees,
+   snapshots, the design upload and intake.
+7. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are
    untouched. The add-on refuses to install beside the old one.

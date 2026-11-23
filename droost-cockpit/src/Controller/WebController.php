@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Controller;
+
+use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\User;
+use Droost\Cockpit\Web\Workbench;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+
+/**
+ * What every page controller of the cockpit shares.
+ *
+ * A page's controller reads through the cockpit's services and changes
+ * things only through them, as the person signed in: the rules that hold
+ * for an agent's tool hold for a click.
+ */
+abstract class WebController extends AbstractController {
+
+  public function __construct(
+    protected readonly Cockpit $cockpit,
+    protected readonly Workbench $workbench,
+  ) {}
+
+  /**
+   * The person signed in.
+   */
+  protected function person(): User {
+    $user = $this->getUser();
+    if (!$user instanceof User) {
+      throw new AccessDeniedException('Sign in to use the cockpit.');
+    }
+    return $user;
+  }
+
+  /**
+   * The project a page is under, remembered as the one being looked at.
+   */
+  protected function project(string $slug): Project {
+    $project = $this->cockpit->projects->find($slug);
+    if ($project === NULL) {
+      throw new NotFoundHttpException(sprintf('No project %s.', $slug));
+    }
+    $this->workbench->remember($project);
+    return $project;
+  }
+
+  /**
+   * Refuses a form that was not sent from the cockpit's own page.
+   */
+  protected function fromOurForm(Request $request, string $form): void {
+    $token = $request->request->get('_token');
+    if (!$this->isCsrfTokenValid($form, is_string($token) ? $token : NULL)) {
+      throw new AccessDeniedException('That form has expired: go back, reload the page and send it again.');
+    }
+  }
+
+  /**
+   * A field of a posted form, as a string.
+   */
+  protected static function field(Request $request, string $name, string $default = ''): string {
+    $value = $request->request->get($name);
+    return is_string($value) ? $value : $default;
+  }
+
+  /**
+   * Does something a person asked for, and says how it went.
+   *
+   * A refusal from the cockpit's rules is shown as its one line; nothing
+   * was changed then.
+   *
+   * @param callable(): mixed $work
+   *   What to do.
+   * @param string $done
+   *   What to say when it is done; '' to say nothing.
+   *
+   * @return bool
+   *   Whether it was done.
+   */
+  protected function attempt(callable $work, string $done = ''): bool {
+    try {
+      $work();
+    }
+    catch (CockpitError $refused) {
+      $this->addFlash('error', ucfirst($refused->getMessage()));
+      return FALSE;
+    }
+    if ($done !== '') {
+      $this->addFlash('success', $done);
+    }
+    return TRUE;
+  }
+
+  /**
+   * The cockpit's "not found" for something a rule says is not there.
+   *
+   * @param callable(): T $read
+   *   What to read.
+   *
+   * @return T
+   *   What it read.
+   *
+   * @template T
+   */
+  protected function found(callable $read): mixed {
+    try {
+      return $read();
+    }
+    catch (CockpitError $error) {
+      if ($error->status === 404) {
+        throw new NotFoundHttpException(ucfirst($error->getMessage()), $error);
+      }
+      throw $error;
+    }
+  }
+
+  /**
+   * Back to where a form was sent from, or to a route.
+   *
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The request.
+   * @param string $route
+   *   The route to go to when the form names no page of the cockpit.
+   * @param array<string, scalar> $parameters
+   *   Its parameters.
+   */
+  protected function back(Request $request, string $route, array $parameters = []): Response {
+    $to = $request->request->get('_back');
+    // Only a path of the cockpit's own: never another site.
+    if (is_string($to) && str_starts_with($to, '/') && !str_starts_with($to, '//') && !str_contains($to, '\\')) {
+      return $this->redirect($to, Response::HTTP_SEE_OTHER);
+    }
+    return $this->redirectToRoute($route, $parameters, Response::HTTP_SEE_OTHER);
+  }
+
+}

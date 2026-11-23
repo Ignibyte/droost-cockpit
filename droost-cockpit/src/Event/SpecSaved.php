@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Event;
 
-use Droost\Cockpit\Domain\Actor;
+use Droost\Cockpit\Domain\ActorInterface;
 use Droost\Cockpit\Entity\Spec;
 use Droost\Cockpit\Entity\SpecRevision;
 
@@ -19,7 +19,7 @@ final class SpecSaved {
   public function __construct(
     public readonly Spec $spec,
     public readonly ?SpecRevision $revision,
-    public readonly ?Actor $actor,
+    public readonly ?ActorInterface $actor,
   ) {}
 
 }

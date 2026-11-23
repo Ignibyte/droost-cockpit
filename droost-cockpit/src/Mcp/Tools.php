@@ -23,7 +23,7 @@ final class Tools {
   /**
    * Constructs the registry.
    *
-   * @param iterable<\Droost\Cockpit\Extension\ToolProvider> $providers
+   * @param iterable<\Droost\Cockpit\Extension\ToolProviderInterface> $providers
    *   The providers, the cockpit's own first.
    */
   public function __construct(

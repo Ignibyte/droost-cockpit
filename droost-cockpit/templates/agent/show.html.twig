@@ -1,0 +1,75 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% set h = cockpit_health(seat) %}
+{% block title %}{{ seat.name }}{% endblock %}
+{% block subtitle %}<span class="badge badge--{{ h.status }}">{{ h.status|label }}</span> {{ seat.role }}{% if seat.host %} · {{ seat.host }}{% endif %} · {{ seat.project ? seat.project.name : 'every project' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_agents') }}">Agents</a><span>{{ seat.name }}</span>{% endblock %}
+{% block actions %}
+  {% if is_granted('ROLE_ADMIN') %}
+    <form method="post" action="{{ path('cockpit_agent_token', {name: seat.name}) }}"><input type="hidden" name="_token" value="{{ csrf_token('seat-act') }}"><button class="btn" type="submit" data-confirm="Give {{ seat.name }} a new token? The one it has stops working.">New token</button></form>
+    <form method="post" action="{{ path('cockpit_agent_revoke', {name: seat.name}) }}"><input type="hidden" name="_token" value="{{ csrf_token('seat-act') }}"><button class="btn btn--danger" type="submit" data-confirm="End the seat {{ seat.name }}? Its token stops working.">End the seat</button></form>
+  {% endif %}
+{% endblock %}
+{% block body %}
+  <div class="grid grid--side" id="agent" data-refresh="15">
+    <div class="stack">
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">Holds</div></div>
+        {% if holding %}
+          <table class="table">
+            <tbody>
+            {% for ticket in holding %}
+              <tr><td class="nowrap"><a class="mono" href="{{ path('cockpit_ticket', {project: ticket.project.slug, key: ticket.key}) }}">{{ ticket.key }}</a></td><td>{{ ticket.title }}</td><td>{{ ui.badge(ticket.status) }}</td><td class="table__num muted nowrap">since {{ ticket.claimedAt|ago }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('It holds no ticket.') }}</div>
+        {% endif %}
+      </div>
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">Its runs</div></div>
+        {% if runs %}
+          <table class="table">
+            <thead><tr><th>Run</th><th>Ticket</th><th>State</th><th>Phase</th><th class="table__num">Last event</th></tr></thead>
+            <tbody>
+            {% for run in runs|slice(0, 15) %}
+              <tr><td><a class="mono" href="{{ path('cockpit_run', {project: run.project.slug, run: run.runId}) }}">{{ run.runId|slice(0, 18) }}</a></td><td class="mono">{{ run.ticketKey }}</td><td>{{ ui.badge(run.status) }}</td><td>{{ run.phase }}</td><td class="table__num muted nowrap">{{ run.lastEventAt|ago }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('It has started no run.') }}</div>
+        {% endif %}
+      </div>
+      <div class="card">
+        <div class="card__header"><div class="card__title">What it did lately</div></div>
+        <div class="card__body">{% if activity %}{{ ui.timeline(activity, true) }}{% else %}{{ ui.empty('Nothing yet.') }}{% endif %}</div>
+      </div>
+    </div>
+    <aside class="stack">
+      <div class="card">
+        <div class="card__header"><div class="card__title">Health</div></div>
+        <ul class="card__body health">
+          {% for finding in h.findings %}
+            <li class="health__check">{{ ui.dot(finding.level) }} <span>{{ finding.text }}</span></li>
+          {% else %}
+            <li class="health__check">{{ ui.dot('muted') }} <span>Nothing to say yet.</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card__header"><div class="card__title">About it</div></div>
+        <div class="card__body">
+          <dl class="meta">
+            <div class="meta__row"><dt>Made</dt><dd>{{ seat.createdAt|ago }}</dd></div>
+            <div class="meta__row"><dt>Last seen</dt><dd title="{{ seat.lastSeenAt|when }}">{{ seat.lastSeenAt ? seat.lastSeenAt|ago : 'never' }}</dd></div>
+            {% if seat.state %}<div class="meta__row"><dt>Says it is</dt><dd>{{ seat.state }}{% if seat.stateNote %}: {{ seat.stateNote }}{% endif %} <span class="muted">({{ seat.stateAt|ago }})</span></dd></div>{% endif %}
+            {% for name, value in seat.about %}<div class="meta__row"><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+          </dl>
+        </div>
+      </div>
+    </aside>
+  </div>
+{% endblock %}

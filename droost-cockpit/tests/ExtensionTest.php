@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Tests;
+
+use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\Health;
+use Droost\Cockpit\Entity\Seat;
+use Droost\Cockpit\Mcp\Server;
+use Droost\Cockpit\Tests\Extension\FreezeListener;
+
+/**
+ * Each socket an extension plugs into, with a stand-in extension plugged in.
+ *
+ * The stand-ins are in tests/Extension. They are found the way a class in
+ * the cockpit's extensions/ folder is: by what they implement.
+ */
+final class ExtensionTest extends CockpitTestCase {
+
+  /**
+   * A listener refuses a move, whoever asks for it, and nothing is kept.
+   */
+  public function testListenerRefusesMove(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+    $this->cockpit->tickets->create($project, 'Ship the banner [frozen]', 'feature');
+    foreach (['ready', 'in_progress', 'review'] as $to) {
+      $this->cockpit->tickets->move($project, 'TICKET-1', $to, $desk);
+    }
+
+    try {
+      $this->cockpit->tickets->move($project, 'TICKET-1', 'done', $desk);
+      self::fail('the extension\'s listener refuses the move');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame(
+        [409, 'TICKET-1 is frozen until the release: an extension says so.'],
+        [$refused->status, $refused->getMessage()],
+      );
+    }
+    self::assertSame('review', $this->cockpit->tickets->get($project, 'TICKET-1')['status']);
+
+    // Through an MCP tool the refusal is the tool's answer.
+    $answer = self::service(Server::class)->handle([
+      'jsonrpc' => '2.0',
+      'id' => 1,
+      'method' => 'tools/call',
+      'params' => ['name' => 'ticket_move', 'arguments' => ['ticket' => 'TICKET-1', 'to' => 'done']],
+    ], $desk);
+    self::assertTrue(self::dig($answer, 'result', 'isError'));
+    $said = self::dig($answer, 'result', 'content', 0, 'text');
+    self::assertIsString($said);
+    self::assertStringContainsString('frozen until the release', $said);
+
+    // A run's own move that a listener refuses is noted, and its events kept.
+    $this->cockpit->tickets->create($project, 'Another [frozen] one', 'feature');
+    $this->cockpit->tickets->move($project, 'TICKET-2', 'ready', $desk);
+    $kept = $this->cockpit->runs->ingest($project, $agent, [
+      self::event(1, 'run.started', [], 'run-x', 'TICKET-2'),
+      self::event(2, 'run.completed', [], 'run-x', 'TICKET-2'),
+    ]);
+    self::assertSame(['accepted' => 2, 'duplicates' => 0], $kept);
+    self::assertSame('review', $this->cockpit->tickets->get($project, 'TICKET-2')['status'], 'review is not done: the listener lets it through');
+  }
+
+  /**
+   * A listener hears of a move only once it is kept.
+   */
+  public function testListenerHearsWhatWasKept(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+    $listener = self::service(FreezeListener::class);
+    $this->cockpit->tickets->create($project, 'One', 'feature');
+    $this->cockpit->tickets->move($project, 'TICKET-1', 'ready', $desk);
+    self::assertSame(['TICKET-1 backlog>ready'], $listener->heard);
+
+    // A batch that is refused whole moves nothing, and says nothing.
+    try {
+      $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started'), ['type' => 'phase.began']]);
+      self::fail('an event with no event_id refuses the batch');
+    }
+    catch (CockpitError) {
+      self::assertSame(['TICKET-1 backlog>ready'], $listener->heard);
+    }
+    $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started')]);
+    self::assertSame(['TICKET-1 backlog>ready', 'TICKET-1 ready>in_progress'], $listener->heard);
+  }
+
+  /**
+   * A provider's tool is listed and called like the cockpit's own.
+   */
+  public function testProviderAddsTool(): void {
+    $project = $this->project();
+    $agent = $this->agent($project);
+    $server = self::service(Server::class);
+
+    $listed = $server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $agent);
+    $names = array_column((array) self::dig($listed, 'result', 'tools'), 'name');
+    self::assertContains('release_calendar', $names);
+    self::assertContains('ticket_list', $names, 'beside the cockpit\'s own');
+
+    $called = $server->handle([
+      'jsonrpc' => '2.0',
+      'id' => 2,
+      'method' => 'tools/call',
+      'params' => ['name' => 'release_calendar', 'arguments' => ['after' => '2026-11-01']],
+    ], $agent);
+    self::assertFalse(self::dig($called, 'result', 'isError'));
+    $text = self::dig($called, 'result', 'content', 0, 'text');
+    self::assertIsString($text);
+    self::assertSame(['next' => '2026-12-01', 'asked_by' => 'agent', 'after' => '2026-11-01'], json_decode($text, TRUE));
+  }
+
+  /**
+   * A panel, a link, a ticket panel and a health check each show.
+   */
+  public function testPagesShowWhatExtensionsAdd(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'The footer overlaps', 'bug');
+    $this->cockpit->tickets->create($project, 'A feature', 'feature');
+    $slow = $this->cockpit->seats->create('slow-one', Seat::AGENT, $project, 'old-laptop')['seat'];
+    $this->browser->loginUser($this->person());
+
+    $this->browser->request('GET', '/');
+    self::assertSelectorTextContains('#panel-release-note', 'The next release is on 1 December.');
+    self::assertSelectorTextContains('.nav', 'Release calendar');
+
+    $this->browser->request('GET', '/p/demo/tickets/TICKET-1');
+    self::assertSelectorTextContains('.grid--side > aside', 'Bugs go out with the next patch release.');
+    $this->browser->request('GET', '/p/demo/tickets/TICKET-2');
+    self::assertStringNotContainsString('next patch release', (string) $this->browser->getResponse()->getContent());
+
+    $health = self::service(Health::class)->of($slow);
+    self::assertSame('warn', $health['level']);
+    self::assertContains('It runs on the old laptop, which is slow.', array_map(static fn ($finding): string => $finding->text, $health['findings']));
+
+    $this->browser->request('GET', '/extensions');
+    self::assertSelectorTextContains('.page-body', 'Droost\Cockpit\Tests\Extension\HelloTools');
+    self::assertSelectorTextContains('.page-body', 'Droost\Cockpit\Tests\Extension\FreezeListener::onMoving');
+    self::assertSelectorTextContains('.page-body', 'release_calendar');
+  }
+
+}

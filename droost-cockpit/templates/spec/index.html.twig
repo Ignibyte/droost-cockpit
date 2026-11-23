@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Specs{% endblock %}
+{% block subtitle %}{{ project.name }} · what is to be built, in words, with every change kept{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Specs</span>{% endblock %}
+{% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_spec_new', {project: project.slug}) }}">{{ icons.icon('plus') }} New spec</a>{% endblock %}
+{% block body %}
+  {% if specs %}
+    <div class="card card--flush">
+      <table class="table">
+        <thead><tr><th>Spec</th><th>State</th><th class="table__num">Revision</th><th>Last changed by</th><th class="table__num">Changed</th></tr></thead>
+        <tbody>
+        {% for spec in specs %}
+          <tr class="{{ spec.status == 'retired' ? 'is-muted' }}">
+            <td><a href="{{ path('cockpit_spec', {project: project.slug, spec: spec.slug}) }}">{{ spec.title }}</a> <span class="muted mono">{{ spec.slug }}</span></td>
+            <td>{{ ui.badge(spec.status) }}</td>
+            <td class="table__num">{{ spec.revision }}{% if spec.approvedRevision and spec.approvedRevision != spec.revision %} <span class="muted">(approved at {{ spec.approvedRevision }})</span>{% endif %}</td>
+            <td>{{ spec.updatedBy }}</td>
+            <td class="table__num muted nowrap">{{ spec.updatedAt|ago }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ ui.empty('No spec yet.', 'Write one here, or have your desktop app or an agent draft it: it stays a draft until you approve it.') }}
+  {% endif %}
+  <p class="muted">{% if retired %}<a href="{{ path('cockpit_specs', {project: project.slug}) }}">Hide the retired ones</a>{% else %}<a href="{{ path('cockpit_specs', {project: project.slug, retired: 1}) }}">Show the retired ones too</a>{% endif %}</p>
+{% endblock %}

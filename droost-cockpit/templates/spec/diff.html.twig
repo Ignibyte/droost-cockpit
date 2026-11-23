@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ spec.title }}: what changed{% endblock %}
+{% block subtitle %}{{ from == 0 ? 'The first revision' : 'Revision ' ~ from ~ ' to ' ~ to }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_specs', {project: project.slug}) }}">Specs</a><a href="{{ path('cockpit_spec', {project: project.slug, spec: spec.slug}) }}">{{ spec.slug }}</a><span>Changes</span>{% endblock %}
+{% block body %}
+  <form class="form form--inline" method="get">
+    <label for="from">From</label>
+    <select class="select" id="from" name="from">
+      <option value="0"{{ from == 0 ? ' selected' }}>nothing</option>
+      {% for revision in revisions|reverse %}<option value="{{ revision.number }}"{{ from == revision.number ? ' selected' }}>revision {{ revision.number }}</option>{% endfor %}
+    </select>
+    <label for="to">to</label>
+    <select class="select" id="to" name="to">
+      {% for revision in revisions|reverse %}<option value="{{ revision.number }}"{{ to == revision.number ? ' selected' }}>revision {{ revision.number }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Compare</button>
+  </form>
+  {% if files %}{{ ui.diff(files) }}{% else %}<div class="card"><div class="card__body">{{ ui.empty('The text is the same in both.') }}</div></div>{% endif %}
+{% endblock %}

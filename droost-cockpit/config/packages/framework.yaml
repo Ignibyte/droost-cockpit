@@ -1,12 +1,22 @@
 # see https://symfony.com/doc/current/reference/configuration/framework.html
+parameters:
+    env(TRUSTED_PROXIES): ''
+
 framework:
     secret: '%env(APP_SECRET)%'
 
-    # Note that the session will be started ONLY if you read or write from it.
+    # A session starts only when something reads or writes it: the pages do,
+    # the API and the MCP endpoint do not.
     session: true
 
-    #esi: true
-    #fragments: true
+    # Every form on the pages carries a token of the person's session.
+    csrf_protection: true
+
+    # Behind a proxy that ends TLS (ddev's router, or any other), the proxy
+    # is trusted to say what the request really was. TRUSTED_PROXIES names
+    # it: an address, a range, or `private_ranges`. Empty trusts none.
+    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-prefix']
 
 when@test:
     framework:

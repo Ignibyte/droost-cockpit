@@ -1,0 +1,8 @@
+{% import '_ui.html.twig' as ui %}
+<div class="card">
+  <div class="card__header"><div class="card__title">Spec</div></div>
+  <div class="card__body stack">
+    <div><a href="{{ path('cockpit_spec', {project: spec.project.slug, spec: spec.slug}) }}">{{ spec.title }}</a></div>
+    <div class="row">{{ ui.badge(spec.status) }} <span class="muted">revision {{ spec.revision }}{% if spec.approvedRevision and spec.approvedRevision != spec.revision %}, approved at {{ spec.approvedRevision }}{% endif %}</span></div>
+  </div>
+</div>

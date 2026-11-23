@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Routing\RouterInterface;
 
 /**
  * The contract document and the routes the cockpit serves agree.
@@ -24,8 +23,7 @@ final class ContractDocumentTest extends KernelTestCase {
     $documented = array_map(static fn (array $row): array => [$row[1], $row[2]], $rows);
 
     self::assertCount(4, $documented, 'the contract documents four routes');
-    $router = static::getContainer()->get(RouterInterface::class);
-    self::assertInstanceOf(RouterInterface::class, $router);
+    $router = static::getContainer()->get('router');
     $served = [];
     foreach ($router->getRouteCollection() as $route) {
       foreach ($route->getMethods() as $method) {

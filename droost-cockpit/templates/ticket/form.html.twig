@@ -1,0 +1,46 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ ticket ? 'Edit ' ~ ticket.key : 'New ticket' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_tickets', {project: project.slug}) }}">Tickets</a>{% if ticket %}<a href="{{ path('cockpit_ticket', {project: project.slug, key: ticket.key}) }}">{{ ticket.key }}</a>{% endif %}<span>{{ ticket ? 'Edit' : 'New' }}</span>{% endblock %}
+{% block body %}
+  <form class="card form" method="post">
+    <input type="hidden" name="_token" value="{{ csrf_token('ticket') }}">
+    <div class="card__body stack">
+      <div class="field">
+        <label class="field__label" for="title">Title</label>
+        <input class="input" id="title" name="title" value="{{ values.title }}" maxlength="255" required autofocus>
+      </div>
+      <div class="grid grid--3">
+        <div class="field">
+          <label class="field__label" for="type">Type</label>
+          <select class="select" id="type" name="type">
+            {% for type in ['feature', 'bug', 'chore', 'spike', 'docs'] %}<option{{ values.type == type ? ' selected' }}>{{ type }}</option>{% endfor %}
+            {% if values.type not in ['feature', 'bug', 'chore', 'spike', 'docs'] %}<option selected>{{ values.type }}</option>{% endif %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field__label" for="priority">Priority</label>
+          <input class="input" id="priority" name="priority" type="number" min="-999" max="999" value="{{ values.priority }}">
+          <div class="field__help">Higher is sooner in the queue.</div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="spec">Spec it builds</label>
+          <select class="select" id="spec" name="spec">
+            <option value="">None</option>
+            {% for spec in specs %}<option value="{{ spec.slug }}"{{ values.spec == spec.slug ? ' selected' }}>{{ spec.title }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="body">Text</label>
+        <textarea class="textarea textarea--code" id="body" name="body" rows="16">{{ values.body }}</textarea>
+        <div class="field__help">Markdown. Write it for the agent that will build it: what is wanted and why, what done looks like, what is out of scope.</div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">{{ ticket ? 'Save' : 'File it' }}</button>
+        <a class="btn btn--ghost" href="{{ ticket ? path('cockpit_ticket', {project: project.slug, key: ticket.key}) : path('cockpit_tickets', {project: project.slug}) }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

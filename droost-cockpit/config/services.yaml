@@ -2,8 +2,9 @@
 # constructor, and so is every class under extensions/ (see docs/extending.md).
 
 parameters:
-    # A project's checkout, when the cockpit can read one.
-    cockpit.project_dir: '%env(default::COCKPIT_PROJECT_DIR)%'
+    env(COCKPIT_PROJECT_DIR): ''
+    # A project's checkout, when the cockpit can read one; '' for none.
+    cockpit.project_dir: '%env(COCKPIT_PROJECT_DIR)%'
 
 services:
     _defaults:
@@ -32,5 +33,23 @@ services:
     Droost\Cockpit\Doctrine\UtcSessionMiddleware:
         tags: ['doctrine.middleware']
 
+    # The two a script outside the container may ask for by name.
+    Droost\Cockpit\Cockpit:
+        public: true
+
+    Droost\Cockpit\Domain\Schema:
+        public: true
+
     Doctrine\Migrations\DependencyFactory:
         alias: 'doctrine.migrations.dependency_factory'
+
+when@test:
+    services:
+        _defaults:
+            autowire: true
+            autoconfigure: true
+
+        # Stand-ins for an extension, to test that each socket takes one.
+        Droost\Cockpit\Tests\Extension\:
+            resource: '../tests/Extension/'
+            public: true

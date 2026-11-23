@@ -139,7 +139,7 @@ final class Knowledge {
     if ($kind !== NULL && $kind !== '') {
       $query->andWhere('k.kind = :kind')->setParameter('kind', $kind);
     }
-    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $entry): bool => $entry instanceof KnowledgeEntry));
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -338,7 +338,10 @@ final class Knowledge {
    *   The document.
    */
   public function document(int $projectId, string $path): array {
-    $document = $this->unit->em->getRepository(Document::class)->findOneBy(['project' => $projectId, 'path' => ltrim(trim($path), '/')]);
+    $document = $this->unit->em->getRepository(Document::class)->findOneBy([
+      'project' => $projectId,
+      'path' => ltrim(trim($path), '/'),
+    ]);
     if ($document === NULL) {
       throw CockpitError::notFound(sprintf('the project has sent no document %s.', $path));
     }

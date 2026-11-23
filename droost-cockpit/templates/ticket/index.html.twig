@@ -1,0 +1,67 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Tickets{% endblock %}
+{% block subtitle %}{{ project.name }} · {{ tickets|length }} ticket{{ tickets|length == 1 ? '' : 's' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Tickets</span>{% endblock %}
+{% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_ticket_new', {project: project.slug}) }}">{{ icons.icon('plus') }} New ticket</a>{% endblock %}
+{% block tabs %}
+  <nav class="tabs" aria-label="Sections">
+    <a class="tabs__tab{{ view == 'board' ? ' is-active' }}" href="{{ path('cockpit_tickets', {project: project.slug, q: q, assignee: assignee}) }}">Board</a>
+    <a class="tabs__tab{{ view == 'list' ? ' is-active' }}" href="{{ path('cockpit_tickets', {project: project.slug, view: 'list', q: q, assignee: assignee}) }}">List</a>
+  </nav>
+{% endblock %}
+{% block body %}
+  <form class="form form--inline" method="get" action="{{ path('cockpit_tickets', {project: project.slug}) }}">
+    {% if view == 'list' %}<input type="hidden" name="view" value="list">{% endif %}
+    <label class="visually-hidden" for="q">Search</label>
+    <input class="input" id="q" name="q" value="{{ q }}" placeholder="Search tickets">
+    <label class="visually-hidden" for="assignee">Held by</label>
+    <select class="select" id="assignee" name="assignee">
+      <option value="">Held by anyone</option>
+      <option value="none"{{ assignee == 'none' ? ' selected' }}>Held by no one</option>
+      {% for seat in seats %}<option value="{{ seat.name }}"{{ assignee == seat.name ? ' selected' }}>{{ seat.name }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Filter</button>
+  </form>
+
+  {% if tickets is empty %}
+    {{ ui.empty(q or assignee ? 'No ticket matches.' : 'No ticket yet.', q or assignee ? '' : 'File one here, or let an agent or your desktop app file it.') }}
+  {% elseif view == 'board' %}
+    <div class="board" id="board" data-refresh="20">
+      {% for state, column in columns %}
+        <section class="board__column" id="{{ state }}">
+          <header class="board__head"><span class="board__title">{{ state|label }}</span><span class="board__count">{{ column|length }}</span></header>
+          <div class="board__list">
+            {% for ticket in column %}
+              <a class="ticket-card" href="{{ path('cockpit_ticket', {project: project.slug, key: ticket.key}) }}">
+                <span class="ticket-card__key">{{ ticket.key }}{% if ticket.priority != 0 %} <span class="muted">· p{{ ticket.priority }}</span>{% endif %}</span>
+                <span class="ticket-card__title">{{ ticket.title }}</span>
+                <span class="ticket-card__meta"><span class="badge badge--muted">{{ ticket.type }}</span>{% if ticket.assignee %} <span>{{ ticket.assignee.name }}</span>{% endif %}</span>
+              </a>
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card card--flush">
+      <table class="table">
+        <thead><tr><th>Ticket</th><th>Title</th><th>State</th><th>Type</th><th class="table__num">Priority</th><th>Held by</th><th class="table__num">Changed</th></tr></thead>
+        <tbody>
+        {% for ticket in tickets %}
+          <tr id="{{ loop.first or tickets[loop.index0 - 1].status != ticket.status ? ticket.status : '' }}">
+            <td class="nowrap"><a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: ticket.key}) }}">{{ ticket.key }}</a></td>
+            <td><a href="{{ path('cockpit_ticket', {project: project.slug, key: ticket.key}) }}">{{ ticket.title }}</a></td>
+            <td>{{ ui.badge(ticket.status) }}</td>
+            <td>{{ ticket.type }}</td>
+            <td class="table__num">{{ ticket.priority }}</td>
+            <td>{{ ticket.assignee ? ticket.assignee.name : '' }}</td>
+            <td class="table__num muted nowrap">{{ ticket.updatedAt|ago }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endblock %}

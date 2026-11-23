@@ -1,0 +1,67 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block subtitle %}<span class="mono">{{ project.slug }}</span> · tickets are {{ project.ticketPrefix }}-&lt;n&gt;{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_projects') }}">Projects</a><span>{{ project.name }}</span>{% endblock %}
+{% block body %}
+  <div class="grid grid--side">
+    <div class="stack">
+      <div class="card">
+        <div class="card__body">
+          <div class="grid grid--4 grid--states">
+            {% for state, n in counts %}
+              <a class="stat" href="{{ path('cockpit_tickets', {project: project.slug, view: 'list'}) }}#{{ state }}"><div class="stat__value">{{ n }}</div><div class="stat__label">{{ state|label }}</div></a>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card__header"><div class="card__title">Facts</div><div class="card__actions muted">from droost brief, and what a manager adds</div></div>
+        <div class="card__body">
+          {% if project.facts %}
+            <dl class="meta">
+              {% for name, value in project.facts %}
+                <div class="meta__row"><dt>{{ {php: 'PHP', facts_as_of: 'Facts as of'}[name] ?? name|label }}</dt><dd>{% if value is iterable %}{% if value|length <= 12 and value|filter(v => v is iterable)|length == 0 %}<div class="pill-list">{% for k, v in value %}<span class="pill">{{ k matches '/^\\d+$/' ? v : k ~ ': ' ~ v }}</span>{% endfor %}</div>{% else %}<details><summary class="muted">{{ value|length }} entries</summary><pre class="code-block">{{ value|pretty_json }}</pre></details>{% endif %}{% else %}{{ value is same as(true) ? 'yes' : (value is same as(false) ? 'no' : value) }}{% endif %}</dd></div>
+              {% endfor %}
+            </dl>
+          {% else %}
+            {{ ui.empty('No facts yet.', 'cockpit project:sync with droost gives the Drupal and PHP versions, the custom code and the house rules.') }}
+          {% endif %}
+        </div>
+      </div>
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">Its own documents</div><div class="card__actions"><a href="{{ path('cockpit_knowledge', {project: project.slug}) }}">Knowledge</a></div></div>
+        {% if documents %}
+          <table class="table table--compact"><tbody>
+            {% for document in documents %}<tr><td><a class="mono" href="{{ path('cockpit_project_document', {project: project.slug, path: document.path}) }}">{{ document.path }}</a></td><td class="table__num muted">{{ (document.bytes / 1024)|round(1) }} KB</td><td class="table__num muted nowrap">{{ document.syncedAt|ago }}</td></tr>{% endfor %}
+          </tbody></table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('The project has sent none.') }}</div>
+        {% endif %}
+      </div>
+    </div>
+    <aside class="stack">
+      <form class="card form" method="post" action="{{ path('cockpit_project_edit', {project: project.slug}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('project') }}">
+        <div class="card__header"><div class="card__title">About</div></div>
+        <div class="card__body stack">
+          <div class="field"><label class="field__label" for="name">Name</label><input class="input" id="name" name="name" value="{{ project.name }}" required></div>
+          <div class="field"><label class="field__label" for="repo">Where its code is</label><input class="input" id="repo" name="repo" value="{{ project.repo }}"></div>
+          <div class="field"><label class="field__label" for="description">What it is</label><textarea class="textarea" id="description" name="description" rows="4">{{ project.description }}</textarea></div>
+          <div class="form__actions"><button class="btn" type="submit">Save</button></div>
+        </div>
+      </form>
+      <div class="card">
+        <div class="card__header"><div class="card__title">Its seats</div></div>
+        <div class="card__body stack">
+          {% for seat in seats %}
+            <div class="row">{{ ui.health(seat) }} <a href="{{ path('cockpit_agent', {name: seat.name}) }}">{{ seat.name }}</a> <span class="spacer"></span> <span class="muted">{{ seat.lastSeenAt ? seat.lastSeenAt|ago : 'never seen' }}</span></div>
+          {% else %}
+            <p class="muted">None. Its agents need one: Agents, New seat.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </aside>
+  </div>
+{% endblock %}

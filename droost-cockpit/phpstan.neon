@@ -1,12 +1,13 @@
-includes:
-  - vendor/phpstan/phpstan-phpunit/extension.neon
-  - vendor/phpstan/phpstan-phpunit/rules.neon
-
 parameters:
   level: max
   paths:
-    - droost-cockpit/src
-    - droost-cockpit/bin/cockpit
-    - droost-cockpit/bin/cockpit-runner
-    - droost-cockpit/public
+    - src
     - tests
+    - bin/cockpit-runner
+  excludePaths:
+    - tests/bootstrap.php
+    - tests/Support/seed-dev.php
+  symfony:
+    containerXmlPath: var/cache/dev/Droost_Cockpit_KernelDevDebugContainer.xml
+  doctrine:
+    objectManagerLoader: tests/object-manager.php

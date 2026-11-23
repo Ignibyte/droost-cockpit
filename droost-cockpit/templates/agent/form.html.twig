@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}New seat{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_agents') }}">Agents</a><span>New</span>{% endblock %}
+{% block body %}
+  <form class="card form" method="post">
+    <input type="hidden" name="_token" value="{{ csrf_token('seat') }}">
+    <div class="card__body stack">
+      <div class="grid grid--2">
+        <div class="field">
+          <label class="field__label" for="name">Name</label>
+          <input class="input" id="name" name="name" value="{{ values.name }}" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autofocus>
+          <div class="field__help">Letters, digits, dots, dashes: site-agent, laptop-runner.</div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="host">What sits in it</label>
+          <input class="input" id="host" name="host" value="{{ values.host }}" placeholder="claude-code, codex, runner…">
+        </div>
+        <div class="field">
+          <label class="field__label" for="role">Role</label>
+          <select class="select" id="role" name="role">
+            <option value="agent"{{ values.role == 'agent' ? ' selected' }}>agent: works tickets in one project, never moves one</option>
+            <option value="manager"{{ values.role == 'manager' ? ' selected' }}>manager: a person's desktop app, acting on their word</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field__label" for="project">Project</label>
+          <select class="select" id="project" name="project">
+            <option value="">Every project (a manager only)</option>
+            {% for one in cockpit_projects() %}<option value="{{ one.slug }}"{{ values.project == one.slug ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">Make the seat</button>
+        <a class="btn btn--ghost" href="{{ path('cockpit_agents') }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

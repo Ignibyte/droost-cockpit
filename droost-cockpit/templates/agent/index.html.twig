@@ -1,0 +1,32 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Agents{% endblock %}
+{% block subtitle %}Every seat: each agent, runner and desktop app that talks to the cockpit, here or on another machine.{% endblock %}
+{% block crumbs %}<span>Agents</span>{% endblock %}
+{% block actions %}{% if is_granted('ROLE_ADMIN') %}<a class="btn btn--primary" href="{{ path('cockpit_agent_new') }}">{{ icons.icon('plus') }} New seat</a>{% endif %}{% endblock %}
+{% block body %}
+  {% if seats %}
+    <div class="card card--flush" id="agents" data-refresh="15">
+      <table class="table">
+        <thead><tr><th>Seat</th><th>Health</th><th>Role</th><th>Project</th><th>Doing</th><th>Holds</th><th class="table__num">Last seen</th></tr></thead>
+        <tbody>
+        {% for seat in seats %}
+          {% set h = cockpit_health(seat) %}
+          <tr>
+            <td>{{ ui.dot(h.status) }} <a href="{{ path('cockpit_agent', {name: seat.name}) }}">{{ seat.name }}</a>{% if seat.host %} <span class="muted">{{ seat.host }}</span>{% endif %}</td>
+            <td><span class="badge badge--{{ h.status }}">{{ h.status|label }}</span>{% if h.level != 'ok' %} <span class="badge badge--{{ h.level }}">{{ h.level == 'danger' ? 'needs you' : 'look' }}</span>{% endif %}</td>
+            <td>{{ seat.role }}</td>
+            <td>{{ seat.project ? seat.project.slug : 'every project' }}</td>
+            <td class="muted">{% for finding in h.findings|filter(f => f.level != 'ok') %}{{ finding.text }} {% else %}{{ seat.state }}{% if seat.stateNote %}: {{ seat.stateNote }}{% endif %}{% endfor %}</td>
+            <td>{% for ticket in cockpit_holding(seat) %}<a class="mono" href="{{ path('cockpit_ticket', {project: ticket.project.slug, key: ticket.key}) }}">{{ ticket.key }}</a>{{ not loop.last ? ', ' }}{% endfor %}</td>
+            <td class="table__num muted nowrap">{{ seat.lastSeenAt ? seat.lastSeenAt|ago : 'never' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ ui.empty('No seat yet.', 'An agent or a desktop app needs a seat, and its token, to talk to the cockpit.') }}
+  {% endif %}
+{% endblock %}

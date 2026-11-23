@@ -1,0 +1,196 @@
+# Extending the cockpit
+
+The cockpit is a Symfony application, and it is extended the way Symfony
+applications are: with services that listen for events or implement an
+interface. Nothing in the cockpit's own code is edited, so updating the
+cockpit never undoes an extension.
+
+The cockpit's own parts use the same sockets. Its sidebar links, its
+dashboard panels, the panels beside a ticket, its health checks and its MCP
+tools each come through the interface an extension would implement. The
+**Extensions** page in the cockpit lists what is plugged in, and marks what
+is not the cockpit's own.
+
+## Where an extension lives
+
+**A class in the `extensions/` folder.** Any PHP class under the namespace
+`CockpitExtension\` in that folder is a service, wired by its constructor
+and found by what it implements. No list to add it to.
+
+| How the cockpit runs | The folder |
+|---|---|
+| The ddev add-on | `.ddev/droost-cockpit/extensions/` in the project |
+| `compose.yaml` (standing alone) | `extensions/` beside `compose.yaml` |
+| From a checkout | `droost-cockpit/extensions/` |
+
+Restart the cockpit after adding or changing a class (`ddev restart`, or
+`docker compose restart cockpit`): it reads the folder when it starts.
+
+`extensions/Release/FreezeListener.php` is the class
+`CockpitExtension\Release\FreezeListener`.
+
+**A Symfony bundle**, for an extension that is shared between cockpits or
+brings its own templates, routes and entities. Require it with Composer and
+add it to `config/bundles.php`, as with any bundle. Its services implement
+the same interfaces.
+
+## Listen for what happens
+
+The cockpit sends an event for each thing that happens, after the change is
+kept. An event raised inside a larger change (a run's event that moves a
+ticket) is sent only once all of it is kept, so a listener never acts on
+something that was then undone.
+
+| Event (`Droost\Cockpit\Event\…`) | When | It carries |
+|---|---|---|
+| `TicketCreated` | a ticket was filed | `ticket`, `actor` |
+| `TicketMoving` | a ticket is about to move, and a listener may refuse | `ticket`, `actor`, `from`, `to`, `reason`, `byRun` |
+| `TicketMoved` | a ticket moved | the same |
+| `TicketChanged` | edited, assigned, claimed, released, or its diff arrived | `ticket`, `actor`, `what`, `detail` |
+| `TicketCommented` | a comment | `ticket`, `actor`, `text` |
+| `RunEventReceived` | a project relayed a run event the cockpit did not have | `project`, `seat`, `run`, `type`, `payload`, `ticket` |
+| `QuestionAsked` | an agent asked its human something | `question` |
+| `QuestionAnswered` | it was answered, here or in the project | `question`, `actor` |
+| `KnowledgeAdded` | an entry was written down | `entry` |
+| `SpecSaved` | a spec got a revision, or its state changed | `spec`, `revision`, `actor` |
+| `SeatReported` | a seat said what it is doing | `seat` |
+
+`actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
+signed in, or the operator at the cockpit's own command. `isPerson()` tells
+them apart.
+
+```php
+<?php
+
+namespace CockpitExtension\Notify;
+
+use Droost\Cockpit\Event\QuestionAsked;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+/**
+ * Tells the team's chat that an agent is waiting on an answer.
+ */
+final class QuestionToChat {
+
+  public function __construct(private readonly HttpClientInterface $http) {}
+
+  #[AsEventListener]
+  public function onAsked(QuestionAsked $event): void {
+    $this->http->request('POST', 'https://chat.example/hook', [
+      'json' => ['text' => 'An agent is waiting: ' . $event->question->question],
+    ]);
+  }
+
+}
+```
+
+(`symfony/http-client` is not one of the cockpit's packages; an extension
+that needs a package is better as a bundle with its own `composer.json`.)
+
+### Add a rule of your own
+
+`TicketMoving` is sent once the cockpit's own rules allow a move and before
+anything is kept. A listener that calls `refuse()` stops the move, and its
+reason is what the person or the seat is told: on the page, as an MCP
+tool's answer, or as the API's `409`.
+
+```php
+#[AsEventListener]
+public function onMoving(TicketMoving $event): void {
+  if ($event->to === 'done' && $event->actor?->isPerson() !== TRUE) {
+    $event->refuse('Here only a person signed in accepts a ticket as done.');
+  }
+}
+```
+
+A run's own move that a listener refuses is written to the ticket's log, and
+the run's events are still kept.
+
+## Add MCP tools
+
+Implement `Droost\Cockpit\Extension\ToolProviderInterface`. Each tool says whether it
+only reads (a desktop app lets such a tool run without asking) and whether
+it is a manager's. To refuse, a tool throws a `CockpitError`: the caller is
+told its one line. A tool with the name of an earlier one replaces it.
+
+```php
+<?php
+
+namespace CockpitExtension\Release;
+
+use Droost\Cockpit\Entity\Seat;
+use Droost\Cockpit\Extension\ToolProviderInterface;
+use Droost\Cockpit\Mcp\Args;
+use Droost\Cockpit\Mcp\Tool;
+
+final class ReleaseTools implements ToolProviderInterface {
+
+  public function tools(): iterable {
+    yield new Tool(
+      name: 'release_calendar',
+      title: 'Release calendar',
+      description: 'The dates of the next releases. Read it before promising a date in a ticket.',
+      properties: ['after' => ['type' => 'string', 'description' => 'Only releases after this date.']],
+      required: [],
+      reads: TRUE,
+      manager: FALSE,
+      run: static fn (Args $args, Seat $seat): array => ['next' => '2026-12-01'],
+    );
+  }
+
+}
+```
+
+## Add to the pages
+
+| Interface (`Droost\Cockpit\Extension\…`) | What it adds |
+|---|---|
+| `DashboardPanelInterface` | a panel on the dashboard: `id()`, `weight()`, `width()` (`full`, `half`, `third`), `render(?Project)` |
+| `TicketPanelInterface` | a panel beside a ticket: `weight()`, `render(Ticket)`; `NULL` to show nothing for that ticket |
+| `HealthCheckInterface` | one more thing looked at to say how an agent is: `check(Seat)` answers a `HealthFinding` (ok, warn or danger, and a line), or `NULL` |
+| `NavProviderInterface` | links in the sidebar: `items(?Project)` yields `NavItem`s |
+
+A panel's `render()` answers HTML. Use Twig for it (ask for
+`Twig\Environment` in the constructor), and the classes in
+`public/cockpit.css` so it looks like the rest: `card`, `card__header`,
+`card__title`, `card__body`, `table`, `badge`, `stat`, `timeline`. Every
+component, with the markup it expects, is on the cockpit's own style guide:
+`/styleguide.html`.
+
+**A page of its own** is a controller with a `#[Route]`. Routes in
+`extensions/` are found too. Extend
+`Droost\Cockpit\Controller\WebController` to get the person signed in, the
+project, and form checking; extend `base.html.twig` in its template to get
+the shell. A path under `/` needs a person signed in, by the cockpit's
+`access_control`.
+
+## Read and change things
+
+Ask for the cockpit's services in a constructor, by class:
+
+| Service (`Droost\Cockpit\Domain\…`) | |
+|---|---|
+| `Tickets` | file, read, move, edit, comment, hand over; `entity()` and `entities()` give `Ticket` entities |
+| `Runs` | runs, their events, questions and answers |
+| `Specs` | specs and their revisions |
+| `Knowledge` | entries and the projects' documents |
+| `Seats`, `Projects` | the seats and the projects |
+| `Health` | how a seat is |
+
+Change things through these services and not by writing to the entities:
+the rules (who may move a ticket, that a ticket's log is never rewritten,
+that a move is one of the table's) are in the services, and so are the
+events. Reading through Doctrine (`EntityManagerInterface`, the entities in
+`Droost\Cockpit\Entity`) is fine.
+
+**Data of its own.** A bundle maps its own entities and ships its own
+Doctrine migrations; they may refer to the cockpit's entities. A class in
+`extensions/` cannot add a table: for that, make a bundle.
+
+## What is not a socket
+
+The cockpit's rules themselves: an agent's seat never moves a ticket, `done`
+is never a run's, a seat sees only its project. An extension adds rules
+(`TicketMoving`) and cannot take these away, short of replacing a service,
+which is then no longer this cockpit.

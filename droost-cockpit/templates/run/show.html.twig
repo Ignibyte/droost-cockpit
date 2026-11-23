@@ -1,0 +1,84 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Run <span class="mono">{{ run.runId|slice(0, 24) }}</span>{% endblock %}
+{% block head_title %}Run {{ run.runId }}{% endblock %}
+{% block subtitle %}{{ ui.badge(run.status) }} {{ run.kind }}{% if run.ticketKey %} for <a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: run.ticketKey}) }}">{{ run.ticketKey }}</a>{% endif %}{% if run.seat %} by <a href="{{ path('cockpit_agent', {name: run.seat.name}) }}">{{ run.seat.name }}</a>{% endif %}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_runs', {project: project.slug}) }}">Runs</a><span>{{ run.runId|slice(0, 18) }}</span>{% endblock %}
+{% block body %}
+  <div class="grid grid--side" id="run" data-refresh="10">
+    <div class="stack">
+      {% for q in questions|filter(q => q.status == 'open') %}
+        {{ ui.question(q, path('cockpit_run', {project: project.slug, run: run.runId})) }}
+      {% endfor %}
+      {% if run.failing and run.status in ['running', 'waiting'] %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">Failing now</div><div class="card__actions muted">{{ run.phase }}, attempt {{ run.attempts }}</div></div>
+          <div class="card__body gates">
+            {% for gate in run.failing %}
+              <div class="gate"><span class="gate__name mono">{{ gate.gate ?? '' }}</span> <span class="gate__status badge badge--danger">{{ gate.status ?? 'failed' }}</span><div class="gate__summary">{{ gate.summary ?? '' }}</div></div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+      <div class="card">
+        <div class="card__header"><div class="card__title">Events</div><div class="card__actions muted">{{ events|length }}</div></div>
+        <div class="card__body">
+          {% if events %}
+            <div class="timeline">
+              {% for event in events %}
+                <div class="timeline__item timeline__item--event">
+                  <div class="timeline__time" title="{{ event.at|when }}">{{ event.at|ago }}</div>
+                  <div class="timeline__actor mono">{{ event.type }}</div>
+                  <div class="timeline__body">
+                    {{ cockpit_event_line(event) }}
+                    {% if event.payload %}
+                      <details><summary class="muted">the whole record</summary><pre class="code-block">{{ event.payload|pretty_json }}</pre></details>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            {{ ui.empty('No event yet.') }}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <aside class="stack">
+      <div class="card">
+        <div class="card__header"><div class="card__title">This run</div></div>
+        <div class="card__body">
+          <dl class="meta">
+            <div class="meta__row"><dt>State</dt><dd>{{ ui.badge(run.status) }}</dd></div>
+            <div class="meta__row"><dt>Phase</dt><dd>{{ run.phase ?: '—' }}{% if run.attempts %} · attempt {{ run.attempts }}{% endif %}</dd></div>
+            <div class="meta__row"><dt>Started</dt><dd title="{{ run.startedAt|when }}">{{ run.startedAt|ago }}</dd></div>
+            {% if run.endedAt %}<div class="meta__row"><dt>Ended</dt><dd title="{{ run.endedAt|when }}">{{ run.endedAt|ago }}</dd></div>{% endif %}
+            <div class="meta__row"><dt>Last event</dt><dd title="{{ run.lastEventAt|when }}">{{ run.lastEventAt|ago }}</dd></div>
+            {% for name, value in run.levers %}{% if value is not iterable %}<div class="meta__row"><dt>{{ name }}</dt><dd>{{ value is same as(true) ? 'yes' : (value is same as(false) ? 'no' : value) }}</dd></div>{% endif %}{% endfor %}
+          </dl>
+        </div>
+      </div>
+      {% if run.outcome %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">How it ended</div></div>
+          <div class="card__body"><pre class="code-block">{{ run.outcome|pretty_json }}</pre></div>
+        </div>
+      {% endif %}
+      {% set answered = questions|filter(q => q.status != 'open') %}
+      {% if answered %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">Questions</div></div>
+          <div class="card__body stack">
+            {% for q in answered %}
+              <div class="stack">
+                <div>{{ q.question|split("\n")|first }}</div>
+                <div class="muted">{% if q.status == 'answered' %}<strong>{{ q.answer }}</strong> — {{ q.answeredBy }}{{ q.answeredByPerson ? ' (person)' }}, {{ q.deliveredAt ? 'taken by the project' : 'not yet taken by the project' }}{% else %}{{ q.status }}{% endif %}</div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    </aside>
+  </div>
+{% endblock %}

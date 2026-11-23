@@ -5,10 +5,11 @@
   <rule ref="DrupalPractice"/>
   <arg name="extensions" value="php"/>
   <arg value="s"/>
-  <file>droost-cockpit/src</file>
-  <file>droost-cockpit/public</file>
-  <file>droost-cockpit/bin/cockpit</file>
-  <file>droost-cockpit/bin/cockpit-runner</file>
+  <file>src</file>
   <file>tests</file>
-  <exclude-pattern>vendor/*</exclude-pattern>
+  <file>bin/cockpit</file>
+  <file>bin/cockpit-runner</file>
+  <!-- Symfony's own files, as its recipes wrote them. -->
+  <exclude-pattern>src/Kernel.php</exclude-pattern>
+  <exclude-pattern>tests/bootstrap.php</exclude-pattern>
 </ruleset>

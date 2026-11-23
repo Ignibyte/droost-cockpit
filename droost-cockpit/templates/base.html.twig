@@ -1,23 +1,86 @@
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
 <!DOCTYPE html>
-<html>
-    <head>
-        <meta charset="UTF-8">
-        <title>{% block title %}Welcome!{% endblock %}</title>
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>⚫️</text><text y=%221.3em%22 x=%220.2em%22 font-size=%2276%22 fill=%22%23fff%22>sf</text></svg>">
-        {% block stylesheets %}
-        {% endblock %}
-
-        {% block javascripts %}
-        {% endblock %}
-
-        {% set frankenphp_hot_reload = app.request.server.get('FRANKENPHP_HOT_RELOAD') %}
-        {% if frankenphp_hot_reload %}
-        <meta name="frankenphp-hot-reload:url" content="{{ frankenphp_hot_reload }}">
-        <script src="https://cdn.jsdelivr.net/npm/idiomorph"></script>
-        <script src="https://cdn.jsdelivr.net/npm/frankenphp-hot-reload/+esm" type="module"></script>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block head_title %}{{ block('title')|striptags|trim }}{% endblock %} · Droost Cockpit</title>
+  {{ cockpit_inline('theme') }}
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ asset('cockpit.css') }}?v={{ cockpit_version() }}">
+  <script defer src="{{ asset('cockpit.js') }}?v={{ cockpit_version() }}"></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="cockpit">
+{% set cockpit_current = cockpit_project() %}
+<div class="shell" id="shell">
+  {{ cockpit_inline('sidebar') }}
+  <aside class="sidebar" id="sidebar">
+    <a class="sidebar__brand" href="{{ path('cockpit_dashboard') }}">
+      {{ icons.brand_mark() }}
+      <span class="brand__name">Droost Cockpit</span>
+    </a>
+    <nav class="nav" aria-label="Cockpit">
+      {% for section, links in cockpit_nav() %}
+        {% if section %}<div class="nav__section">{{ section }}</div>{% endif %}
+        <ul class="nav__list">
+          {% for link in links %}
+            <li class="nav__item">
+              <a class="nav__link{{ link.active ? ' is-active' }}" href="{{ path(link.item.route, link.item.parameters) }}"{% if link.active %} aria-current="page"{% endif %} title="{{ link.item.label }}">
+                {{ icons.icon(link.item.icon, 'nav__icon') }}
+                <span class="nav__label">{{ link.item.label }}</span>
+                {% if link.item.count is not null %}<span class="nav__count">{{ link.item.count }}</span>{% endif %}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endfor %}
+    </nav>
+    <div class="sidebar__foot">
+      <button type="button" class="sidebar__toggle" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="Sidebar" title="Collapse or expand the sidebar">{{ icons.icon('chevron-right') }}</button>
+      <span class="sidebar__version">Cockpit {{ cockpit_version() }}</span>
+    </div>
+  </aside>
+  <div class="shell__main">
+    <header class="topbar">
+      <button type="button" class="topbar__menu btn btn--ghost btn--icon" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">{{ icons.icon('menu') }}</button>
+      <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}{% endblock %}</nav>
+      <div class="topbar__tools">
+        {% set cockpit_all = cockpit_projects() %}
+        {% if cockpit_all|length > 1 %}
+          <form class="project-switch" method="post" action="{{ path('cockpit_switch') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('switch') }}">
+            <label class="visually-hidden" for="project-switch">Project</label>
+            <select class="select" id="project-switch" name="project" data-autosubmit>
+              {% for one in cockpit_all %}<option value="{{ one.slug }}"{{ cockpit_current and cockpit_current.id == one.id ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+            </select>
+          </form>
         {% endif %}
-    </head>
-    <body>
-        {% block body %}{% endblock %}
-    </body>
+        <button type="button" class="btn btn--ghost btn--icon theme-toggle" data-theme-toggle aria-label="Theme">{{ icons.icon('sun') }}{{ icons.icon('moon') }}{{ icons.icon('contrast') }}</button>
+        {% if app.user %}
+          <div class="user-menu">
+            <span class="user-menu__name">{{ app.user.actorName }}</span>
+            <a class="btn btn--ghost btn--icon" href="{{ logout_path() }}" aria-label="Sign out" title="Sign out">{{ icons.icon('logout') }}</a>
+          </div>
+        {% endif %}
+      </div>
+    </header>
+    <main class="main">
+      {% for kind, messages in app.flashes %}
+        {% for message in messages %}<div class="flash flash--{{ kind == 'error' ? 'error' : (kind == 'success' ? 'success' : 'notice') }}" role="status">{{ message }}</div>{% endfor %}
+      {% endfor %}
+      <div class="page-header">
+        <h1 class="page-title">{% block title %}Droost Cockpit{% endblock %}</h1>
+        {% set subtitle %}{% block subtitle %}{% endblock %}{% endset %}
+        {% if subtitle|trim %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
+        <div class="page-actions">{% block actions %}{% endblock %}</div>
+      </div>
+      {% block tabs %}{% endblock %}
+      <div class="page-body">{% block body %}{% endblock %}</div>
+    </main>
+  </div>
+</div>
+</body>
 </html>

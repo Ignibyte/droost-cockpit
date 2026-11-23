@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Questions{% endblock %}
+{% block subtitle %}What agents have asked a person. Your answer here is recorded as yours.{% endblock %}
+{% block crumbs %}<span>Questions</span>{% endblock %}
+{% block body %}
+  <div class="stack" id="questions">
+    {% if open %}
+      {% for q in open %}{{ ui.question(q, path('cockpit_questions')) }}{% endfor %}
+    {% else %}
+      <div class="card"><div class="card__body">{{ ui.empty('No agent is waiting on an answer.') }}</div></div>
+    {% endif %}
+    {% if answered %}
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">Answered lately</div></div>
+        <table class="table">
+          <thead><tr><th>Question</th><th>Answer</th><th>By</th><th>Project</th><th>Reached the run</th></tr></thead>
+          <tbody>
+          {% for q in answered %}
+            <tr>
+              <td>{{ q.question|split("\n")|first|slice(0, 140) }}</td>
+              <td><strong>{{ q.answer }}</strong></td>
+              <td class="nowrap">{{ q.answeredBy }}{% if q.answeredByPerson %} <span class="badge badge--ok">person</span>{% elseif q.answeredVia == 'cockpit' %} <span class="badge badge--muted">a seat</span>{% endif %}</td>
+              <td class="nowrap"><a href="{{ path('cockpit_run', {project: q.project.slug, run: q.runId}) }}">{{ q.project.slug }}</a></td>
+              <td>{% if q.deliveredAt %}{{ ui.badge('ok', 'yes') }}{% else %}{{ ui.badge('warn', 'not yet') }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

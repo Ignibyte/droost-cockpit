@@ -1,0 +1,22 @@
+{% import '_ui.html.twig' as ui %}
+<div class="card card--flush">
+  <div class="card__header"><div class="card__title">Runs under way</div></div>
+  {% if runs %}
+    <table class="table table--compact">
+      <thead><tr><th>Ticket</th><th>Agent</th><th>Phase</th><th>State</th><th class="table__num">Last event</th></tr></thead>
+      <tbody>
+      {% for run in runs %}
+        <tr>
+          <td class="nowrap"><a class="mono" href="{{ path('cockpit_run', {project: run.project.slug, run: run.runId}) }}">{{ run.ticketKey ?? run.kind }}</a></td>
+          <td>{{ run.seat ? run.seat.name : '' }}</td>
+          <td>{{ run.phase }}{% if run.attempts > 1 %} <span class="muted">· attempt {{ run.attempts }}</span>{% endif %}{% if run.failing %} <span class="badge badge--danger">{{ run.failing|length }} failing</span>{% endif %}</td>
+          <td>{{ ui.badge(run.status) }}</td>
+          <td class="table__num muted">{{ run.lastEventAt|ago }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="card__body">{{ ui.empty('No run is under way.') }}</div>
+  {% endif %}
+</div>

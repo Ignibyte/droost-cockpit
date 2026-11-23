@@ -1,0 +1,13 @@
+vendor
+var
+tests
+extensions
+.env.local
+.env.*.local
+.env.dev
+.env.test
+.phpunit.cache
+phpunit.dist.xml
+phpstan.neon
+phpcs.xml.dist
+seat.env

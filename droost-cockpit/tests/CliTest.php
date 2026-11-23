@@ -1,0 +1,549 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Tests;
+
+use Droost\Cockpit\Cli\CommandLine;
+use Droost\Cockpit\Entity\User;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Process\InputStream;
+use Symfony\Component\Process\Process;
+
+/**
+ * The `cockpit` commands.
+ */
+final class CliTest extends CockpitTestCase {
+
+  use Checkout;
+
+  /**
+   * Runs a command and answers what it printed.
+   *
+   * @param list<string> $argv
+   *   The arguments as a person types them after `cockpit`.
+   * @param list<string> $lines
+   *   What it reads on stdin, line by line.
+   * @param bool $interactive
+   *   Whether there is a person at the terminal to ask.
+   *
+   * @return array{exit: int, out: string, err: string}
+   *   Its exit code and its two streams.
+   */
+  private function cockpit(array $argv, array $lines = [], bool $interactive = FALSE): array {
+    $kernel = self::$kernel;
+    self::assertNotNull($kernel);
+    $application = new Application($kernel);
+    $application->setAutoExit(FALSE);
+    $name = 'cockpit:' . array_shift($argv);
+    // The tester takes arguments by their names, so each word a person
+    // types is given the name the command has for it.
+    $names = $application->has($name) ? array_keys($application->find($name)->getNativeDefinition()->getArguments()) : [];
+    $input = ['command' => $name];
+    foreach ($argv as $word) {
+      if (preg_match('/^(--[a-z][a-z0-9-]*)(?:=(.*))?$/s', $word, $m) === 1) {
+        $input[$m[1]] = $m[2] ?? TRUE;
+      }
+      else {
+        $input[(string) array_shift($names)] = $word;
+      }
+    }
+    $tester = new ApplicationTester($application);
+    $tester->setInputs($lines);
+    $exit = $tester->run($input, ['capture_stderr_separately' => TRUE, 'interactive' => $interactive]);
+    return ['exit' => $exit, 'out' => $tester->getDisplay(), 'err' => $tester->getErrorOutput()];
+  }
+
+  /**
+   * A person who signs in, by the name they sign in with.
+   */
+  private function user(string $username): ?User {
+    return $this->cockpit->unit->em->getRepository(User::class)->findOneBy(['username' => $username]);
+  }
+
+  /**
+   * Whether a password is the one a person signs in with.
+   */
+  private function opens(string $username, string $password): bool {
+    $user = $this->user($username);
+    self::assertNotNull($user, sprintf('there is a user named %s', $username));
+    return self::service(UserPasswordHasherInterface::class)->isPasswordValid($user, $password);
+  }
+
+  /**
+   * The last line of what a command printed.
+   */
+  private static function lastLine(string $out): string {
+    return trim((string) strrchr("\n" . rtrim($out), "\n"));
+  }
+
+  /**
+   * A seat's token is printed once, and is the one that works.
+   */
+  public function testSeatIsAddedAndItsTokenWorks(): void {
+    self::assertSame(0, $this->cockpit(['project:add', 'demo', '--name=Demo site'])['exit']);
+
+    $added = $this->cockpit(['seat:add', 'demo-agent', '--role=agent', '--project=demo', '--host=codex']);
+    $again = $this->cockpit(['seat:add', 'demo-agent', '--role=agent', '--project=demo']);
+    $noProject = $this->cockpit(['seat:add', 'stray', '--role=agent']);
+
+    self::assertSame(0, $added['exit']);
+    self::assertMatchesRegularExpression('/\n([0-9a-f]{64})\n$/', $added['out']);
+    $token = self::lastLine($added['out']);
+    self::assertSame('demo-agent', $this->cockpit->seats->authenticate($token)?->name);
+    self::assertSame([1, 'there is already a seat named demo-agent.' . "\n"], [$again['exit'], $again['err']]);
+    self::assertSame('', $again['out'], 'a refusal prints no token');
+    self::assertSame(1, $noProject['exit']);
+    self::assertStringContainsString('demo-agent', $this->cockpit(['seat:list'])['out']);
+
+    $rotated = $this->cockpit(['seat:token', 'demo-agent']);
+    self::assertNull($this->cockpit->seats->authenticate($token), 'the old token stops working');
+    self::assertNotNull($this->cockpit->seats->authenticate(self::lastLine($rotated['out'])));
+    self::assertSame(0, $this->cockpit(['seat:revoke', 'demo-agent'])['exit']);
+    self::assertSame(1, $this->cockpit(['seat:revoke', 'demo-agent'])['exit']);
+  }
+
+  /**
+   * Setup makes one project ready, and running it again changes nothing.
+   */
+  public function testSetupCanBeRunAgain(): void {
+    $env = $this->folder() . '/seat.env';
+    $fixtures = __DIR__ . '/fixtures/project';
+
+    $first = $this->cockpit(['setup', 'my-site', '--dir=' . $fixtures, '--env-file=' . $env]);
+    $token = trim(substr((string) file_get_contents($env), strlen('DROOST_COCKPIT_TOKEN=')));
+    $second = $this->cockpit(['setup', 'my-site', '--dir=' . $fixtures, '--env-file=' . $env]);
+
+    self::assertSame(0, $first['exit'], $first['err']);
+    self::assertStringContainsString('Project my-site added.', $first['out']);
+    self::assertStringContainsString('my-site: 3 document(s), 3 changed, 0 removed.', $first['out']);
+    self::assertSame('my-site-agent', $this->cockpit->seats->authenticate($token)?->name);
+    self::assertSame('0600', substr(sprintf('%o', fileperms($env)), -4));
+    self::assertSame("my-site: 3 document(s), 0 changed, 0 removed.\n", $second['out']);
+    self::assertSame('DROOST_COCKPIT_TOKEN=' . $token . "\n", file_get_contents($env), 'the token is not rotated');
+    self::assertNotNull($this->cockpit->seats->byName('desk'));
+
+    // The env file is lost: the seat gets a new token, and the file holds it.
+    unlink($env);
+    $third = $this->cockpit(['setup', 'my-site', '--env-file=' . $env]);
+    self::assertStringContainsString('has a new token', $third['out']);
+    self::assertNull($this->cockpit->seats->authenticate($token));
+    $kept = trim(substr((string) file_get_contents($env), strlen('DROOST_COCKPIT_TOKEN=')));
+    self::assertSame('my-site-agent', $this->cockpit->seats->authenticate($kept)?->name);
+  }
+
+  /**
+   * Setup gives a cockpit nobody can sign in to its first person, once.
+   */
+  public function testSetupAddsFirstPersonOnce(): void {
+    $first = $this->cockpit(['setup', 'my-site']);
+    $second = $this->cockpit(['setup', 'my-site']);
+
+    $said = "Sign in to the cockpit's pages as admin with this password, shown this once:\n";
+    self::assertStringContainsString($said, $first['out']);
+    $password = self::lastLine($first['out']);
+    self::assertMatchesRegularExpression('/^[0-9a-f]{24}$/', $password);
+    self::assertTrue($this->opens('admin', $password), 'the password printed is the one that signs in');
+    self::assertContains('ROLE_ADMIN', $this->user('admin')?->getRoles() ?? []);
+    self::assertSame([0, ''], [$second['exit'], $second['out']], 'the second run made nothing, and says nothing');
+    self::assertTrue($this->opens('admin', $password), 'the password is not changed by running setup again');
+    self::assertSame(1, $this->rows('users'));
+  }
+
+  /**
+   * Setup adds nobody to a cockpit that already has a person.
+   */
+  public function testSetupLeavesPeopleAlone(): void {
+    $this->person();
+
+    $setup = $this->cockpit(['setup', 'my-site']);
+
+    self::assertSame(0, $setup['exit'], $setup['err']);
+    self::assertStringNotContainsString('Sign in', $setup['out']);
+    self::assertNull($this->user('admin'));
+  }
+
+  /**
+   * A person is added with a password that signs in, and can be an admin.
+   */
+  public function testPersonIsAddedWithPassword(): void {
+    $added = $this->cockpit(['user:add', 'pat', '--name=Pat Lee', '--password=correct horse', '--admin']);
+    $again = $this->cockpit(['user:add', 'pat', '--password=another one']);
+    $short = $this->cockpit(['user:add', 'sam', '--password=short']);
+    $unasked = $this->cockpit(['user:add', 'sam']);
+    $this->cockpit(['user:add', 'lee', '--password=battery staple']);
+
+    self::assertSame([0, "User pat added, an admin.\n"], [$added['exit'], $added['out']]);
+    self::assertTrue($this->opens('pat', 'correct horse'));
+    $pat = $this->user('pat');
+    self::assertNotNull($pat);
+    self::assertSame(['Pat Lee', ['ROLE_ADMIN', 'ROLE_USER']], [$pat->displayName, $pat->getRoles()]);
+    self::assertSame(['ROLE_USER'], $this->user('lee')?->getRoles(), 'nobody is an admin unless asked');
+    self::assertSame([1, "there is already a user named pat.\n"], [$again['exit'], $again['err']]);
+    self::assertTrue($this->opens('pat', 'correct horse'), 'a refused add changes nothing');
+    self::assertSame([1, "a password is at least 8 characters.\n"], [$short['exit'], $short['err']]);
+    self::assertSame(1, $unasked['exit'], 'with nobody to ask and no password, nobody is added');
+    self::assertStringContainsString('--password', $unasked['err']);
+    self::assertNull($this->user('sam'));
+
+    $list = $this->cockpit(['user:list'])['out'];
+    self::assertMatchesRegularExpression('/^pat\s+Pat Lee\s+admin\s+last signed in never$/m', $list);
+    self::assertMatchesRegularExpression('/^lee\s+lee\s+last signed in never$/m', $list);
+    self::assertStringNotContainsString('correct horse', $list);
+  }
+
+  /**
+   * At a terminal the password is asked for, and is not printed.
+   */
+  public function testPasswordIsAskedForAtTerminal(): void {
+    $added = $this->cockpit(['user:add', 'pat'], ['typed at the prompt'], TRUE);
+
+    self::assertSame(0, $added['exit'], $added['err']);
+    self::assertTrue($this->opens('pat', 'typed at the prompt'));
+    self::assertStringNotContainsString('typed at the prompt', $added['out'] . $added['err']);
+    self::assertSame("User pat added.\n", $added['out'], 'the question is not on stdout');
+
+    $changed = $this->cockpit(['user:password', 'pat'], ['typed a second time'], TRUE);
+    self::assertSame(0, $changed['exit'], $changed['err']);
+    self::assertTrue($this->opens('pat', 'typed a second time'));
+  }
+
+  /**
+   * A new password replaces the old one, for a person the cockpit has.
+   */
+  public function testPasswordIsChanged(): void {
+    $this->cockpit(['user:add', 'pat', '--password=correct horse']);
+
+    $changed = $this->cockpit(['user:password', 'pat', '--password=battery staple']);
+    $short = $this->cockpit(['user:password', 'pat', '--password=short']);
+    $nobody = $this->cockpit(['user:password', 'nobody', '--password=battery staple']);
+
+    self::assertSame([0, "User pat has a new password.\n"], [$changed['exit'], $changed['out']]);
+    self::assertFalse($this->opens('pat', 'correct horse'), 'the old password stops working');
+    self::assertTrue($this->opens('pat', 'battery staple'), 'a refused change leaves the password as it was');
+    self::assertSame([1, "a password is at least 8 characters.\n"], [$short['exit'], $short['err']]);
+    self::assertSame([1, "no user named nobody.\n"], [$nobody['exit'], $nobody['err']]);
+  }
+
+  /**
+   * A project's droost brief becomes its facts.
+   */
+  public function testDroostBriefBecomesFacts(): void {
+    $this->project();
+    $fixtures = __DIR__ . '/fixtures';
+
+    $synced = $this->cockpit(['project:sync', 'demo', $fixtures . '/project', '--droost=' . $fixtures . '/droost-brief']);
+    $silent = $this->cockpit(['project:sync', 'demo', $fixtures . '/project', '--droost=/bin/false']);
+    $missing = $this->cockpit(['project:sync', 'demo', $fixtures . '/project', '--droost=' . $fixtures . '/no-droost']);
+
+    self::assertSame(0, $synced['exit'], $synced['err']);
+    self::assertStringContainsString('demo: facts from droost brief (Drupal 11.4.13, PHP 8.4.18).', $synced['out']);
+    $facts = $this->cockpit->projects->get('demo')['facts'];
+    self::assertSame('11.4.13', self::dig($facts, 'drupal'));
+    self::assertSame(['HR1: New markup lives in an SDC component'], self::dig($facts, 'house_rules'));
+    self::assertSame(158, self::dig($facts, 'contrib_count'));
+    self::assertIsArray($facts);
+    self::assertArrayNotHasKey('something_new', $facts, 'only the facts the cockpit knows are kept');
+    self::assertSame([0, "/bin/false brief answered no facts.\n"], [$silent['exit'], $silent['err']]);
+    self::assertSame([0, 'could not run ' . $fixtures . "/no-droost brief.\n"], [$missing['exit'], $missing['err']]);
+    self::assertStringContainsString('demo: 3 document(s)', $missing['out'], 'the documents are kept either way');
+  }
+
+  /**
+   * A brief piped in becomes the same facts, and anything else is refused.
+   */
+  public function testBriefOnStdinBecomesFacts(): void {
+    $this->project();
+    $brief = new Process([__DIR__ . '/fixtures/droost-brief'])->mustRun()->getOutput();
+
+    $kept = $this->cockpit(['project:facts', 'demo'], [$brief]);
+    $facts = $this->cockpit->projects->get('demo')['facts'];
+    $other = $this->cockpit(['project:facts', 'demo'], ['{"success": false, "message": "Drupal did not boot."}']);
+    $nowhere = $this->cockpit(['project:facts', 'nowhere'], [$brief]);
+
+    self::assertSame([0, "demo: facts from droost brief (Drupal 11.4.13, PHP 8.4.18).\n"], [$kept['exit'], $kept['out']]);
+    self::assertSame('8.4.18', self::dig($facts, 'php'));
+    self::assertSame('/var/www/html/web', self::dig($facts, 'docroot'));
+    self::assertIsArray($facts);
+    self::assertArrayNotHasKey('something_new', $facts, 'the same facts are kept as project:sync keeps');
+    self::assertSame([1, ''], [$other['exit'], $other['out']]);
+    self::assertStringContainsString('no facts', $other['err']);
+    self::assertSame('11.4.13', self::dig($this->cockpit->projects->get('demo')['facts'], 'drupal'), 'a refusal changes nothing');
+    self::assertSame([1, "no project nowhere.\n"], [$nowhere['exit'], $nowhere['err']]);
+  }
+
+  /**
+   * Markdown tickets come in with their numbers, states and text.
+   */
+  public function testMarkdownTicketsAreImported(): void {
+    $project = $this->project();
+
+    $first = $this->cockpit(['ticket:import', 'demo', __DIR__ . '/fixtures/tickets']);
+    $again = $this->cockpit(['ticket:import', 'demo', __DIR__ . '/fixtures/tickets']);
+
+    self::assertSame("demo: 3 ticket(s) imported, 1 left alone.\n", $first['out']);
+    self::assertStringContainsString('skipped NOTES.md', $first['err']);
+    self::assertSame("demo: 0 ticket(s) imported, 4 left alone.\n", $again['out']);
+    $tickets = array_column($this->cockpit->tickets->list($project), NULL, 'id');
+    self::assertSame(['TICKET-1', 'TICKET-3', 'TICKET-7'], array_keys($tickets));
+    self::assertSame(['done', 'ready', 'ready'], array_column($tickets, 'status'), 'closed is done and open is ready');
+    self::assertSame(['feature', 'feature', 'bug'], array_column($tickets, 'type'));
+    self::assertSame('Fix the footer', self::dig($tickets, 'TICKET-7', 'title'));
+    self::assertSame("The footer overlaps the content.\n", self::dig($tickets, 'TICKET-7', 'body'));
+    self::assertSame(['created' => '2026-09-28', 'topic' => 'news'], self::dig($tickets, 'TICKET-3', 'extra'));
+    self::assertSame('TICKET-8', $this->cockpit->tickets->create($project, 'The next one', 'feature')['id']);
+    self::assertStringContainsString('TICKET-7', $this->cockpit(['ticket:list', 'demo', '--status=ready'])['out']);
+    self::assertStringNotContainsString('TICKET-1 ', $this->cockpit(['ticket:list', 'demo', '--status=ready'])['out']);
+  }
+
+  /**
+   * A checkout's change is kept as the ticket's diff, by the operator.
+   */
+  public function testCheckoutsChangeIsKeptAsDiff(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'One', 'feature');
+    $dir = $this->checkout();
+    $head = self::git($dir, 'rev-parse', '--short', 'HEAD');
+    file_put_contents($dir . '/notes.txt', "one\n2\nthree\n");
+
+    $kept = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1', '--dir=' . $dir]);
+
+    self::assertSame(0, $kept['exit'], $kept['err']);
+    self::assertSame("TICKET-1: 1 file(s), 2 line(s) added, 1 removed, against HEAD.\n", $kept['out']);
+    $diff = $this->cockpit->tickets->diff($this->cockpit->tickets->entity($project, 'TICKET-1'));
+    self::assertNotNull($diff);
+    self::assertStringContainsString("-two\n+2\n+three\n", $diff->body);
+    self::assertSame(['HEAD', $head, 'operator', 1], [$diff->base, $diff->head, $diff->sentBy, $diff->files]);
+
+    // Against another base the diff is that one's; a tree with no change
+    // leaves the diff the cockpit has.
+    self::git($dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-am', 'Second');
+    $clean = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1', '--dir=' . $dir]);
+    self::assertSame(0, $clean['exit'], $clean['err']);
+    self::assertStringContainsString('nothing differs from HEAD', $clean['out']);
+    self::assertSame($head, $this->cockpit->tickets->diff($this->cockpit->tickets->entity($project, 'TICKET-1'))?->head);
+    $since = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1', '--dir=' . $dir, '--base=' . $head]);
+    self::assertStringContainsString('against ' . $head . '.', $since['out']);
+    self::assertSame($head, $this->cockpit->tickets->diff($this->cockpit->tickets->entity($project, 'TICKET-1'))?->base);
+  }
+
+  /**
+   * With no directory named, the cockpit's own project directory is read.
+   */
+  public function testDiffReadsCockpitsProjectDirectory(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'One', 'feature');
+    $dir = $this->checkout();
+    file_put_contents($dir . '/notes.txt', "one\n");
+    $before = $_ENV['COCKPIT_PROJECT_DIR'] ?? NULL;
+    $_ENV['COCKPIT_PROJECT_DIR'] = $dir;
+
+    try {
+      $kept = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1']);
+    }
+    finally {
+      unset($_ENV['COCKPIT_PROJECT_DIR']);
+      if ($before !== NULL) {
+        $_ENV['COCKPIT_PROJECT_DIR'] = $before;
+      }
+    }
+
+    self::assertSame("TICKET-1: 1 file(s), 0 line(s) added, 1 removed, against HEAD.\n", $kept['out'], $kept['err']);
+    self::assertNotNull($this->cockpit->tickets->diff($this->cockpit->tickets->entity($project, 'TICKET-1')));
+  }
+
+  /**
+   * Where there is no git checkout the command says so, and keeps nothing.
+   */
+  public function testDiffNeedsGitCheckout(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'One', 'feature');
+    $plain = $this->folder();
+    file_put_contents($plain . '/notes.txt', "one\n");
+    $dir = $this->checkout();
+    file_put_contents($dir . '/notes.txt', "changed\n");
+
+    $noGit = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1', '--dir=' . $plain]);
+    $noDir = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1', '--dir=' . $plain . '/gone']);
+    $noTicket = $this->cockpit(['ticket:diff', 'demo', 'TICKET-9', '--dir=' . $dir]);
+    $written = $plain . '/written';
+    $option = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1', '--dir=' . $dir, '--base=--output=' . $written]);
+
+    self::assertSame([1, $plain . " is not a git checkout.\n", ''], [$noGit['exit'], $noGit['err'], $noGit['out']]);
+    self::assertSame([1, $plain . "/gone is not a git checkout.\n"], [$noDir['exit'], $noDir['err']]);
+    self::assertSame(1, $noTicket['exit']);
+    self::assertSame(1, $option['exit'], 'a base is never read as one of git\'s options');
+    self::assertFileDoesNotExist($written);
+    self::assertSame(0, $this->rows('ticket_diffs'));
+  }
+
+  /**
+   * The MCP server over stdio answers a line with a line.
+   *
+   * A notification gets none, and a line that is not JSON gets an error.
+   */
+  public function testMcpIsServedOverStdio(): void {
+    $this->project();
+    $this->manager();
+    $lines = [
+      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}',
+      '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+      '',
+      'not json',
+      '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cockpit_overview","arguments":{}}}',
+    ];
+
+    $served = $this->cockpit(['mcp', '--seat=desk'], $lines);
+    $answers = array_map(static fn (string $line): mixed => json_decode($line, TRUE), explode("\n", trim($served['out'])));
+
+    self::assertSame([0, ''], [$served['exit'], $served['err']]);
+    self::assertCount(3, $answers, 'two requests and one line that is not JSON are answered');
+    self::assertSame('2025-06-18', self::dig($answers, 0, 'result', 'protocolVersion'));
+    self::assertSame(-32700, self::dig($answers, 1, 'error', 'code'));
+    self::assertSame(2, self::dig($answers, 2, 'id'));
+    self::assertFalse(self::dig($answers, 2, 'result', 'isError'));
+    self::assertNotNull($this->cockpit->seats->byName('desk')?->lastSeenAt, 'the seat is noted as seen');
+
+    $nobody = $this->cockpit(['mcp', '--seat=nobody']);
+    self::assertSame([1, ''], [$nobody['exit'], $nobody['out']]);
+    self::assertStringContainsString('no seat named nobody', $nobody['err']);
+    self::assertSame(1, $this->cockpit(['mcp'])['exit']);
+  }
+
+  /**
+   * The `cockpit` script is the server a desktop app leaves running.
+   *
+   * Started as `connect` says to start it, it answers each message from
+   * the database as it then stands, and stops when its seat is ended.
+   */
+  public function testCockpitScriptServesWhatTheDatabaseHasNow(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $this->cockpit->tickets->create($project, 'As it was', 'feature');
+    $root = dirname(__DIR__);
+    $stdin = new InputStream();
+    $server = new Process([PHP_BINARY, $root . '/bin/cockpit', 'mcp', '--seat=desk'], $root, [
+      'APP_ENV' => 'test',
+      'DATABASE_URL' => is_string($_SERVER['DATABASE_URL'] ?? NULL) ? $_SERVER['DATABASE_URL'] : FALSE,
+      // The server reads its settings as this test run has them, and not
+      // again from the env files.
+      'SYMFONY_DOTENV_VARS' => FALSE,
+      'COCKPIT_TOKEN' => FALSE,
+    ], $stdin, 60);
+    $server->start();
+    $printed = '';
+    $title = function (int $id) use ($server, $stdin, &$printed): ?string {
+      $stdin->write(json_encode([
+        'jsonrpc' => '2.0',
+        'id' => $id,
+        'method' => 'tools/call',
+        'params' => ['name' => 'ticket_get', 'arguments' => ['project' => 'demo', 'ticket' => 'TICKET-1']],
+      ]) . "\n");
+      $said = '';
+      $until = microtime(TRUE) + 30;
+      while (!str_contains($said, "\n") && $server->isRunning() && microtime(TRUE) < $until) {
+        usleep(20000);
+        $said .= $server->getIncrementalOutput();
+      }
+      $printed .= $said;
+      $text = self::dig(json_decode($said, TRUE), 'result', 'content', 0, 'text');
+      self::assertIsString($text);
+      $ticket = json_decode($text, TRUE);
+      return is_array($ticket) && is_string($ticket['title'] ?? NULL) ? $ticket['title'] : NULL;
+    };
+
+    try {
+      $before = $title(1);
+      $this->cockpit->tickets->update($project, 'TICKET-1', ['title' => 'As it is now'], $desk);
+      $after = $title(2);
+      $this->cockpit->seats->revoke('desk');
+      $stdin->write('{"jsonrpc":"2.0","id":3,"method":"ping"}' . "\n");
+      $until = microtime(TRUE) + 20;
+      while ($server->isRunning() && microtime(TRUE) < $until) {
+        usleep(20000);
+      }
+      $exit = $server->isRunning() ? NULL : $server->getExitCode();
+      $printed .= $server->getIncrementalOutput();
+    }
+    finally {
+      $stdin->close();
+      $server->stop(0);
+    }
+
+    self::assertSame(['As it was', 'As it is now'], [$before, $after], 'a ticket changed elsewhere is read again');
+    self::assertSame(1, $exit, 'a server whose seat was ended stops');
+    self::assertStringContainsString('the seat was ended', $server->getErrorOutput());
+    $lines = explode("\n", trim($printed));
+    self::assertCount(2, $lines, 'stdout has the two answers and nothing else');
+    foreach ($lines as $line) {
+      self::assertSame('2.0', self::dig(json_decode($line, TRUE), 'jsonrpc'));
+    }
+  }
+
+  /**
+   * Connect prints what each host takes, and no token unless one is given.
+   */
+  public function testConnectPrintsEachHostsLines(): void {
+    $this->manager();
+
+    $local = $this->cockpit(['connect', 'desk', '--container=ddev-my-site-web', '--url=https://my-site.ddev.site:8787'])['out'];
+    $bare = $this->cockpit(['connect', 'desk'])['out'];
+
+    self::assertStringContainsString('"command": "docker"', $local);
+    self::assertStringContainsString('[mcp_servers.droost-cockpit]', $local);
+    self::assertStringContainsString('claude mcp add droost-cockpit -- docker exec -i ddev-my-site-web php', $local);
+    self::assertStringContainsString('url = "https://my-site.ddev.site:8787/mcp"', $local);
+    self::assertStringContainsString('<the seat\'s token>', $local);
+    self::assertStringContainsString('docker exec -i ddev-my-site-web php ' . dirname(__DIR__) . '/bin/cockpit mcp', $local);
+    $elsewhere = $this->cockpit(['connect', 'desk', '--container=ddev-my-site-cockpit', '--root=/app'])['out'];
+    self::assertStringContainsString('docker exec -i ddev-my-site-cockpit php /app/bin/cockpit mcp --seat=desk', $elsewhere);
+    self::assertStringContainsString('"command": "php"', $bare);
+    self::assertStringNotContainsString('Over HTTP', $bare);
+    self::assertSame(1, $this->cockpit(['connect', 'nobody'])['exit']);
+    // The script the lines name is the one this package has.
+    self::assertMatchesRegularExpression('#claude mcp add droost-cockpit -- php (\S+) mcp --seat=desk$#m', $bare);
+    preg_match('#claude mcp add droost-cockpit -- php (\S+) mcp --seat=desk$#m', $bare, $m);
+    self::assertSame(realpath(dirname(__DIR__) . '/bin/cockpit'), realpath($m[1] ?? ''));
+  }
+
+  /**
+   * An unknown command is Symfony's to refuse; status and migrate answer.
+   */
+  public function testUnknownCommandIsRefused(): void {
+    $unknown = $this->cockpit(['tickets']);
+
+    self::assertSame([1, ''], [$unknown['exit'], $unknown['out']]);
+    self::assertStringContainsString('Command "cockpit:tickets" is not defined.', $unknown['err']);
+    $status = $this->cockpit(['status']);
+    self::assertSame([0, ''], [$status['exit'], $status['err']]);
+    self::assertStringContainsString('schema: current', $status['out']);
+    self::assertSame("The schema is current.\n", $this->cockpit(['migrate'])['out']);
+  }
+
+  /**
+   * What a person types after `cockpit` is the console's command line.
+   */
+  public function testShortNamesAreTheConsolesCommands(): void {
+    $lines = [
+      'setup my-site --dir=/var/www/html' => 'cockpit:setup my-site --dir=/var/www/html',
+      'mcp --seat=desk' => 'cockpit:mcp --seat=desk',
+      'seat:add help --role=manager' => 'cockpit:seat:add help --role=manager',
+      '--env=prod status' => '--env=prod cockpit:status',
+      '-e prod status' => '-e prod cockpit:status',
+      'cockpit:status' => 'cockpit:status',
+      '' => 'list cockpit',
+      '--help' => 'list cockpit',
+      'help' => 'list cockpit',
+      'list' => 'list cockpit',
+      'help setup' => 'help cockpit:setup',
+      '--version' => '--version',
+    ];
+    foreach ($lines as $typed => $console) {
+      $arguments = $typed === '' ? [] : explode(' ', $typed);
+      self::assertSame($console, implode(' ', CommandLine::console($arguments)), sprintf('cockpit %s', $typed));
+    }
+  }
+
+}

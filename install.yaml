@@ -17,45 +17,65 @@ pre_install_actions:
   - |
     #ddev-description:Clear the cockpit's code from an earlier install
     # ddev leaves a file alone when it has no ddev marker, and the cockpit's
-    # PHP has none, so an update would keep the old code. The four code
-    # folders are removed here and copied fresh below. seat.env, the agent
-    # seat's token, is not in them and stays.
+    # code has none, so an update would keep the old code. What the add-on
+    # brings is removed here and copied fresh below. seat.env (the agent
+    # seat's token) and extensions/ (the project's own) are not touched.
     if [ -n "${DDEV_APPROOT:-}" ] && [ -d "${DDEV_APPROOT}/.ddev/droost-cockpit" ]; then
-      for part in bin migrations public src; do
+      for part in bin config docker migrations public src templates; do
         rm -rf "${DDEV_APPROOT}/.ddev/droost-cockpit/${part}"
       done
+      for file in Dockerfile .dockerignore .env composer.json composer.lock symfony.lock; do
+        rm -f "${DDEV_APPROOT}/.ddev/droost-cockpit/${file}"
+      done
+      # The first cockpit ran in the web container; its files are not used now.
+      rm -f "${DDEV_APPROOT}/.ddev/config.droost-cockpit.yaml" "${DDEV_APPROOT}/.ddev/commands/web/cockpit"
     fi
 
 project_files:
-  - config.droost-cockpit.yaml
   - docker-compose.droost-cockpit.yaml
-  - commands/web/cockpit
+  - commands/host/cockpit
   - commands/host/cockpit-runner
   - droost-cockpit/.gitignore
+  - droost-cockpit/.dockerignore
+  - droost-cockpit/.env
+  - droost-cockpit/Dockerfile
+  - droost-cockpit/composer.json
+  - droost-cockpit/composer.lock
+  - droost-cockpit/symfony.lock
   - droost-cockpit/bin
+  - droost-cockpit/config
+  - droost-cockpit/docker
+  - droost-cockpit/extensions
   - droost-cockpit/migrations
   - droost-cockpit/public
   - droost-cockpit/src
+  - droost-cockpit/templates
 
 post_install_actions:
   - |
     #ddev-description:Say what to do next
     echo "droost-cockpit: installed. Next:"
-    echo "  ddev restart            # starts the cockpit's MySQL and its web daemon"
-    echo "  ddev cockpit setup      # the project, a manager's seat and an agent's seat"
+    echo "  ddev restart            # builds and starts the cockpit and its MySQL (the first build takes a few minutes)"
+    echo "  ddev cockpit setup      # the project, a sign-in for you, a manager's seat and an agent's seat"
+    echo "  ddev cockpit open       # the cockpit's pages"
     echo "  ddev cockpit connect    # what to paste into Claude Desktop and Codex"
 
 removal_actions:
   - |
     #ddev-description:Keep the cockpit's database, and say how to remove it
     echo "droost-cockpit: removed. Its database is kept in the volume droost-cockpit-db-${DDEV_SITENAME}."
-    echo "To delete the tickets too: ddev stop && docker volume rm droost-cockpit-db-${DDEV_SITENAME}"
+    echo "To delete the tickets too: ddev stop && docker volume rm droost-cockpit-db-${DDEV_SITENAME} droost-cockpit-state-${DDEV_SITENAME}"
   - |
     #ddev-description:Remove the cockpit's code and the agent seat's token
     if [ -n "${DDEV_APPROOT:-}" ] && [ -d "${DDEV_APPROOT}/.ddev/droost-cockpit" ]; then
-      for part in bin migrations public src; do
+      for part in bin config docker migrations public src templates; do
         rm -rf "${DDEV_APPROOT}/.ddev/droost-cockpit/${part}"
       done
-      rm -f "${DDEV_APPROOT}/.ddev/droost-cockpit/seat.env" "${DDEV_APPROOT}/.ddev/droost-cockpit/.gitignore"
+      for file in Dockerfile .dockerignore .env composer.json composer.lock symfony.lock seat.env .gitignore; do
+        rm -f "${DDEV_APPROOT}/.ddev/droost-cockpit/${file}"
+      done
+      # extensions/ is the project's own: it is left, and so is the folder
+      # when anything is still in it.
+      rmdir "${DDEV_APPROOT}/.ddev/droost-cockpit/extensions" 2>/dev/null || true
       rmdir "${DDEV_APPROOT}/.ddev/droost-cockpit" 2>/dev/null || true
     fi

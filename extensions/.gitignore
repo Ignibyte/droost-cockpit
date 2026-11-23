@@ -1,0 +1,4 @@
+# A standalone cockpit's own extensions (see compose.yaml). Not the
+# cockpit's code.
+*
+!.gitignore

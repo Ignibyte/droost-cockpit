@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Extensions{% endblock %}
+{% block subtitle %}What is plugged in to this cockpit. Its own parts use the same sockets an extension does.{% endblock %}
+{% block crumbs %}<span>Extensions</span>{% endblock %}
+{% block body %}
+  <div class="grid grid--2">
+    {% for title, classes in points %}
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">{{ title }}</div><div class="card__actions muted">{{ classes|length }}</div></div>
+        <table class="table table--compact"><tbody>
+          {% for one in classes %}<tr><td class="mono">{{ one.class }}</td><td class="table__num">{% if one.own %}<span class="badge badge--muted">the cockpit's</span>{% else %}<span class="badge badge--info">extension</span>{% endif %}</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+    {% endfor %}
+    <div class="card card--flush">
+      <div class="card__header"><div class="card__title">Events and who listens</div></div>
+      <table class="table table--compact"><tbody>
+        {% for event, names in listeners %}
+          <tr><td class="mono">{{ event }}</td><td>{% for name in names %}<div class="mono">{{ name }}</div>{% else %}<span class="muted">no listener</span>{% endfor %}</td></tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+    <div class="card card--flush">
+      <div class="card__header"><div class="card__title">MCP tools</div><div class="card__actions muted">{{ tools|length }}</div></div>
+      <table class="table table--compact"><tbody>
+        {% for name, tool in tools %}
+          <tr><td class="mono">{{ name }}</td><td>{{ tool.title }}</td><td class="table__num">{% if tool.manager %}<span class="badge badge--warn">manager</span>{% endif %} {% if tool.reads %}<span class="badge badge--muted">reads</span>{% else %}<span class="badge badge--info">writes</span>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+  <p class="muted">An extension is a class in the cockpit's <code>extensions/</code> folder, or a Symfony bundle. <code>docs/extending.md</code> says what each socket takes.</p>
+{% endblock %}

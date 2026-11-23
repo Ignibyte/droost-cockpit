@@ -1,0 +1,57 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ shown ? shown.title : spec.title }}{% endblock %}
+{% block subtitle %}{{ ui.badge(spec.status) }} revision {{ shown ? shown.number : spec.revision }} of {{ spec.revision }}{% if spec.approvedRevision %} · approved at {{ spec.approvedRevision }} by {{ spec.approvedBy }}{% endif %}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_specs', {project: project.slug}) }}">Specs</a><span>{{ spec.slug }}</span>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ path('cockpit_spec_edit', {project: project.slug, spec: spec.slug}) }}">{{ icons.icon('edit') }} Edit</a>
+  <a class="btn" href="{{ path('cockpit_ticket_new', {project: project.slug, spec: spec.slug}) }}">{{ icons.icon('plus') }} Ticket for it</a>
+{% endblock %}
+{% block body %}
+  <div class="grid grid--side">
+    <div class="stack">
+      {% if shown %}<div class="flash flash--notice">You are reading revision {{ shown.number }}, by {{ shown.author }} {{ shown.createdAt|ago }}. <a href="{{ path('cockpit_spec', {project: project.slug, spec: spec.slug}) }}">Read the latest</a>.</div>{% endif %}
+      {% if not shown and spec.status == 'draft' and spec.approvedRevision %}<div class="flash flash--notice">This spec changed after it was approved at revision {{ spec.approvedRevision }}. <a href="{{ path('cockpit_spec_diff', {project: project.slug, spec: spec.slug, from: spec.approvedRevision, to: spec.revision}) }}">See what changed since</a>.</div>{% endif %}
+      <div class="card"><div class="card__body prose">{{ (shown ? shown.body : spec.body)|md }}</div></div>
+    </div>
+    <aside class="stack">
+      <div class="card">
+        <div class="card__header"><div class="card__title">Decide</div></div>
+        <div class="card__body stack">
+          <form class="btn-group" method="post" action="{{ path('cockpit_spec_mark', {project: project.slug, spec: spec.slug}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('spec-act') }}">
+            {% if spec.status != 'approved' %}<button class="btn btn--primary" name="status" value="approved" type="submit">Approve revision {{ spec.revision }}</button>{% endif %}
+            {% if spec.status == 'approved' %}<button class="btn" name="status" value="draft" type="submit">Back to draft</button>{% endif %}
+            {% if spec.status != 'retired' %}<button class="btn btn--ghost" name="status" value="retired" type="submit" data-confirm="Retire this spec?">Retire</button>{% else %}<button class="btn" name="status" value="draft" type="submit">Bring back</button>{% endif %}
+          </form>
+          <p class="field__help">Agents build from the approved revision. A revision written after that makes the spec a draft again.</p>
+        </div>
+      </div>
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">Revisions</div></div>
+        <table class="table table--compact">
+          <tbody>
+          {% for revision in revisions %}
+            <tr>
+              <td class="nowrap"><a href="{{ path('cockpit_spec', {project: project.slug, spec: spec.slug, revision: revision.number}) }}">{{ revision.number }}</a>{% if revision.number == spec.approvedRevision %} {{ ui.badge('approved') }}{% endif %}</td>
+              <td>{{ revision.author }}{% if not revision.byPerson %} <span class="muted">(a seat)</span>{% endif %}{% if revision.note %}<div class="muted">{{ revision.note }}</div>{% endif %}</td>
+              <td class="table__num nowrap"><span class="muted">{{ revision.createdAt|ago }}</span> <a href="{{ path('cockpit_spec_diff', {project: project.slug, spec: spec.slug, to: revision.number}) }}" title="What this revision changed">{{ icons.icon('diff') }}<span class="visually-hidden">diff</span></a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card__header"><div class="card__title">Tickets that build it</div></div>
+        <div class="card__body stack">
+          {% for ticket in tickets %}
+            <div class="row"><a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: ticket.key}) }}">{{ ticket.key }}</a> <span class="truncate">{{ ticket.title }}</span> <span class="spacer"></span> {{ ui.badge(ticket.status) }}</div>
+          {% else %}
+            <p class="muted">None yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </aside>
+  </div>
+{% endblock %}

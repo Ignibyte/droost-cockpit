@@ -1,0 +1,27 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * @file
+ * The `cockpit` command: the cockpit's own commands, by their short names.
+ *
+ * `cockpit setup my-site` is `bin/console cockpit:setup my-site`, and
+ * `cockpit` alone lists them. Nothing is read or written here: the console
+ * has stdin and stdout as they came, which the MCP server over stdio needs.
+ */
+
+declare(strict_types=1);
+
+use Droost\Cockpit\Cli\CommandLine;
+
+// The one class this needs is read by its file. The console loads
+// Composer's autoloader itself, and Symfony's runtime starts nothing when
+// it finds the autoloader loaded before it.
+require_once dirname(__DIR__) . '/src/Cli/CommandLine.php';
+
+$script = $_SERVER['argv'][0] ?? __FILE__;
+$_SERVER['argv'] = array_merge([$script], CommandLine::console(array_slice($_SERVER['argv'] ?? [], 1)));
+$_SERVER['argc'] = count($_SERVER['argv']);
+$_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/console';
+
+require __DIR__ . '/console';

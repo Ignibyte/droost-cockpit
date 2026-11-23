@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Controller;
+
+use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Mcp\Tools;
+use Droost\Cockpit\Web\Workbench;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * What is plugged in to this cockpit: its own parts and its extensions'.
+ */
+final class ExtensionController extends WebController {
+
+  /**
+   * The cockpit's events an extension can listen for.
+   */
+  public const EVENTS = [
+    'TicketCreated',
+    'TicketMoving',
+    'TicketMoved',
+    'TicketChanged',
+    'TicketCommented',
+    'RunEventReceived',
+    'QuestionAsked',
+    'QuestionAnswered',
+    'KnowledgeAdded',
+    'SpecSaved',
+    'SeatReported',
+  ];
+
+  /**
+   * Constructs the controller.
+   *
+   * @param \Droost\Cockpit\Cockpit $cockpit
+   *   The cockpit.
+   * @param \Droost\Cockpit\Web\Workbench $workbench
+   *   Which project is being looked at.
+   * @param \Droost\Cockpit\Mcp\Tools $tools
+   *   The MCP tools.
+   * @param \Symfony\Component\EventDispatcher\EventDispatcherInterface $dispatcher
+   *   The event dispatcher.
+   * @param iterable<object> $toolProviders
+   *   Whoever gives tools.
+   * @param iterable<object> $panels
+   *   The dashboard's panels.
+   * @param iterable<object> $ticketPanels
+   *   The panels beside a ticket.
+   * @param iterable<object> $checks
+   *   The health checks.
+   * @param iterable<object> $nav
+   *   Whoever gives sidebar links.
+   */
+  public function __construct(
+    Cockpit $cockpit,
+    Workbench $workbench,
+    private readonly Tools $tools,
+    #[Autowire(service: 'event_dispatcher')]
+    private readonly EventDispatcherInterface $dispatcher,
+    #[AutowireIterator('cockpit.tool_provider')]
+    private readonly iterable $toolProviders,
+    #[AutowireIterator('cockpit.dashboard_panel')]
+    private readonly iterable $panels,
+    #[AutowireIterator('cockpit.ticket_panel')]
+    private readonly iterable $ticketPanels,
+    #[AutowireIterator('cockpit.health_check')]
+    private readonly iterable $checks,
+    #[AutowireIterator('cockpit.nav_provider')]
+    private readonly iterable $nav,
+  ) {
+    parent::__construct($cockpit, $workbench);
+  }
+
+  /**
+   * The list.
+   */
+  #[Route('/extensions', name: 'cockpit_extensions', methods: ['GET'])]
+  public function index(): Response {
+    $listeners = [];
+    foreach (self::EVENTS as $event) {
+      $class = 'Droost\\Cockpit\\Event\\' . $event;
+      $names = [];
+      foreach ($this->dispatcher->getListeners($class) as $listener) {
+        $names[] = self::listenerName($listener);
+      }
+      $listeners[$event] = $names;
+    }
+    return $this->render('extension/index.html.twig', [
+      'points' => [
+        'MCP tool providers' => self::classes($this->toolProviders),
+        'Dashboard panels' => self::classes($this->panels),
+        'Ticket panels' => self::classes($this->ticketPanels),
+        'Agent health checks' => self::classes($this->checks),
+        'Sidebar link providers' => self::classes($this->nav),
+      ],
+      'tools' => $this->tools->catalog(),
+      'listeners' => $listeners,
+    ]);
+  }
+
+  /**
+   * The classes of some services, each with whether it is the cockpit's own.
+   *
+   * @param iterable<object> $services
+   *   The services.
+   *
+   * @return list<array{class: string, own: bool}>
+   *   Each class.
+   */
+  private static function classes(iterable $services): array {
+    $classes = [];
+    foreach ($services as $service) {
+      $classes[] = ['class' => $service::class, 'own' => str_starts_with($service::class, 'Droost\\Cockpit\\')];
+    }
+    return $classes;
+  }
+
+  /**
+   * What to call a listener.
+   */
+  private static function listenerName(mixed $listener): string {
+    if (is_array($listener) && isset($listener[0], $listener[1]) && is_object($listener[0]) && is_string($listener[1])) {
+      return $listener[0]::class . '::' . $listener[1];
+    }
+    return is_object($listener) ? $listener::class : 'a function';
+  }
+
+}

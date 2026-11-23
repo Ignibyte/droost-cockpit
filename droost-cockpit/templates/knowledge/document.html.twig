@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}<span class="mono">{{ document.path }}</span>{% endblock %}
+{% block head_title %}{{ document.path }}{% endblock %}
+{% block subtitle %}The project's own file, as it last sent it ({{ document.synced_at|ago }}).{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_knowledge', {project: project.slug}) }}">Knowledge</a><span>{{ document.path }}</span>{% endblock %}
+{% block body %}
+  <div class="card">
+    {% if document.path ends with '.md' %}<div class="card__body prose">{{ document.body|md }}</div>
+    {% else %}<div class="card__body"><pre class="code-block">{{ document.body }}</pre></div>{% endif %}
+  </div>
+{% endblock %}

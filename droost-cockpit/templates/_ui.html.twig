@@ -1,0 +1,111 @@
+{# The cockpit's small repeated pieces. #}
+
+{% macro badge(state, text = null) %}<span class="badge badge--{{ state }}">{{ (text ?? state)|label }}</span>{% endmacro %}
+
+{% macro dot(state) %}<span class="dot dot--{{ state }}" aria-hidden="true"></span>{% endmacro %}
+
+{% macro empty(title, text = '') %}
+  <div class="empty"><div class="empty__title">{{ title }}</div>{% if text %}<div class="empty__text">{{ text }}</div>{% endif %}</div>
+{% endmacro %}
+
+{% macro health(seat) %}
+  {%- set h = cockpit_health(seat) -%}
+  <span class="badge badge--{{ h.status }}">{{ h.status|label }}</span>
+{% endmacro %}
+
+{# A ticket's log, or any list of log entries. #}
+{% macro timeline(entries, with_ticket = false) %}
+  <div class="timeline">
+    {% for entry in entries %}
+      <div class="timeline__item timeline__item--{{ entry.kind in ['moved', 'comment', 'note'] ? entry.kind : 'event' }}">
+        <div class="timeline__time" title="{{ entry.at|when }}">{{ entry.at|ago }}</div>
+        <div class="timeline__actor">{{ entry.actor }}{% if entry.user %} <span class="muted">(person)</span>{% endif %}</div>
+        <div class="timeline__body">
+          {% if with_ticket %}<a class="mono nowrap" href="{{ path('cockpit_ticket', {project: entry.ticket.project.slug, key: entry.ticket.key}) }}">{{ entry.ticket.key }}</a> {% endif %}
+          {% if entry.kind == 'moved' %}
+            moved it from {{ _self.badge(entry.fromStatus) }} to {{ _self.badge(entry.toStatus) }}{% if entry.body %}: {{ entry.body }}{% endif %}
+          {% elseif entry.kind == 'comment' %}
+            <div class="prose">{{ entry.body|md }}</div>
+          {% elseif entry.kind == 'created' %}
+            filed it{% if entry.body %} ({{ entry.body }}){% endif %}
+          {% elseif entry.kind == 'edited' %}
+            edited {{ entry.body }}
+          {% elseif entry.kind == 'claimed' %}
+            took it
+          {% elseif entry.kind == 'assigned' %}
+            handed it {{ entry.body }}
+          {% elseif entry.kind == 'released' %}
+            let go of it{% if entry.body %}: {{ entry.body }}{% endif %}
+          {% else %}
+            {{ entry.body }}
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{# A unified diff as Diff::files() reads it. #}
+{% macro diff(files) %}
+  <div class="diff">
+    {% for file in files %}
+      <div class="diff__file">
+        <div class="diff__file-head">
+          <span class="mono">{{ file.path }}</span>
+          {% if file.change != 'modified' %}<span class="badge badge--muted">{{ file.change }}</span>{% endif %}
+          <span class="diff__stat"><span class="diff__add">+{{ file.additions }}</span> <span class="diff__del">−{{ file.deletions }}</span></span>
+        </div>
+        {% if file.binary %}
+          <div class="card__body muted">A binary file.</div>
+        {% else %}
+          <table class="diff__table">
+            <tbody>
+            {% for line in file.lines %}
+              <tr class="diff__line--{{ line.kind }}">
+                <td class="diff__num">{{ line.old }}</td>
+                <td class="diff__num">{{ line.new }}</td>
+                <td class="diff__code">{{ line.kind == 'add' ? '+' : (line.kind == 'del' ? '-' : (line.kind == 'same' ? ' ' : '')) }}{{ line.text }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{# A question waiting on a person, with the form that answers it. #}
+{% macro question(q, back) %}
+  {% set ticket = cockpit_ticket_of(q) %}
+  <form class="card question" method="post" action="{{ path('cockpit_question_answer', {id: q.id}) }}" id="question-{{ q.id }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('answer') }}">
+    <input type="hidden" name="_back" value="{{ back }}">
+    <div class="card__header">
+      <div class="card__title">
+        {{ q.project.name }}
+        {% if ticket %}· <a class="mono" href="{{ path('cockpit_ticket', {project: q.project.slug, key: ticket}) }}">{{ ticket }}</a>{% endif %}
+        <span class="badge badge--muted">{{ q.kind }}</span>
+      </div>
+      <div class="card__actions muted"><a href="{{ path('cockpit_run', {project: q.project.slug, run: q.runId}) }}">the run</a> · asked {{ q.askedAt|ago }}</div>
+    </div>
+    <div class="card__body stack">
+      <div class="question__text prose">{{ q.question|md }}</div>
+      {% if q.options %}
+        <div class="question__options">
+          {% for option in q.options %}
+            <label class="option{{ q.recommended is not null and q.recommended == loop.index0 ? ' is-recommended' }}">
+              <input type="radio" name="option" value="{{ option }}"{{ q.recommended is not null and q.recommended == loop.index0 ? ' checked' }}>
+              <span>{{ option }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      {% endif %}
+      <div class="field">
+        <label class="field__label" for="words-{{ q.id }}">{{ q.options ? 'Or in your own words' : 'Your answer' }}</label>
+        <textarea class="textarea" id="words-{{ q.id }}" name="words" rows="2"></textarea>
+      </div>
+      <div class="form__actions"><button class="btn btn--primary" type="submit">Answer</button></div>
+    </div>
+  </form>
+{% endmacro %}

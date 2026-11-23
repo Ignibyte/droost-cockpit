@@ -1,0 +1,62 @@
+{#
+  Droost Cockpit icons. Simple line icons, drawn for this app: 24x24 viewBox,
+  1.75 stroke, round caps and joins, `currentColor`, hidden from assistive
+  technology (put the words next to the icon, or an aria-label on the control).
+
+  Use:
+    {% import '_icons.html.twig' as ui %}
+    {{ ui.icon('tickets', 'nav__icon') }}
+    {{ ui.brand_mark() }}
+
+  icon(name, class) prints <svg class="icon icon--NAME CLASS">. cockpit.css sizes
+  `.icon` from the font size (1.25em); the width/height attributes only matter
+  when the stylesheet is missing. An unknown name prints a small dot.
+
+  Names: dashboard, tickets, board, runs, questions, agents, specs, knowledge, projects, activity, extensions, settings, user, logout, plus, check, x, clock, alert, diff, link, search, chevron-right, chevron-down, sun, moon, menu, external, edit, play, pause, refresh, copy, contrast.
+
+  public/styleguide.html inlines the same shapes (the "Icons" section).
+#}
+{% macro icon(name, class = '') -%}
+  {%- set shapes = {
+    'dashboard': '<rect x="3" y="3" width="7.5" height="9.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.5"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.5"/><rect x="3" y="15.5" width="7.5" height="5.5" rx="1.5"/>',
+    'tickets': '<path d="M4 6h16a1 1 0 0 1 1 1v2.8a2.2 2.2 0 0 0 0 4.4V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2.8a2.2 2.2 0 0 0 0-4.4V7a1 1 0 0 1 1-1z"/><path d="M14.5 6v2.2M14.5 10.9v2.2M14.5 15.8V18"/>',
+    'board': '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="9.5" rx="1.5"/><rect x="16" y="4" width="5" height="12.5" rx="1.5"/>',
+    'runs': '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h8.5a3 3 0 0 1 0 6h-7a3 3 0 0 0 0 6H17"/>',
+    'questions': '<path d="M20 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h3v3.5l4.5-3.5H20a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1z"/><path d="M9.8 8.7a2.3 2.3 0 1 1 3.4 2c-.7.4-1.2.9-1.2 1.7"/><path d="M12 14.6v.01"/>',
+    'agents': '<rect x="4" y="8" width="16" height="11.5" rx="2.5"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 12.5v2.5M15 12.5v2.5"/><path d="M1.8 12.5v3M22.2 12.5v3"/>',
+    'specs': '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h3.5"/>',
+    'knowledge': '<path d="M12 6.5C10.5 5 8 4.5 4 4.5a1 1 0 0 0-1 1V18a1 1 0 0 0 1 1c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1c-4 0-6.5.5-8 2z"/><path d="M12 6.5V21"/>',
+    'projects': '<path d="M3 7a2 2 0 0 1 2-2h4.1a1 1 0 0 1 .8.4l1.5 2a1 1 0 0 0 .8.4H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    'activity': '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>',
+    'extensions': '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 3.5v7M13.75 7h7"/>',
+    'settings': '<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>',
+    'user': '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c.8-3.6 4-5.5 8-5.5s7.2 1.9 8 5.5"/>',
+    'logout': '<path d="M9.5 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3.5"/><path d="M15.5 16l4-4-4-4"/><path d="M19.5 12H9.5"/>',
+    'plus': '<path d="M12 5v14M5 12h14"/>',
+    'check': '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    'x': '<path d="M6 6l12 12M18 6L6 18"/>',
+    'clock': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    'alert': '<path d="M10.3 4.6L2.9 17.4a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0z"/><path d="M12 9.5V14"/><path d="M12 17.2v.01"/>',
+    'diff': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 7v5M9.5 9.5h5M9.5 16.5h5"/>',
+    'link': '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3A4.5 4.5 0 0 0 13 4.6l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+    'search': '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+    'chevron-right': '<path d="M9 5.5l6.5 6.5L9 18.5"/>',
+    'chevron-down': '<path d="M5.5 9l6.5 6.5L18.5 9"/>',
+    'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    'moon': '<path d="M20 14.3A8.2 8.2 0 0 1 9.7 4 8.2 8.2 0 1 0 20 14.3z"/>',
+    'menu': '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    'external': '<path d="M13.5 5H19v5.5"/><path d="M19 5l-8.5 8.5"/><path d="M17 14v3.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 17.5v-9A1.5 1.5 0 0 1 6.5 7H10"/>',
+    'edit': '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z"/><path d="M14.5 6l3.5 3.5"/>',
+    'play': '<path d="M7.5 5.3v13.4a.7.7 0 0 0 1.1.6l10.7-6.7a.7.7 0 0 0 0-1.2L8.6 4.7a.7.7 0 0 0-1.1.6z"/>',
+    'pause': '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+    'refresh': '<path d="M20 11A8 8 0 0 0 6.2 6.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 13.8 4.7l2.2-2.2"/><path d="M20 20v-4.5h-4.5"/>',
+    'copy': '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>',
+    'contrast': '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>'
+  } -%}
+  <svg class="icon icon--{{ name }}{{ class ? ' ' ~ class }}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ (shapes[name] ?? '<circle cx="12" cy="12" r="3"/>')|raw }}</svg>
+{%- endmacro %}
+
+{# The logo mark that goes in .sidebar__brand and .login__brand. cockpit.css colours it. #}
+{% macro brand_mark(class = '') -%}
+  <svg class="brand__mark{{ class ? ' ' ~ class }}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9"/><path d="M8.5 21.5a7.5 7.5 0 0 1 15 0" stroke-width="2.25" stroke-linecap="round"/><path d="M16 21.5l4.3-6.3" stroke-width="2.25" stroke-linecap="round"/><circle cx="16" cy="21.5" r="1.9"/></svg>
+{%- endmacro %}

@@ -159,7 +159,7 @@ final class Runs {
     if ($ticket !== NULL && $ticket !== '') {
       $query->andWhere('r.ticketKey = :ticket')->setParameter('ticket', $ticket);
     }
-    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $run): bool => $run instanceof Run));
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -208,7 +208,10 @@ final class Runs {
    *   The events.
    */
   public function events(Run $run, int $limit = 200): array {
-    $events = $this->unit->em->getRepository(RunEvent::class)->findBy(['project' => $run->project, 'runId' => $run->runId], ['id' => 'DESC'], max(1, min(1000, $limit)));
+    $events = $this->unit->em->getRepository(RunEvent::class)->findBy([
+      'project' => $run->project,
+      'runId' => $run->runId,
+    ], ['id' => 'DESC'], max(1, min(1000, $limit)));
     return array_reverse($events);
   }
 
@@ -291,7 +294,10 @@ final class Runs {
    * The ticket a question's run is for, or NULL.
    */
   public function ticketOf(Question $question): ?string {
-    return $this->unit->em->getRepository(Run::class)->findOneBy(['project' => $question->project, 'runId' => $question->runId])?->ticketKey;
+    return $this->unit->em->getRepository(Run::class)->findOneBy([
+      'project' => $question->project,
+      'runId' => $question->runId,
+    ])?->ticketKey;
   }
 
   /**
@@ -305,7 +311,7 @@ final class Runs {
    * @return array<string, mixed>
    *   The question as it now stands.
    */
-  public function answer(int $questionId, string $answer, Actor $by): array {
+  public function answer(int $questionId, string $answer, ActorInterface $by): array {
     if (!$by->isManager()) {
       throw CockpitError::forbidden('an answer is a person\'s: an agent\'s seat does not answer a question.');
     }
@@ -333,8 +339,8 @@ final class Runs {
    * The answers a project has not yet taken.
    *
    * @return list<array<string, mixed>>
-   *   Each: id, run_id, kind, ref, question, answer, answered_by, and
-   *   by_person, which says a person signed in gave it.
+   *   Each: id, run_id, ticket, kind, ref, question, answer, answered_by,
+   *   and by_person, which says a person signed in gave it.
    */
   public function pendingAnswers(int $projectId): array {
     $answers = [];
@@ -348,6 +354,7 @@ final class Runs {
       $answers[] = [
         'id' => $question->id,
         'run_id' => $question->runId,
+        'ticket' => $this->ticketOf($question),
         'kind' => $question->kind,
         'ref' => $question->ref,
         'question' => $question->question,
@@ -561,7 +568,11 @@ final class Runs {
       $ref = substr(hash('sha256', $words), 0, 16);
     }
     $ref = mb_substr($ref, 0, 190);
-    $question = $this->unit->em->getRepository(Question::class)->findOneBy(['project' => $project, 'runId' => $runId, 'ref' => $ref]);
+    $question = $this->unit->em->getRepository(Question::class)->findOneBy([
+      'project' => $project,
+      'runId' => $runId,
+      'ref' => $ref,
+    ]);
     if ($question === NULL) {
       $question = new Question($project, $runId, $kind, $ref, $words, $at);
       $this->unit->em->persist($question);
@@ -741,7 +752,7 @@ final class Runs {
       'status' => $run->status,
       'phase' => $run->phase,
       'attempts' => $run->attempts,
-      'failing' => array_values($run->failing),
+      'failing' => $run->failing,
       'levers' => $run->levers === [] ? new \stdClass() : $run->levers,
       'outcome' => $run->outcome === [] ? new \stdClass() : $run->outcome,
       'started_at' => $run->startedAt,
@@ -765,11 +776,12 @@ final class Runs {
       'kind' => $question->kind,
       'ref' => $question->ref,
       'question' => $question->question,
-      'options' => array_values($question->options),
+      'options' => $question->options,
       'recommended' => $question->recommended,
       'status' => $question->status,
       'answer' => $question->answer,
       'answered_by' => $question->answeredBy,
+      'by_person' => $question->answeredByPerson,
       'asked_at' => $question->askedAt,
       'delivered' => $question->deliveredAt !== NULL,
     ];

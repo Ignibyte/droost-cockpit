@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Web\Panel;
+
+use Droost\Cockpit\Domain\Projects;
+use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Twig\Environment;
+
+/**
+ * Each project and how many tickets it has in each state.
+ */
+final class ProjectsPanel implements DashboardPanelInterface {
+
+  public function __construct(
+    private readonly Environment $twig,
+    private readonly Projects $projects,
+  ) {}
+
+  /**
+   * {@inheritdoc}
+   */
+  public function id(): string {
+    return 'projects';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function weight(): int {
+    return 0;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function width(): string {
+    return 'full';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function render(?Project $project): string {
+    $rows = [];
+    foreach ($project === NULL ? $this->projects->all() : [$project] as $one) {
+      $rows[] = ['project' => $one, 'counts' => $this->projects->counts($one)];
+    }
+    return $this->twig->render('panel/projects.html.twig', ['rows' => $rows]);
+  }
+
+}

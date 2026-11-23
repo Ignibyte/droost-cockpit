@@ -1,6 +1,10 @@
 #ddev-generated
-# The Droost Cockpit's own MySQL, and what the web container needs to reach
-# it.
+# The Droost Cockpit for this project: its own container and its own MySQL.
+#
+#   https://<project>.ddev.site:8787                 the cockpit's pages
+#   https://<project>.ddev.site:8787/mcp             the MCP endpoint
+#   https://<project>.ddev.site:8787/work-items/v1   what droost speaks
+#   http://droost-cockpit:8787                       the same, from the web container
 #
 # The cockpit has a database of its own, and not a schema in the project's
 # `db`, for two reasons. `ddev snapshot restore` and `ddev import-db` put the
@@ -8,6 +12,35 @@
 # with it. And the project's database may be MariaDB or PostgreSQL, while the
 # cockpit is written for MySQL.
 services:
+  droost-cockpit:
+    container_name: ddev-${DDEV_SITENAME}-droost-cockpit
+    build:
+      context: ./droost-cockpit
+    image: droost-cockpit-${DDEV_SITENAME}:local
+    restart: "no"
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    expose:
+      - "8787"
+    environment:
+      - VIRTUAL_HOST=${DDEV_HOSTNAME}
+      - HTTP_EXPOSE=8786:8787
+      - HTTPS_EXPOSE=8787:8787
+      - DATABASE_URL=mysql://cockpit:cockpit@droost-cockpit-db:3306/cockpit?serverVersion=8.4.0&charset=utf8mb4
+      # The project's checkout, read-only: its documents, and its diffs.
+      - COCKPIT_PROJECT_DIR=/project
+    volumes:
+      - ".:/mnt/ddev_config"
+      - "ddev-global-cache:/mnt/ddev-global-cache"
+      - "${DDEV_APPROOT}:/project:ro"
+      # A cockpit's own extensions: classes here are found at start.
+      - "./droost-cockpit/extensions:/app/extensions"
+      - droost-cockpit-state:/app/var/state
+    depends_on:
+      droost-cockpit-db:
+        condition: service_healthy
+
   droost-cockpit-db:
     container_name: ddev-${DDEV_SITENAME}-droost-cockpit-db
     image: mysql:8.4
@@ -33,23 +66,18 @@ services:
 
   web:
     environment:
-      # Where the cockpit's own code finds its database.
-      - COCKPIT_DB_DSN=mysql:host=droost-cockpit-db;port=3306;dbname=cockpit;charset=utf8mb4
-      - COCKPIT_DB_USER=cockpit
-      - COCKPIT_DB_PASSWORD=cockpit
-      # Where droost, run in this container, finds the cockpit. The token it
-      # sends is DROOST_COCKPIT_TOKEN, from the env file below.
-      - DROOST_COCKPIT_URL=http://127.0.0.1:8787
+      # Where droost, run in the web container, finds the cockpit. The token
+      # it sends is DROOST_COCKPIT_TOKEN, from the env file below.
+      - DROOST_COCKPIT_URL=http://droost-cockpit:8787
     # The agent seat's token, which `ddev cockpit setup` writes. The file is
     # ignored by git (.ddev/droost-cockpit/.gitignore) and is not there until
     # setup has run.
     env_file:
       - path: ./droost-cockpit/seat.env
         required: false
-    depends_on:
-      droost-cockpit-db:
-        condition: service_healthy
 
 volumes:
   droost-cockpit-db:
     name: droost-cockpit-db-${DDEV_SITENAME}
+  droost-cockpit-state:
+    name: droost-cockpit-state-${DDEV_SITENAME}

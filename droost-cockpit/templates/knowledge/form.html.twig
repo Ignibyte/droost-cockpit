@@ -1,0 +1,43 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ old ? 'Correct an entry' : 'Write something down' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_knowledge', {project: project.slug}) }}">Knowledge</a><span>New</span>{% endblock %}
+{% block body %}
+  <form class="card form" method="post">
+    <input type="hidden" name="_token" value="{{ csrf_token('knowledge') }}">
+    <div class="card__body stack">
+      {% if old %}<div class="flash flash--notice">This replaces entry {{ old.id }}, “{{ old.title }}”. The old one stays and points to this one.</div>{% endif %}
+      <div class="grid grid--3">
+        <div class="field">
+          <label class="field__label" for="kind">Kind</label>
+          <select class="select" id="kind" name="kind">{% for kind in kinds %}<option{{ values.kind == kind ? ' selected' }}>{{ kind }}</option>{% endfor %}</select>
+        </div>
+        <div class="field">
+          <label class="field__label" for="scope">About</label>
+          <select class="select" id="scope" name="scope">
+            <option value="project"{{ values.scope == 'project' ? ' selected' }}>{{ project.name }}</option>
+            <option value="all"{{ values.scope == 'all' ? ' selected' }}>Every project</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field__label" for="tags">Tags</label>
+          <input class="input" id="tags" name="tags" value="{{ values.tags }}" placeholder="comma, separated">
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="title">Title</label>
+        <input class="input" id="title" name="title" value="{{ values.title }}" maxlength="255" required>
+      </div>
+      <div class="field">
+        <label class="field__label" for="body">Entry</label>
+        <textarea class="textarea textarea--code" id="body" name="body" rows="14" required>{{ values.body }}</textarea>
+        <div class="field__help">Markdown. Write it for a reader with none of your context. Never a secret or a token.</div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">Write it down</button>
+        <a class="btn btn--ghost" href="{{ path('cockpit_knowledge', {project: project.slug}) }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

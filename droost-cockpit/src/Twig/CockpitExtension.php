@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Twig;
+
+use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Domain\Diff;
+use Droost\Cockpit\Domain\Health;
+use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Http\PageHeaders;
+use Droost\Cockpit\Support\Json;
+use Droost\Cockpit\Support\Time;
+use Droost\Cockpit\Web\Check\LastSeenCheck;
+use Droost\Cockpit\Web\Workbench;
+use League\CommonMark\GithubFlavoredMarkdownConverter;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Twig\Extension\AbstractExtension;
+use Twig\TwigFilter;
+use Twig\TwigFunction;
+
+/**
+ * What the cockpit's templates can ask for.
+ */
+final class CockpitExtension extends AbstractExtension {
+
+  /**
+   * The Markdown converter, made when first used.
+   */
+  private ?GithubFlavoredMarkdownConverter $markdown = NULL;
+
+  /**
+   * Constructs the extension.
+   *
+   * @param \Droost\Cockpit\Cockpit $cockpit
+   *   The cockpit.
+   * @param \Droost\Cockpit\Web\Workbench $workbench
+   *   Which project is being looked at.
+   * @param \Droost\Cockpit\Domain\Health $health
+   *   How each agent is.
+   * @param \Symfony\Component\HttpFoundation\RequestStack $requests
+   *   The request.
+   * @param iterable<\Droost\Cockpit\Extension\NavProviderInterface> $nav
+   *   Whoever gives the sidebar its links.
+   */
+  public function __construct(
+    private readonly Cockpit $cockpit,
+    private readonly Workbench $workbench,
+    private readonly Health $health,
+    private readonly RequestStack $requests,
+    #[AutowireIterator('cockpit.nav_provider')]
+    private readonly iterable $nav,
+  ) {}
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getFunctions(): array {
+    return [
+      new TwigFunction('cockpit_version', static fn (): string => Cockpit::VERSION),
+      new TwigFunction('cockpit_project', $this->workbench->project(...)),
+      new TwigFunction('cockpit_projects', $this->cockpit->projects->all(...)),
+      new TwigFunction('cockpit_nav', $this->nav(...)),
+      new TwigFunction('cockpit_health', $this->health->of(...)),
+      new TwigFunction('cockpit_holding', $this->cockpit->seats->holding(...)),
+      new TwigFunction('cockpit_event_line', $this->cockpit->runs->line(...)),
+      new TwigFunction('cockpit_ticket_of', $this->cockpit->runs->ticketOf(...)),
+      new TwigFunction('cockpit_diff_files', Diff::files(...)),
+      new TwigFunction('cockpit_inline', PageHeaders::script(...), ['is_safe' => ['html']]),
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getFilters(): array {
+    return [
+      new TwigFilter('md', $this->md(...), ['is_safe' => ['html']]),
+      new TwigFilter('ago', self::ago(...)),
+      new TwigFilter('when', self::when(...)),
+      new TwigFilter('pretty_json', static fn (mixed $value): string => Json::pretty($value === [] ? new \stdClass() : $value)),
+      new TwigFilter('label', static fn (string $state): string => ucfirst(str_replace('_', ' ', $state))),
+    ];
+  }
+
+  /**
+   * The sidebar's links, by section, each with whether it is the current.
+   *
+   * @return array<string, list<array{item: \Droost\Cockpit\Extension\NavItem, active: bool}>>
+   *   Section => links.
+   */
+  public function nav(): array {
+    $project = $this->workbench->project();
+    $route = $this->requests->getMainRequest()?->attributes->get('_route');
+    $route = is_string($route) ? $route : '';
+    $items = [];
+    foreach ($this->nav as $provider) {
+      foreach ($provider->items($project) as $item) {
+        $items[] = $item;
+      }
+    }
+    usort($items, static fn ($a, $b): int => $a->weight <=> $b->weight);
+    $sections = [];
+    foreach ($items as $item) {
+      $active = $route === $item->route || ($item->match !== '' && str_starts_with($route, $item->match));
+      $sections[$item->section][] = ['item' => $item, 'active' => $active];
+    }
+    // The first group, then the project's, then the rest as they came.
+    $first = array_intersect_key($sections, ['' => TRUE]);
+    $own = $project instanceof Project ? array_intersect_key($sections, [$project->name => TRUE]) : [];
+    return $first + $own + $sections;
+  }
+
+  /**
+   * Markdown as HTML, with any HTML in it shown as text.
+   *
+   * What an agent or a project wrote is never trusted as markup.
+   */
+  public function md(?string $markdown): string {
+    $this->markdown ??= new GithubFlavoredMarkdownConverter([
+      'html_input' => 'escape',
+      'allow_unsafe_links' => FALSE,
+      'max_nesting_level' => 40,
+    ]);
+    return (string) $this->markdown->convert($markdown ?? '');
+  }
+
+  /**
+   * How long ago a time was, in a few words; '' for no time.
+   */
+  public static function ago(\DateTimeInterface|string|null $time): string {
+    $time = is_string($time) ? Time::parse($time) : $time;
+    $seconds = Time::ago($time);
+    return $seconds === NULL ? '' : ($seconds < 20 ? 'just now' : LastSeenCheck::words($seconds) . ' ago');
+  }
+
+  /**
+   * A time as the pages write it, UTC; '' for no time.
+   */
+  public static function when(\DateTimeInterface|string|null $time): string {
+    $time = is_string($time) ? Time::parse($time) : $time;
+    return $time === NULL ? '' : \DateTimeImmutable::createFromInterface($time)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC';
+  }
+
+}

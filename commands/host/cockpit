@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+#ddev-generated
+## Description: The Droost Cockpit: tickets, runs, specs and agents for this project
+## Usage: cockpit [setup|connect|open|status|user:add|seat:add|seat:list|ticket:list|ticket:import|ticket:diff|project:sync|help] [args]
+## Example: "ddev cockpit setup", "ddev cockpit open", "ddev cockpit connect", "ddev cockpit ticket:diff TICKET-3"
+
+# Runs the cockpit's command in the cockpit's container. Some commands are
+# filled in here with what only ddev knows: the project's name, where its
+# code is mounted, the container a desktop app starts the MCP server in, the
+# URL, and the project's own droost.
+
+set -eu
+project="${DDEV_SITENAME}"
+container="ddev-${project}-droost-cockpit"
+url="${DDEV_PRIMARY_URL%/}:8787"
+command="${1:-status}"
+[ $# -gt 0 ] && shift
+
+if ! docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null | grep -q true; then
+  echo "The cockpit's container is not running. Start the project: ddev start" >&2
+  exit 1
+fi
+
+# With a terminal a command may ask (a password); without one, input is piped.
+tty="-i"
+if [ -t 0 ] && [ -t 1 ]; then tty="-it"; fi
+cockpit() { docker exec $tty "$container" php /app/bin/cockpit "$@"; }
+
+# The project's droost, when it has one: its brief becomes the project's facts.
+facts() {
+  local droost=""
+  for candidate in tools/droost/vendor/bin/droost vendor/bin/droost; do
+    if [ -x "${DDEV_APPROOT}/${candidate}" ]; then droost="/var/www/html/${candidate}"; break; fi
+  done
+  if [ -n "$droost" ]; then
+    ddev exec "$droost" brief 2>/dev/null | docker exec -i "$container" php /app/bin/cockpit project:facts "$project" || true
+  fi
+}
+
+case "$command" in
+  setup)
+    cockpit setup "$project" --dir=/project --env-file=/mnt/ddev_config/droost-cockpit/seat.env "$@"
+    facts
+    echo
+    echo "The cockpit's pages: ${url}"
+    echo "Next: ddev restart (so droost sees its token), then ddev cockpit connect."
+    ;;
+  connect)
+    cockpit connect "${1:-desk}" --container="$container" --root=/app --url="$url"
+    ;;
+  open)
+    echo "$url"
+    if command -v open >/dev/null 2>&1; then open "$url"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url"; fi
+    ;;
+  ticket:import)
+    cockpit ticket:import "$project" "/project/${1:-droost/tickets}"
+    ;;
+  ticket:diff)
+    ticket="${1:?name the ticket: ddev cockpit ticket:diff TICKET-3}"
+    shift
+    cockpit ticket:diff "$project" "$ticket" --dir=/project "$@"
+    ;;
+  project:sync)
+    cockpit project:sync "$project" /project
+    facts
+    ;;
+  ticket:list)
+    cockpit ticket:list "$project" "$@"
+    ;;
+  *)
+    cockpit "$command" "$@"
+    ;;
+esac

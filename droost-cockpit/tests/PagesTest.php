@@ -1,0 +1,333 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Tests;
+
+use Droost\Cockpit\Tests\Support\Demo;
+
+/**
+ * The cockpit's pages, as a person signed in uses them.
+ */
+final class PagesTest extends CockpitTestCase {
+
+  use Checkout;
+
+  /**
+   * A page that needs a person sends a stranger to the sign-in page.
+   */
+  public function testStrangerIsSentToSignIn(): void {
+    $this->browser->request('GET', '/');
+    self::assertResponseRedirects('/login');
+    $this->browser->request('GET', '/p/harbour/tickets');
+    self::assertResponseRedirects('/login');
+    $this->browser->request('GET', '/login');
+    self::assertResponseIsSuccessful();
+    self::assertSelectorTextContains('.flash--notice', 'No one can sign in yet');
+  }
+
+  /**
+   * A person signs in with their password, and a wrong one is refused.
+   */
+  public function testPersonSignsIn(): void {
+    Demo::fill($this->cockpit, password_hash('s3cret-words', PASSWORD_BCRYPT));
+
+    $this->browser->request('GET', '/login');
+    $this->browser->submitForm('Sign in', ['_username' => 'chad', '_password' => 'wrong']);
+    self::assertResponseRedirects('/login');
+    $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--error', 'do not match');
+
+    $this->browser->submitForm('Sign in', ['_username' => 'chad', '_password' => 's3cret-words']);
+    self::assertResponseRedirects('/');
+    $this->browser->followRedirect();
+    self::assertSelectorTextContains('h1', 'Dashboard');
+    self::assertSelectorTextContains('.user-menu', 'Chad');
+
+    // The page runs the cockpit's own scripts and no other: each inline
+    // script it carries is one the policy names by its hash.
+    $response = $this->browser->getResponse();
+    $policy = (string) $response->headers->get('Content-Security-Policy');
+    self::assertStringContainsString("frame-ancestors 'none'", $policy);
+    self::assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
+    preg_match_all('#<script>(.*?)</script>#s', (string) $response->getContent(), $inline);
+    self::assertCount(2, $inline[1]);
+    foreach ($inline[1] as $script) {
+      self::assertStringContainsString("'sha256-" . base64_encode(hash('sha256', $script, TRUE)) . "'", $policy);
+    }
+    self::assertStringNotContainsString(' onchange=', (string) $response->getContent());
+
+    $out = $this->browser->getCrawler()->filter('.user-menu a')->attr('href');
+    self::assertIsString($out);
+    $this->browser->request('GET', $out);
+    self::assertResponseRedirects();
+    $this->browser->request('GET', '/');
+    self::assertResponseRedirects('/login');
+  }
+
+  /**
+   * Every page answers, with what the demo put there.
+   */
+  public function testEveryPageAnswers(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->browser->loginUser($demo['person']);
+    $pages = [
+      '/' => 'Waiting on you',
+      '/questions' => 'Should the footer stop being fixed',
+      '/agents' => 'site-agent',
+      '/agents/site-agent' => 'TICKET-1, build, attempt 2',
+      '/agents/new' => 'Make the seat',
+      '/activity' => 'handed it to site-agent',
+      '/activity?log=runs' => 'phase.attempted',
+      '/projects' => 'Harbour Lights',
+      '/extensions' => 'ticket_move',
+      '/p/harbour' => 'HR1: New markup lives in an SDC component',
+      '/p/harbour/tickets' => 'Footer overlaps content on mobile',
+      '/p/harbour/tickets?view=list' => 'Spike: ticket shop embed',
+      '/p/harbour/tickets?q=footer' => 'Footer overlaps',
+      '/p/harbour/tickets/new' => 'File it',
+      '/p/harbour/tickets/TICKET-1' => 'harbour_theme',
+      '/p/harbour/tickets/TICKET-1?tab=diff' => 'harbour_news.routing.yml',
+      '/p/harbour/tickets/TICKET-1?tab=history' => 'Build it.',
+      '/p/harbour/tickets/TICKET-1/edit' => 'Save',
+      '/p/harbour/runs' => 'phpunit',
+      '/p/harbour/runs?status=waiting' => 'TICKET-2',
+      '/p/harbour/runs/run-7f3a9c21d4e8' => 'NewsListingTest::testPagerShowsTwelve',
+      '/p/harbour/runs/run-2b6e0d95a1c3' => 'Keep it fixed and pad the content',
+      '/p/harbour/specs' => 'News listing',
+      '/p/harbour/specs/new' => 'Write it',
+      '/p/harbour/specs/news-listing' => 'twelve',
+      '/p/harbour/specs/news-listing?revision=1' => 'ten to a page',
+      '/p/harbour/specs/news-listing/edit' => 'Keep as a new revision',
+      '/p/harbour/specs/news-listing/diff' => 'The pager is keyboard-usable',
+      '/p/harbour/knowledge' => 'News images are 16:9',
+      '/p/harbour/knowledge?q=theme' => 'Rebuild the theme',
+      '/p/harbour/knowledge/new' => 'Write it down',
+      '/p/harbour/knowledge/1' => 'cropped to 16:9',
+      '/p/harbour/documents/AGENTS.md' => 'Custom code is in',
+      '/p/harbour/documents/droost/droost.yml' => 'droost_cockpit',
+    ];
+    foreach ($pages as $path => $words) {
+      $this->browser->request('GET', $path);
+      $response = $this->browser->getResponse();
+      self::assertSame(200, $response->getStatusCode(), $path . ' answers: ' . substr(strip_tags((string) $response->getContent()), 0, 600));
+      self::assertStringContainsString($words, html_entity_decode((string) $response->getContent()), $path . ' shows ' . $words);
+    }
+    $this->browser->request('GET', '/p/harbour/tickets/TICKET-99');
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('GET', '/p/nowhere/tickets');
+    self::assertResponseStatusCodeSame(404);
+  }
+
+  /**
+   * What a person does on a ticket's page is done as theirs, by the rules.
+   */
+  public function testPersonWorksTicket(): void {
+    $demo = Demo::fill($this->cockpit);
+    $project = $demo['project'];
+    $this->browser->loginUser($demo['person']);
+
+    $this->browser->request('GET', '/p/harbour/tickets/TICKET-4');
+    $this->browser->submitForm('Approve to build', ['reason' => 'Next sprint.']);
+    self::assertResponseRedirects('/p/harbour/tickets/TICKET-4');
+    $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'TICKET-4 is now ready');
+    self::assertSame('ready', $this->cockpit->tickets->get($project, 'TICKET-4')['status']);
+
+    $this->browser->submitForm('Hand over', ['seat' => 'site-agent']);
+    $this->browser->followRedirect();
+    self::assertSame('site-agent', $this->cockpit->tickets->get($project, 'TICKET-4')['assignee']);
+
+    $this->browser->submitForm('Comment', ['text' => 'Wait for **11.5.1**.']);
+    $this->browser->followRedirect();
+    self::assertSelectorTextContains('.timeline', 'Wait for 11.5.1.');
+    $history = $this->cockpit->tickets->history($project, 'TICKET-4');
+    self::assertSame(['Chad', 'comment'], [self::dig(end($history), 'actor'), self::dig(end($history), 'kind')]);
+
+    // A move the table does not have is refused, and says what would work.
+    $this->browser->request('POST', '/p/harbour/tickets/TICKET-4/move', [
+      'to' => 'done',
+      '_token' => $this->csrf('/p/harbour/tickets/TICKET-4', 'form[action$="/move"] input[name=_token]'),
+    ]);
+    $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--error', 'from there a ticket goes to in_progress or backlog');
+
+    // A form that is not the cockpit's own is refused whole.
+    $this->browser->request('POST', '/p/harbour/tickets/TICKET-4/move', ['to' => 'backlog', '_token' => 'forged']);
+    self::assertResponseStatusCodeSame(403);
+    self::assertSame('ready', $this->cockpit->tickets->get($project, 'TICKET-4')['status']);
+
+    $this->browser->request('GET', '/p/harbour/tickets/new');
+    $this->browser->submitForm('File it', [
+      'title' => 'A ticket from the page',
+      'type' => 'bug',
+      'body' => 'Words.',
+      'priority' => '3',
+      'spec' => 'news-listing',
+    ]);
+    self::assertResponseRedirects('/p/harbour/tickets/TICKET-8');
+    $filed = $this->cockpit->tickets->get($project, 'TICKET-8');
+    self::assertSame(
+      ['backlog', 'bug', 3, 'news-listing'],
+      [$filed['status'], $filed['type'], $filed['priority'], $filed['spec']],
+    );
+    self::assertSame('Chad', $this->cockpit->tickets->entity($project, 'TICKET-8')->createdBy);
+  }
+
+  /**
+   * An answer given on the page is a person's, and waits for the project.
+   */
+  public function testPersonAnswersQuestion(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->browser->loginUser($demo['person']);
+
+    $this->browser->request('GET', '/questions');
+    self::assertSelectorTextContains('.option.is-recommended, .option', 'Mobile only');
+    $this->browser->submitForm('Answer', ['option' => 'Everywhere']);
+    self::assertResponseRedirects('/questions');
+    $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'Answer recorded');
+
+    $pending = $this->cockpit->runs->pendingAnswers($demo['project']);
+    self::assertCount(1, $pending);
+    self::assertSame(['Everywhere', 'Chad', TRUE, 'q-footer'], [
+      self::dig($pending, 0, 'answer'),
+      self::dig($pending, 0, 'answered_by'),
+      self::dig($pending, 0, 'by_person'),
+      self::dig($pending, 0, 'ref'),
+    ]);
+    // The same answer from a desktop app's seat is recorded as a seat's.
+    $project = $demo['project'];
+    $this->cockpit->runs->ingest($project, $demo['agent'], [
+      self::event(9, 'question.asked', ['question_id' => 'q-two', 'question' => ['question' => 'Twelve or ten?']], 'run-2b6e0d95a1c3', 'TICKET-2'),
+    ]);
+    $open = $this->cockpit->runs->questions($project);
+    $this->cockpit->runs->answer(self::whole(self::dig($open, 0, 'id')), 'Twelve', $demo['desk']);
+    $pending = $this->cockpit->runs->pendingAnswers($project);
+    self::assertSame([TRUE, FALSE], array_column($pending, 'by_person'));
+  }
+
+  /**
+   * A spec is edited as a new revision, compared, and approved by a person.
+   */
+  public function testPersonEditsAndApprovesSpec(): void {
+    $demo = Demo::fill($this->cockpit);
+    $project = $demo['project'];
+    $this->browser->loginUser($demo['person']);
+
+    $this->browser->request('GET', '/p/harbour/specs/news-listing/edit');
+    $this->browser->submitForm('Keep as a new revision', [
+      'title' => 'News listing',
+      'body' => "## What\n\nA page of news, newest first, twelve to a page, with a search box.",
+      'note' => 'Search is in after all',
+    ]);
+    self::assertResponseRedirects('/p/harbour/specs/news-listing');
+    $spec = $this->cockpit->specs->get($project, 'news-listing');
+    self::assertSame(['draft', 3, 2], [$spec['status'], $spec['revision'], $spec['approved_revision']], 'a changed spec is a draft, approved where it was');
+
+    $this->browser->request('GET', '/p/harbour/specs/news-listing/diff?from=2&to=3');
+    self::assertSelectorTextContains('.diff__line--add', 'with a search box');
+    self::assertSelectorTextContains('.diff__line--del', 'twelve');
+
+    $this->browser->request('GET', '/p/harbour/specs/news-listing');
+    $this->browser->submitForm('Approve revision 3');
+    $spec = $this->cockpit->specs->get($project, 'news-listing');
+    self::assertSame(['approved', 3, 'Chad'], [$spec['status'], $spec['approved_revision'], $spec['approved_by']]);
+    self::assertSame([TRUE, TRUE, FALSE], array_column((array) $spec['revisions'], 'by_person'), 'each revision says whether a person wrote it');
+  }
+
+  /**
+   * A seat is made on the page and its token shown once; only an admin may.
+   */
+  public function testAdminMakesSeat(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->browser->loginUser($demo['person']);
+
+    $this->browser->request('GET', '/agents/new');
+    $crawler = $this->browser->submitForm('Make the seat', [
+      'name' => 'night-runner',
+      'role' => 'agent',
+      'project' => 'harbour',
+      'host' => 'runner',
+    ]);
+    self::assertResponseIsSuccessful();
+    $token = $crawler->filter('#token')->text();
+    self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
+    self::assertSame('night-runner', $this->cockpit->seats->authenticate($token)?->name);
+    $this->browser->request('GET', '/agents/night-runner');
+    self::assertStringNotContainsString($token, (string) $this->browser->getResponse()->getContent(), 'the token is not shown again');
+
+    $guest = $this->person('guest', 'Guest');
+    $this->browser->loginUser($guest);
+    $this->browser->request('GET', '/agents/new');
+    self::assertResponseStatusCodeSame(403);
+    $this->browser->request('GET', '/agents');
+    self::assertResponseIsSuccessful();
+  }
+
+  /**
+   * What an agent wrote is shown as text, never run as markup.
+   */
+  public function testAgentsWordsAreNotMarkup(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->cockpit->tickets->comment($demo['project'], 'TICKET-1', '<script>alert(1)</script> and [a link](javascript:alert(2))', $demo['agent']);
+    $this->cockpit->tickets->update($demo['project'], 'TICKET-3', [
+      'title' => '<img src=x onerror=alert(3)>',
+      'body' => '<iframe src="https://example.test"></iframe>',
+    ], $demo['desk']);
+    $this->browser->loginUser($demo['person']);
+
+    foreach (['/p/harbour/tickets/TICKET-1', '/p/harbour/tickets/TICKET-3', '/p/harbour/tickets', '/activity', '/'] as $path) {
+      $this->browser->request('GET', $path);
+      $html = (string) $this->browser->getResponse()->getContent();
+      self::assertStringNotContainsString('<script>alert', $html, $path);
+      self::assertStringNotContainsString('<img src=x', $html, $path);
+      self::assertStringNotContainsString('<iframe', $html, $path);
+      self::assertStringNotContainsString('href="javascript:', $html, $path);
+    }
+  }
+
+  /**
+   * Beside a project, a ticket's diff is read from the project's checkout.
+   */
+  public function testDiffIsReadFromCheckout(): void {
+    $dir = $this->checkout();
+    file_put_contents($dir . '/notes.txt', "one\nthree\n");
+    $_ENV['COCKPIT_PROJECT_DIR'] = $dir;
+    try {
+      $demo = Demo::fill($this->cockpit);
+      $this->browser->loginUser($demo['person']);
+
+      $this->browser->request('GET', '/p/harbour/tickets/TICKET-3?tab=diff');
+      self::assertSelectorTextContains('.empty', 'No diff yet.');
+      $this->browser->submitForm('Read it now', ['base' => 'HEAD']);
+      self::assertResponseRedirects('/p/harbour/tickets/TICKET-3?tab=diff');
+      $this->browser->followRedirect();
+      self::assertSelectorTextContains('.diff__file-head', 'notes.txt');
+      self::assertSelectorTextContains('.diff__line--add', 'three');
+      self::assertSelectorTextContains('.diff__line--del', 'two');
+      $kept = $this->cockpit->tickets->diff($this->cockpit->tickets->entity($demo['project'], 'TICKET-3'));
+      self::assertSame(
+        [1, 1, 1, 'Chad', 'HEAD'],
+        [$kept?->files, $kept?->additions, $kept?->deletions, $kept?->sentBy, $kept?->base],
+      );
+
+      // A base is a name git knows, never an option to git.
+      $this->browser->submitForm('Read it now', ['base' => '--output=/tmp/cockpit-should-not-exist']);
+      $this->browser->followRedirect();
+      self::assertSelectorTextContains('.flash--error', 'A base is a branch, a tag or a commit');
+      self::assertFileDoesNotExist('/tmp/cockpit-should-not-exist');
+    }
+    finally {
+      unset($_ENV['COCKPIT_PROJECT_DIR']);
+    }
+  }
+
+  /**
+   * The token of a form on a page.
+   */
+  private function csrf(string $path, string $selector): string {
+    return (string) $this->browser->request('GET', $path)->filter($selector)->attr('value');
+  }
+
+}

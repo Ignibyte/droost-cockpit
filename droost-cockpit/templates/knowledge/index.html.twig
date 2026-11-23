@@ -1,0 +1,80 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Knowledge{% endblock %}
+{% block subtitle %}{{ project.name }} · what seats and people wrote down, and the project's own documents{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Knowledge</span>{% endblock %}
+{% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_knowledge_new', {project: project.slug}) }}">{{ icons.icon('plus') }} Write something down</a>{% endblock %}
+{% block body %}
+  <form class="form form--inline" method="get">
+    <label class="visually-hidden" for="q">Search</label>
+    <input class="input" id="q" name="q" value="{{ q }}" placeholder="Search entries, specs and documents">
+    <label class="visually-hidden" for="kind">Kind</label>
+    <select class="select" id="kind" name="kind">
+      <option value="">Every kind</option>
+      {% for one in kinds|merge(['spec', 'document']) %}<option{{ kind == one ? ' selected' }}>{{ one }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  {% if found is not null %}
+    <div class="card card--flush">
+      <div class="card__header"><div class="card__title">Found</div><div class="card__actions muted">{{ found|length }}</div></div>
+      {% if found %}
+        <table class="table">
+          <tbody>
+          {% for hit in found %}
+            <tr>
+              <td class="nowrap"><span class="badge badge--muted">{{ hit.kind }}</span></td>
+              <td>
+                {% if hit.kind == 'document' %}<a class="mono" href="{{ path('cockpit_project_document', {project: hit.project, path: hit.path}) }}">{{ hit.path }}</a>
+                {% elseif hit.kind == 'spec' %}<a href="{{ path('cockpit_spec', {project: hit.project, spec: hit.spec}) }}">{{ hit.title }}</a>
+                {% else %}<a href="{{ path('cockpit_knowledge_entry', {project: project.slug, id: hit.id}) }}">{{ hit.title }}</a>{% endif %}
+                <div class="muted">{{ hit.excerpt }}</div>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <div class="card__body">{{ ui.empty('Nothing found.') }}</div>
+      {% endif %}
+    </div>
+  {% else %}
+    <div class="grid grid--side">
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">Entries</div></div>
+        {% if entries %}
+          <table class="table">
+            <thead><tr><th>Kind</th><th>Entry</th><th>By</th><th class="table__num">Written</th></tr></thead>
+            <tbody>
+            {% for entry in entries %}
+              <tr>
+                <td><span class="badge badge--muted">{{ entry.kind }}</span></td>
+                <td><a href="{{ path('cockpit_knowledge_entry', {project: project.slug, id: entry.id}) }}">{{ entry.title }}</a>{% if not entry.project %} <span class="muted">(every project)</span>{% endif %}{% if entry.tags %}<div class="muted">{{ entry.tags }}</div>{% endif %}</td>
+                <td>{{ entry.author }}</td>
+                <td class="table__num muted nowrap">{{ entry.createdAt|ago }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('Nothing written down yet.', 'A fact, a decision and its reason, a runbook, a note: what the next agent should not have to find out again.') }}</div>
+        {% endif %}
+      </div>
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">The project's documents</div></div>
+        {% if documents %}
+          <table class="table table--compact">
+            <tbody>
+            {% for document in documents %}
+              <tr><td><a class="mono" href="{{ path('cockpit_project_document', {project: project.slug, path: document.path}) }}">{{ document.path }}</a></td><td class="table__num muted nowrap">{{ document.syncedAt|ago }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('The project has sent none.', 'cockpit project:sync sends its AGENTS.md, droost wiki and lever file.') }}</div>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

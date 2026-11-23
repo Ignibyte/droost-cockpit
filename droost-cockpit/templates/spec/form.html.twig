@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ spec ? 'Edit ' ~ spec.title : 'New spec' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_specs', {project: project.slug}) }}">Specs</a>{% if spec %}<a href="{{ path('cockpit_spec', {project: project.slug, spec: spec.slug}) }}">{{ spec.title }}</a>{% endif %}<span>{{ spec ? 'Edit' : 'New' }}</span>{% endblock %}
+{% block body %}
+  <form class="card form" method="post">
+    <input type="hidden" name="_token" value="{{ csrf_token('spec') }}">
+    <div class="card__body stack">
+      <div class="field">
+        <label class="field__label" for="title">Title</label>
+        <input class="input" id="title" name="title" value="{{ values.title }}" maxlength="255" required autofocus>
+      </div>
+      <div class="field">
+        <label class="field__label" for="body">Text</label>
+        <textarea class="textarea textarea--code" id="body" name="body" rows="24" required>{{ values.body }}</textarea>
+        <div class="field__help">Markdown. What is wanted and why, what done looks like, what is out of scope.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="note">What changed</label>
+        <input class="input" id="note" name="note" value="{{ values.note }}" maxlength="255" placeholder="{{ spec ? 'One line for the list of revisions' : 'First draft' }}">
+      </div>
+      {% if spec and spec.status == 'approved' %}<div class="flash flash--notice">This spec is approved at revision {{ spec.approvedRevision }}. Saving makes it a draft again until it is approved.</div>{% endif %}
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">{{ spec ? 'Keep as a new revision' : 'Write it' }}</button>
+        <a class="btn btn--ghost" href="{{ spec ? path('cockpit_spec', {project: project.slug, spec: spec.slug}) : path('cockpit_specs', {project: project.slug}) }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

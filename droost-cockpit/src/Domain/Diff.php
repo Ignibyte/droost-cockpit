@@ -53,7 +53,8 @@ final class Diff {
     $new = 0;
     $inHunk = FALSE;
     $count = 0;
-    foreach (preg_split('/\r?\n/', $diff) ?: [] as $line) {
+    // The last line's own newline is not one more, empty, line.
+    foreach (preg_split('/\r?\n/', rtrim($diff, "\r\n")) ?: [] as $line) {
       if (++$count > self::MAX_LINES) {
         break;
       }
@@ -168,7 +169,14 @@ final class Diff {
    *   The file.
    */
   private static function file(string $path): array {
-    return ['path' => $path, 'change' => 'modified', 'additions' => 0, 'deletions' => 0, 'binary' => FALSE, 'lines' => []];
+    return [
+      'path' => $path,
+      'change' => 'modified',
+      'additions' => 0,
+      'deletions' => 0,
+      'binary' => FALSE,
+      'lines' => [],
+    ];
   }
 
   /**

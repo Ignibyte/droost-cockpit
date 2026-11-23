@@ -138,7 +138,14 @@ final class McpTest extends CockpitTestCase {
 
     $managerOnly = array_values(array_filter(array_keys($managerTools), static fn (int|string $name): bool => !in_array($name, $agentTools, TRUE)));
     sort($managerOnly);
-    self::assertSame(['project_create', 'project_update', 'question_answer', 'spec_mark', 'ticket_assign', 'ticket_move'], $managerOnly);
+    self::assertSame([
+      'project_create',
+      'project_update',
+      'question_answer',
+      'spec_mark',
+      'ticket_assign',
+      'ticket_move',
+    ], $managerOnly);
     self::assertContains('ticket_claim', $agentTools);
     foreach ($managerTools as $name => $tool) {
       self::assertIsArray($tool);
@@ -151,6 +158,9 @@ final class McpTest extends CockpitTestCase {
       self::assertIsBool($tool['annotations']['readOnlyHint']);
       self::assertFalse($tool['annotations']['destructiveHint'], 'nothing in the cockpit is deleted through a tool');
     }
+    // The stand-in extension's tool (tests/Extension) is left aside: this is
+    // about the cockpit's own.
+    unset($managerTools['release_calendar']);
     $reads = array_keys(array_filter($managerTools, static fn (mixed $tool): bool => self::dig($tool, 'annotations', 'readOnlyHint') === TRUE));
     sort($reads);
     self::assertSame([

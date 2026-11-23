@@ -21,6 +21,7 @@ final class JsonTextType extends JsonType {
   /**
    * {@inheritdoc}
    */
+  // phpcs:ignore Drupal.NamingConventions.ValidFunctionName.ScopeNotCamelCaps -- The name is Doctrine's: this overrides Type::getSQLDeclaration().
   public function getSQLDeclaration(array $column, AbstractPlatform $platform): string {
     return $platform->getClobTypeDeclarationSQL(['length' => 4294967295] + $column);
   }

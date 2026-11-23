@@ -1,0 +1,11 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ entry.title }}{% endblock %}
+{% block subtitle %}<span class="badge badge--muted">{{ entry.kind }}</span> by {{ entry.author }} {{ entry.createdAt|ago }}{% if not entry.project %} · about every project{% endif %}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_knowledge', {project: project.slug}) }}">Knowledge</a><span>{{ entry.id }}</span>{% endblock %}
+{% block actions %}{% if not entry.supersededBy %}<a class="btn" href="{{ path('cockpit_knowledge_new', {project: project.slug, supersedes: entry.id}) }}">{{ icons.icon('edit') }} Correct it</a>{% endif %}{% endblock %}
+{% block body %}
+  {% if entry.supersededBy %}<div class="flash flash--notice">A newer entry replaced this one: <a href="{{ path('cockpit_knowledge_entry', {project: project.slug, id: entry.supersededBy}) }}">entry {{ entry.supersededBy }}</a>.</div>{% endif %}
+  <div class="card"><div class="card__body prose">{{ entry.body|md }}</div>{% if entry.tags %}<div class="card__footer muted">{{ entry.tags }}</div>{% endif %}</div>
+{% endblock %}

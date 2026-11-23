@@ -35,7 +35,7 @@ final class Specs {
    *   Its title.
    * @param string $body
    *   Its text, Markdown.
-   * @param \Droost\Cockpit\Domain\Actor $by
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who writes it.
    * @param string $note
    *   What changed, in a line.
@@ -43,7 +43,7 @@ final class Specs {
    * @return array<string, mixed>
    *   The spec as it now stands.
    */
-  public function save(int $projectId, string $slug, string $title, string $body, Actor $by, string $note = ''): array {
+  public function save(int $projectId, string $slug, string $title, string $body, ActorInterface $by, string $note = ''): array {
     $title = trim($title);
     $slug = self::slug($slug !== '' ? $slug : $title);
     if ($slug === '') {
@@ -93,7 +93,7 @@ final class Specs {
    * @return array<string, mixed>
    *   The spec as it now stands.
    */
-  public function mark(int $projectId, string $slug, string $status, Actor $by): array {
+  public function mark(int $projectId, string $slug, string $status, ActorInterface $by): array {
     if (!$by->isManager()) {
       throw CockpitError::forbidden('approving or retiring a spec is a manager\'s: an agent\'s seat writes a revision and says so in a comment.');
     }
@@ -135,7 +135,11 @@ final class Specs {
         'note' => $r->note,
         'at' => Time::text($r->createdAt),
       ], $this->revisions($spec)),
-      'tickets' => array_map(static fn (Ticket $t): array => ['id' => $t->key, 'title' => $t->title, 'status' => $t->status], $this->tickets($spec)),
+      'tickets' => array_map(static fn (Ticket $t): array => [
+        'id' => $t->key,
+        'title' => $t->title,
+        'status' => $t->status,
+      ], $this->tickets($spec)),
     ];
   }
 
@@ -172,7 +176,7 @@ final class Specs {
     if (!$retired) {
       $query->andWhere("s.status <> 'retired'");
     }
-    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $spec): bool => $spec instanceof Spec));
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -190,7 +194,10 @@ final class Specs {
    * A spec's entity, or NULL.
    */
   public function find(int $projectId, string $slug): ?Spec {
-    return $this->unit->em->getRepository(Spec::class)->findOneBy(['project' => $projectId, 'slug' => strtolower(trim($slug))]);
+    return $this->unit->em->getRepository(Spec::class)->findOneBy([
+      'project' => $projectId,
+      'slug' => strtolower(trim($slug)),
+    ]);
   }
 
   /**

@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Web;
+
+use Droost\Cockpit\Domain\Runs;
+use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Extension\NavItem;
+use Droost\Cockpit\Extension\NavProviderInterface;
+
+/**
+ * The cockpit's own sidebar links.
+ */
+final class CoreNav implements NavProviderInterface {
+
+  public function __construct(private readonly Runs $runs) {}
+
+  /**
+   * {@inheritdoc}
+   */
+  public function items(?Project $project): iterable {
+    $open = count($this->runs->questionEntities(NULL, 'open'));
+    yield new NavItem('Dashboard', 'cockpit_dashboard', [], 'dashboard', '', 0);
+    yield new NavItem('Questions', 'cockpit_questions', [], 'questions', '', 10, $open > 0 ? $open : NULL, 'cockpit_question');
+    yield new NavItem('Agents', 'cockpit_agents', [], 'agents', '', 20, NULL, 'cockpit_agent');
+    yield new NavItem('Activity', 'cockpit_activity', [], 'activity', '', 30);
+    if ($project !== NULL) {
+      $in = ['project' => $project->slug];
+      yield new NavItem('Tickets', 'cockpit_tickets', $in, 'tickets', $project->name, 0, NULL, 'cockpit_ticket');
+      yield new NavItem('Runs', 'cockpit_runs', $in, 'runs', $project->name, 10, NULL, 'cockpit_run');
+      yield new NavItem('Specs', 'cockpit_specs', $in, 'specs', $project->name, 20, NULL, 'cockpit_spec');
+      yield new NavItem('Knowledge', 'cockpit_knowledge', $in, 'knowledge', $project->name, 30, NULL, 'cockpit_knowledge');
+      yield new NavItem('About', 'cockpit_project', $in, 'settings', $project->name, 40, NULL, 'cockpit_project_');
+    }
+    yield new NavItem('Projects', 'cockpit_projects', [], 'projects', 'Cockpit', 0);
+    yield new NavItem('Extensions', 'cockpit_extensions', [], 'extensions', 'Cockpit', 10);
+  }
+
+}

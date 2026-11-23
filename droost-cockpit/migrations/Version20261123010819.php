@@ -8,13 +8,16 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Auto-generated Migration: Please modify to your needs!
+ * The cockpit's schema as of 0.2.0.
+ *
+ * Generated from the entities in src/Entity (doctrine:migrations:diff). A
+ * later change to an entity gets a migration of its own beside this one.
  */
 final class Version20261123010819 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'The cockpit\'s schema, 0.2.0: projects, people, seats, tickets, events, runs, questions, specs, knowledge, documents, diffs.';
     }
 
     public function isTransactional(): bool
@@ -25,7 +28,6 @@ final class Version20261123010819 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        // this up() migration is auto-generated, please modify it to your needs
         $this->addSql('CREATE TABLE documents (id INT AUTO_INCREMENT NOT NULL, sha CHAR(64) NOT NULL, bytes INT NOT NULL, synced_at DATETIME NOT NULL, path VARCHAR(255) NOT NULL, body MEDIUMTEXT NOT NULL, project_id INT NOT NULL, FULLTEXT INDEX documents_text (path, body), UNIQUE INDEX documents_path (project_id, path), INDEX IDX_A2B07288166D1F9C (project_id), PRIMARY KEY (id)) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci`');
         $this->addSql('CREATE TABLE events (id INT AUTO_INCREMENT NOT NULL, event_id VARCHAR(64) NOT NULL, seq INT NOT NULL, run_id VARCHAR(100) NOT NULL, work_item_id VARCHAR(64) DEFAULT NULL, type VARCHAR(64) NOT NULL, at VARCHAR(40) NOT NULL, payload LONGTEXT NOT NULL, received_at DATETIME NOT NULL, project_id INT NOT NULL, seat_id INT DEFAULT NULL, INDEX events_run (project_id, run_id, id), INDEX events_item (project_id, work_item_id, id), UNIQUE INDEX events_event (project_id, event_id), INDEX IDX_5387574A166D1F9C (project_id), INDEX IDX_5387574AC1DAFE35 (seat_id), PRIMARY KEY (id)) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci`');
         $this->addSql('CREATE TABLE knowledge (id INT AUTO_INCREMENT NOT NULL, superseded_by INT DEFAULT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, kind VARCHAR(16) NOT NULL, title VARCHAR(255) NOT NULL, body MEDIUMTEXT NOT NULL, tags VARCHAR(255) NOT NULL, author VARCHAR(190) NOT NULL, project_id INT DEFAULT NULL, INDEX knowledge_project (project_id, kind), FULLTEXT INDEX knowledge_text (title, body, tags), INDEX IDX_9E072E1D166D1F9C (project_id), PRIMARY KEY (id)) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci`');
@@ -60,7 +62,6 @@ final class Version20261123010819 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
-        // this down() migration is auto-generated, please modify it to your needs
         $this->addSql('ALTER TABLE documents DROP FOREIGN KEY FK_A2B07288166D1F9C');
         $this->addSql('ALTER TABLE events DROP FOREIGN KEY FK_5387574A166D1F9C');
         $this->addSql('ALTER TABLE events DROP FOREIGN KEY FK_5387574AC1DAFE35');

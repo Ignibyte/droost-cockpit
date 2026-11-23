@@ -1,0 +1,22 @@
+{% import '_ui.html.twig' as ui %}
+<div class="card{{ questions ? '' : '' }}">
+  <div class="card__header">
+    <div class="card__title">Waiting on you</div>
+    <div class="card__actions"><a href="{{ path('cockpit_questions') }}">All questions</a></div>
+  </div>
+  {% if questions %}
+    <div class="card__body stack">
+      {% for q in questions|slice(0, 5) %}
+        {% set ticket = cockpit_ticket_of(q) %}
+        <div class="row">
+          <span class="badge badge--waiting">question</span>
+          <a href="{{ path('cockpit_questions') }}#question-{{ q.id }}" class="truncate">{{ q.question|split("\n")|first|slice(0, 110) }}</a>
+          <span class="spacer"></span>
+          <span class="muted nowrap">{{ q.project.slug }}{% if ticket %} · {{ ticket }}{% endif %} · {{ q.askedAt|ago }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card__body">{{ ui.empty('No agent is waiting on an answer.') }}</div>
+  {% endif %}
+</div>

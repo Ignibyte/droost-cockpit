@@ -1,0 +1,19 @@
+{% import '_ui.html.twig' as ui %}
+{% for row in rows %}
+  <div class="card">
+    <div class="card__header">
+      <div class="card__title"><a href="{{ path('cockpit_tickets', {project: row.project.slug}) }}">{{ row.project.name }}</a></div>
+      <div class="card__actions muted">{{ row.project.slug }}</div>
+    </div>
+    <div class="card__body">
+      <div class="grid grid--4 grid--states">
+        {% for state, n in row.counts %}
+          <a class="stat{{ state == 'review' and n > 0 ? ' stat--warn' }}" href="{{ path('cockpit_tickets', {project: row.project.slug, view: 'list'}) }}#{{ state }}">
+            <div class="stat__value">{{ n }}</div>
+            <div class="stat__label">{{ state|label }}</div>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+{% endfor %}

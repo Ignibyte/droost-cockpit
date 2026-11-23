@@ -69,7 +69,9 @@ class TicketLog {
     #[ORM\Column(length: 190)]
     public string $actor,
     /**
-     * What: created, moved, edited, comment, note, claimed, assigned,
+     * What happened.
+     *
+     * One of created, moved, edited, comment, note, claimed, assigned,
      * released.
      */
     #[ORM\Column(length: 16)]

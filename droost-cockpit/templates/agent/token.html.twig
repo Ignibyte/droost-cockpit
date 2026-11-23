@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ new ? 'Seat made' : 'New token' }}: {{ seat.name }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_agents') }}">Agents</a><a href="{{ path('cockpit_agent', {name: seat.name}) }}">{{ seat.name }}</a><span>Token</span>{% endblock %}
+{% block body %}
+  <div class="card">
+    <div class="card__body stack">
+      <div class="flash flash--notice">This token is shown this once. The cockpit keeps only its hash: copy it now, and keep it out of chats and committed files.</div>
+      <div class="row"><code class="code mono" id="token">{{ token }}</code> <button class="btn btn--small" type="button" data-copy="#token">Copy</button></div>
+      <dl class="meta">
+        <div class="meta__row"><dt>For droost in the project</dt><dd><code>DROOST_COCKPIT_TOKEN</code> in the project's environment</dd></div>
+        <div class="meta__row"><dt>For an MCP client over HTTP</dt><dd><code>Authorization: Bearer &lt;token&gt;</code> to <code>{{ url('cockpit_mcp') }}</code></dd></div>
+        <div class="meta__row"><dt>For the runner</dt><dd><code>cockpit-runner --url={{ url('cockpit_dashboard')|trim('/') }} --token-file=&lt;a file with the token&gt;</code></dd></div>
+      </dl>
+      <div class="form__actions"><a class="btn btn--primary" href="{{ path('cockpit_agent', {name: seat.name}) }}">Done</a></div>
+    </div>
+  </div>
+{% endblock %}

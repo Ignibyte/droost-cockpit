@@ -6,7 +6,7 @@ namespace Droost\Cockpit\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 use Droost\Cockpit\Doctrine\JsonTextType;
-use Droost\Cockpit\Domain\Actor;
+use Droost\Cockpit\Domain\ActorInterface;
 use Droost\Cockpit\Support\Time;
 
 /**
@@ -19,7 +19,7 @@ use Droost\Cockpit\Support\Time;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'seats')]
-class Seat implements Actor {
+class Seat implements ActorInterface {
 
   public const MANAGER = 'manager';
   public const AGENT = 'agent';

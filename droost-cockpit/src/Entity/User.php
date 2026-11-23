@@ -6,7 +6,7 @@ namespace Droost\Cockpit\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 use Droost\Cockpit\Doctrine\JsonTextType;
-use Droost\Cockpit\Domain\Actor;
+use Droost\Cockpit\Domain\ActorInterface;
 use Droost\Cockpit\Support\Time;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -19,7 +19,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'users')]
-class User implements UserInterface, PasswordAuthenticatedUserInterface, Actor {
+class User implements UserInterface, PasswordAuthenticatedUserInterface, ActorInterface {
 
   /**
    * The row's id.

@@ -129,7 +129,9 @@ final class WorkItemsController {
   #[Route('/seat', methods: ['GET'])]
   public function seat(Request $request): JsonResponse {
     $seat = $this->gate->seat($request);
-    return new JsonResponse(['seat' => ['name' => $seat->name, 'role' => $seat->role, 'project' => $seat->project?->slug]]);
+    return new JsonResponse([
+      'seat' => ['name' => $seat->name, 'role' => $seat->role, 'project' => $seat->project?->slug],
+    ]);
   }
 
   /**
@@ -140,7 +142,10 @@ final class WorkItemsController {
     $seat = $this->gate->seat($request);
     $body = Json::object($request->getContent());
     $this->cockpit->seats->report($seat, Json::string($body, 'state', 'idle'), Json::string($body, 'note'), Json::record($body['about'] ?? NULL));
-    return new JsonResponse(['ok' => TRUE, 'holding' => array_map(static fn ($ticket): string => $ticket->key, $this->cockpit->seats->holding($seat))]);
+    return new JsonResponse([
+      'ok' => TRUE,
+      'holding' => array_map(static fn ($ticket): string => $ticket->key, $this->cockpit->seats->holding($seat)),
+    ]);
   }
 
   /**

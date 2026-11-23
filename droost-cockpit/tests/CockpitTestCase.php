@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Tests;
 
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\Domain\Schema;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\User;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -20,12 +20,17 @@ use Symfony\Component\HttpFoundation\Request;
  * (cockpit_test under ddev), or the one DATABASE_URL names. Its schema is
  * made by the migrations, once for the suite.
  */
-abstract class CockpitTestCase extends KernelTestCase {
+abstract class CockpitTestCase extends WebTestCase {
 
   /**
    * The cockpit under test.
    */
   protected Cockpit $cockpit;
+
+  /**
+   * A browser for the cockpit's pages.
+   */
+  protected KernelBrowser $browser;
 
   /**
    * Whether this run has brought the schema up.
@@ -36,27 +41,26 @@ abstract class CockpitTestCase extends KernelTestCase {
    * {@inheritdoc}
    */
   protected function setUp(): void {
-    self::bootKernel();
-    $container = static::getContainer();
-    $em = $container->get(EntityManagerInterface::class);
-    self::assertInstanceOf(EntityManagerInterface::class, $em);
+    $this->browser = static::createClient();
+    // One container for the whole test, so the entities a test holds stay
+    // the ones the cockpit works on.
+    $this->browser->disableReboot();
+    $em = self::service(EntityManagerInterface::class);
     $connection = $em->getConnection();
 
     if (!self::$migrated) {
+      // The server is asked for the database before anything uses it.
       $params = $connection->getParams();
-      $name = $params['dbname'] ?? '';
-      unset($params['dbname'], $params['url']);
-      $server = DriverManager::getConnection($params);
-      $server->executeStatement('CREATE DATABASE IF NOT EXISTS `' . str_replace('`', '', (string) $name) . '` CHARACTER SET utf8mb4');
-      $server->close();
+      $read = static fn (string $key, string $default): string => is_scalar($params[$key] ?? NULL) ? (string) $params[$key] : $default;
+      $server = new \PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $read('host', '127.0.0.1'), (int) $read('port', '3306')), $read('user', 'root'), $read('password', ''));
+      $server->exec('CREATE DATABASE IF NOT EXISTS `' . str_replace('`', '', $read('dbname', 'cockpit_test')) . '` CHARACTER SET utf8mb4');
+      $server = NULL;
       $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
       foreach ($connection->fetchFirstColumn('SHOW TABLES') as $table) {
         $connection->executeStatement('DROP TABLE `' . (is_string($table) ? $table : '') . '`');
       }
       $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
-      $schema = $container->get(Schema::class);
-      self::assertInstanceOf(Schema::class, $schema);
-      $schema->migrate();
+      self::service(Schema::class)->migrate();
       self::$migrated = TRUE;
     }
     else {
@@ -68,9 +72,7 @@ abstract class CockpitTestCase extends KernelTestCase {
       }
       $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
     }
-    $cockpit = $container->get(Cockpit::class);
-    self::assertInstanceOf(Cockpit::class, $cockpit);
-    $this->cockpit = $cockpit;
+    $this->cockpit = self::service(Cockpit::class);
   }
 
   /**
@@ -86,7 +88,9 @@ abstract class CockpitTestCase extends KernelTestCase {
    */
   protected static function service(string $class): object {
     $service = static::getContainer()->get($class);
-    self::assertInstanceOf($class, $service);
+    if (!$service instanceof $class) {
+      self::fail(sprintf('the container has no %s', $class));
+    }
     return $service;
   }
 

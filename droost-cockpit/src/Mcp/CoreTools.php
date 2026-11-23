@@ -11,7 +11,7 @@ use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Tickets;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Spec;
-use Droost\Cockpit\Extension\ToolProvider;
+use Droost\Cockpit\Extension\ToolProviderInterface;
 use Droost\Cockpit\Support\Time;
 
 /**
@@ -27,7 +27,7 @@ use Droost\Cockpit\Support\Time;
  * it run without asking the person each time; the ones that write are the
  * ones it asks about.
  */
-final class CoreTools implements ToolProvider {
+final class CoreTools implements ToolProviderInterface {
 
   public function __construct(private readonly Cockpit $cockpit) {}
 
@@ -186,7 +186,10 @@ final class CoreTools implements ToolProvider {
         'type' => ['type' => 'string', 'description' => 'feature, bug, chore, spike or docs.'],
         'body' => ['type' => 'string', 'description' => 'The ticket\'s text, Markdown.'],
         'priority' => ['type' => 'integer', 'description' => 'Higher is sooner; default 0. A manager\'s to set.'],
-        'spec' => ['type' => 'string', 'description' => 'The short name of the spec it builds (spec_list), when it builds one.'],
+        'spec' => [
+          'type' => 'string',
+          'description' => 'The short name of the spec it builds (spec_list), when it builds one.',
+        ],
       ],
       'required' => ['title', 'type'],
       'reads' => FALSE,
@@ -215,7 +218,10 @@ final class CoreTools implements ToolProvider {
           'description' => 'Keys to set; null removes one.',
           'additionalProperties' => TRUE,
         ],
-        'spec' => ['type' => 'string', 'description' => 'The short name of the spec it builds; an empty string for none.'],
+        'spec' => [
+          'type' => 'string',
+          'description' => 'The short name of the spec it builds; an empty string for none.',
+        ],
       ],
       'required' => ['ticket'],
       'reads' => FALSE,
@@ -495,7 +501,10 @@ final class CoreTools implements ToolProvider {
     $tools['spec_list'] = [
       'title' => 'List specs',
       'description' => 'A project\'s specs, the latest changed first, without their text: what is to be built, in words. Each says whether it is a draft or approved and which revision a person approved.',
-      'properties' => ['project' => $project, 'retired' => ['type' => 'boolean', 'description' => 'The retired ones too. Default false.']],
+      'properties' => [
+        'project' => $project,
+        'retired' => ['type' => 'boolean', 'description' => 'The retired ones too. Default false.'],
+      ],
       'required' => [],
       'reads' => TRUE,
       'manager' => FALSE,
@@ -560,7 +569,11 @@ final class CoreTools implements ToolProvider {
       'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
         $diff = $c->tickets->diff($c->tickets->entity($pid($a, $s), $a->string('ticket')));
         if ($diff === NULL) {
-          return ['ticket' => $a->string('ticket'), 'diff' => NULL, 'note' => 'the project has sent no diff for this ticket.'];
+          return [
+            'ticket' => $a->string('ticket'),
+            'diff' => NULL,
+            'note' => 'the project has sent no diff for this ticket.',
+          ];
         }
         return [
           'ticket' => $a->string('ticket'),
