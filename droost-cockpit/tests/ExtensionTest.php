@@ -90,6 +90,33 @@ final class ExtensionTest extends CockpitTestCase {
   }
 
   /**
+   * A change that is undone later in the same unit is never heard.
+   */
+  public function testUndoneChangeIsNeverHeard(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $listener = self::service(FreezeListener::class);
+    $this->cockpit->tickets->create($project, 'One', 'feature');
+
+    $thrown = NULL;
+    try {
+      $this->cockpit->unit->atomic(function () use ($project, $desk): void {
+        $this->cockpit->tickets->move($project, 'TICKET-1', 'ready', $desk);
+        throw new \RuntimeException('a later step of the same change failed');
+      });
+    }
+    catch (\RuntimeException $failed) {
+      $thrown = $failed->getMessage();
+    }
+    self::assertSame('a later step of the same change failed', $thrown, 'the unit throws what its work threw');
+
+    self::assertSame([], $listener->heard, 'the move was undone, so no listener was told of it');
+    $kept = $this->cockpit->unit->em->getConnection()->fetchOne("SELECT status FROM tickets WHERE ticket_key = 'TICKET-1'");
+    self::assertSame('backlog', $kept);
+    self::assertSame(1, $this->rows('ticket_log'), 'and its log has only that it was filed');
+  }
+
+  /**
    * A provider's tool is listed and called like the cockpit's own.
    */
   public function testProviderAddsTool(): void {

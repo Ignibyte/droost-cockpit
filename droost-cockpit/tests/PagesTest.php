@@ -270,21 +270,45 @@ final class PagesTest extends CockpitTestCase {
    */
   public function testAgentsWordsAreNotMarkup(): void {
     $demo = Demo::fill($this->cockpit);
-    $this->cockpit->tickets->comment($demo['project'], 'TICKET-1', '<script>alert(1)</script> and [a link](javascript:alert(2))', $demo['agent']);
-    $this->cockpit->tickets->update($demo['project'], 'TICKET-3', [
+    $project = $demo['project'];
+    $this->cockpit->tickets->comment($project, 'TICKET-1', '<script>alert(1)</script> and [a link](javascript:alert(2)) <b onmouseover=alert(6)>bold</b>', $demo['agent']);
+    $this->cockpit->tickets->update($project, 'TICKET-3', [
       'title' => '<img src=x onerror=alert(3)>',
-      'body' => '<iframe src="https://example.test"></iframe>',
+      'body' => '<iframe src="https://example.test"></iframe>' . "\n\n" . '<img src=y onerror=alert(4)> <a href="#" onclick="alert(5)">here</a>',
     ], $demo['desk']);
+    $this->cockpit->specs->save($project, 'news-listing', '', '<img src=z onerror=alert(7)> and <form action="https://example.test"><input name=q></form>', $demo['agent']);
+    $this->cockpit->knowledge->add($project, 'note', 'A note', '<img src=k onerror=alert(8)>', '', 'site-agent');
     $this->browser->loginUser($demo['person']);
 
-    foreach (['/p/harbour/tickets/TICKET-1', '/p/harbour/tickets/TICKET-3', '/p/harbour/tickets', '/activity', '/'] as $path) {
+    $pages = [
+      '/p/harbour/tickets/TICKET-1',
+      '/p/harbour/tickets/TICKET-3',
+      '/p/harbour/tickets',
+      '/p/harbour/specs/news-listing',
+      '/p/harbour/knowledge/4',
+      '/activity',
+      '/',
+    ];
+    foreach ($pages as $path) {
       $this->browser->request('GET', $path);
+      self::assertResponseIsSuccessful($path);
       $html = (string) $this->browser->getResponse()->getContent();
-      self::assertStringNotContainsString('<script>alert', $html, $path);
-      self::assertStringNotContainsString('<img src=x', $html, $path);
-      self::assertStringNotContainsString('<iframe', $html, $path);
-      self::assertStringNotContainsString('href="javascript:', $html, $path);
+      // No tag an agent wrote is a tag on the page, whatever the tag.
+      $tags = [
+        '<script>alert',
+        '<img src=',
+        '<iframe',
+        '<b onmouseover',
+        '<a href="#" onclick',
+        '<form action="https://example.test"',
+        'href="javascript:',
+      ];
+      foreach ($tags as $markup) {
+        self::assertStringNotContainsString($markup, $html, $path . ' renders ' . $markup);
+      }
     }
+    $this->browser->request('GET', '/p/harbour/tickets/TICKET-3');
+    self::assertStringContainsString('&lt;img src=y onerror=alert(4)&gt;', (string) $this->browser->getResponse()->getContent(), 'it is shown as the text it is');
   }
 
   /**
