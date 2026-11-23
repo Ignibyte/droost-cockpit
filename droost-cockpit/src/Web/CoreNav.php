@@ -11,7 +11,7 @@ use Droost\Cockpit\Extension\NavItem;
 use Droost\Cockpit\Extension\NavProviderInterface;
 
 /**
- * The cockpit's own sidebar links.
+ * The cockpit's own navigation links.
  */
 final class CoreNav implements NavProviderInterface {
 

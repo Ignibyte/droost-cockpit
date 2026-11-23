@@ -60,7 +60,7 @@ final class QueuePagesTest extends CockpitTestCase {
     self::assertResponseIsSuccessful();
     self::assertSelectorTextContains('#queue-verdict', 'Next is TICKET-1. It starts when agent asks for work.');
     self::assertSelectorTextContains('#queue-TICKET-3', 'It has a title and no text');
-    self::assertSelectorTextContains('.nav', 'Queue');
+    self::assertSelectorTextContains('.projectbar .nav', 'Queue');
 
     $this->browser->submit($crawler->filter('#queue-TICKET-2 button[value="top"]')->form());
     self::assertResponseRedirects('/p/demo/queue');

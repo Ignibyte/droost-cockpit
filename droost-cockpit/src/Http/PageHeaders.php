@@ -18,14 +18,13 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 final class PageHeaders {
 
   /**
-   * The two scripts a page runs before it is painted, by name.
+   * The scripts a page runs before it is painted, by name.
    *
    * They are written into the page and named here by their hash, so the
    * policy allows these and no other inline script.
    */
   public const INLINE = [
     'theme' => "try{var t=localStorage.getItem('cockpit.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}",
-    'sidebar' => "try{if(localStorage.getItem('cockpit.sidebar')==='collapsed')document.currentScript.parentNode.classList.add('is-collapsed')}catch(e){}",
   ];
 
   /**

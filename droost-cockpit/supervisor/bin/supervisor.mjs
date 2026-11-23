@@ -104,7 +104,7 @@ for (const left of await cockpit.openSessions().catch(() => [])) {
   await cockpit.sync(left.id, { status: 'stopped', events: [line] }).catch(() => {});
 }
 
-const about = { host: os.hostname(), supervisor: '0.3.0' };
+const about = { host: os.hostname(), supervisor: '0.3.1' };
 let stopping = false;
 let current = null;
 process.on('SIGINT', () => {

@@ -60,7 +60,7 @@ final class ExtensionController extends WebController {
    * @param iterable<object> $readiness
    *   What is looked at before a ticket starts.
    * @param iterable<object> $nav
-   *   Whoever gives sidebar links.
+   *   Whoever gives navigation links.
    */
   public function __construct(
     Cockpit $cockpit,
@@ -105,7 +105,7 @@ final class ExtensionController extends WebController {
         'Ticket panels' => self::classes($this->ticketPanels),
         'Agent health checks' => self::classes($this->checks),
         'Checks before a ticket starts' => self::classes($this->readiness),
-        'Sidebar link providers' => self::classes($this->nav),
+        'Navigation link providers' => self::classes($this->nav),
       ],
       'tools' => $this->tools->catalog(),
       'listeners' => $listeners,

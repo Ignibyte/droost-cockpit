@@ -6,12 +6,10 @@
  *   <script src="/cockpit.js" defer></script>
  *
  * What it does (everything is driven by attributes in the markup):
- *   [data-sidebar-toggle]      collapse/expand the sidebar (.shell.is-collapsed),
- *                              remembered in localStorage "cockpit.sidebar".
- *   .topbar__menu              (with or without data-sidebar-toggle) on a phone, where
- *                              the sidebar is off-canvas, either button opens and closes
- *                              it instead (.shell.is-nav-open); Escape and a tap outside
- *                              close it.
+ *   [data-nav]                 a bar of links that scrolls sideways when it is wider
+ *                              than its place: the current link is brought into view,
+ *                              and .is-cut-start / .is-cut-end say which edge has
+ *                              more links past it (cockpit.css fades that edge).
  *   [data-theme-toggle]        cycle auto -> light -> dark (or set the theme named in
  *                              the attribute's value), remembered in "cockpit.theme",
  *                              applied as data-theme on <html>.
@@ -27,17 +25,13 @@
  *   tr[data-href]              a click on the row follows the link.
  *
  * Before paint. A deferred script runs after the first paint, so a stored dark
- * theme or collapsed sidebar would flash. Two inline snippets prevent that.
- *
- *   In <head>, before the stylesheet link:
+ * theme would flash. One inline snippet prevents that, in <head>, before the
+ * stylesheet link:
  *     <script>try{var t=localStorage.getItem('cockpit.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
  *
- *   As the first child of <div class="shell">:
- *     <script>try{if(localStorage.getItem('cockpit.sidebar')==='collapsed')document.currentScript.parentNode.classList.add('is-collapsed')}catch(e){}</script>
- *
- * Both are optional: without them this file applies the same state when it runs.
- * The app prints these two strings under its content security policy, so they
- * and the two localStorage keys must stay exactly as they are.
+ * It is optional: without it this file applies the same state when it runs.
+ * The app prints that string under its content security policy, so it and
+ * the localStorage key must stay exactly as they are.
  *
  * Content security policy: this file uses no inline event handler, no eval or
  * new Function, and adds no <script> element. Markup it fetches for a refresh
@@ -51,9 +45,7 @@
   var doc = document;
   var root = doc.documentElement;
   var THEME_KEY = 'cockpit.theme';
-  var SIDEBAR_KEY = 'cockpit.sidebar';
   var THEMES = ['auto', 'light', 'dark'];
-  var phone = window.matchMedia('(max-width: 640px)');
 
   var store = {
     get: function (key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
@@ -110,46 +102,41 @@
     labelThemeToggles();
   }
 
-  /* Sidebar ---------------------------------------------------------------- */
+  /* Bars of links ---------------------------------------------------------- */
 
-  function shell() { return doc.querySelector('.shell'); }
-
-  // What a toggle reports as "expanded": the off-canvas menu on a phone, the
-  // wide sidebar everywhere else.
-  function syncToggles() {
-    var el = shell();
-    if (!el) { return; }
-    var expanded = phone.matches ? el.classList.contains('is-nav-open') : !el.classList.contains('is-collapsed');
-    all('[data-sidebar-toggle], .topbar__menu').forEach(function (button) {
-      button.setAttribute('aria-expanded', String(expanded));
-    });
+  // Says which edges of a bar have links past them.
+  function markCut(nav) {
+    var most = nav.scrollWidth - nav.clientWidth;
+    var at = Math.abs(nav.scrollLeft);
+    nav.classList.toggle('is-cut-start', most > 1 && at > 1);
+    nav.classList.toggle('is-cut-end', most > 1 && at < most - 1);
   }
 
-  function toggleSidebar() {
-    var el = shell();
-    if (!el) { return; }
-    var collapsed = el.classList.toggle('is-collapsed');
-    store.set(SIDEBAR_KEY, collapsed ? 'collapsed' : 'expanded');
-    syncToggles();
-  }
-
-  function setNavOpen(open, returnFocus) {
-    var el = shell();
-    if (!el) { return; }
-    el.classList.toggle('is-nav-open', open);
-    syncToggles();
-    if (open) {
-      var first = el.querySelector('.sidebar a, .sidebar button');
-      if (first) { first.focus(); }
-    } else if (returnFocus) {
-      var menu = doc.querySelector('.topbar__menu');
-      if (menu) { menu.focus(); }
+  // Brings a bar's current link into view, without moving the page.
+  function showCurrent(nav) {
+    var current = nav.querySelector('[aria-current="page"]');
+    if (!current || nav.scrollWidth <= nav.clientWidth) { return; }
+    var box = nav.getBoundingClientRect();
+    var link = current.getBoundingClientRect();
+    if (link.left < box.left || link.right > box.right) {
+      nav.scrollLeft += link.left - box.left - (box.width - link.width) / 2;
     }
   }
 
-  function navIsOpen() {
-    var el = shell();
-    return !!el && el.classList.contains('is-nav-open');
+  function startNavs() {
+    var navs = all('[data-nav]');
+    navs.forEach(function (nav) {
+      showCurrent(nav);
+      markCut(nav);
+      nav.addEventListener('scroll', function () { markCut(nav); }, { passive: true });
+    });
+    if (!navs.length) { return; }
+    if (typeof window.ResizeObserver === 'function') {
+      var watcher = new window.ResizeObserver(function () { navs.forEach(markCut); });
+      navs.forEach(function (nav) { watcher.observe(nav); });
+    } else {
+      window.addEventListener('resize', function () { navs.forEach(markCut); });
+    }
   }
 
   /* Copy ------------------------------------------------------------------- */
@@ -239,18 +226,6 @@
       return;
     }
 
-    // One kind of button, two jobs: on a phone it opens the off-canvas menu,
-    // elsewhere it collapses the sidebar. (.topbar__menu only shows on a phone.)
-    if (closest(target, '[data-sidebar-toggle], .topbar__menu')) {
-      if (phone.matches) { setNavOpen(!navIsOpen(), false); } else { toggleSidebar(); }
-      return;
-    }
-
-    if (navIsOpen()) {
-      // The scrim is .shell::after, so a click on it lands on .shell itself.
-      if (target === shell() || closest(target, '.sidebar a')) { setNavOpen(false, false); }
-    }
-
     var copier = closest(target, '[data-copy]');
     if (copier) { event.preventDefault(); copyFrom(copier); return; }
 
@@ -278,13 +253,6 @@
     if (!form) { return; }
     if (typeof form.requestSubmit === 'function') { form.requestSubmit(); } else { form.submit(); }
   });
-
-  doc.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && navIsOpen()) { setNavOpen(false, true); }
-  });
-
-  function onPhoneChange() { if (!phone.matches && navIsOpen()) { setNavOpen(false, false); } syncToggles(); }
-  if (phone.addEventListener) { phone.addEventListener('change', onPhoneChange); } else if (phone.addListener) { phone.addListener(onPhoneChange); }
 
   /* Refresh ----------------------------------------------------------------- */
 
@@ -370,9 +338,7 @@
     if (THEMES.indexOf(storedTheme) > -1 && storedTheme !== theme()) { setTheme(storedTheme, false); }
     labelThemeToggles();
 
-    var el = shell();
-    if (el && store.get(SIDEBAR_KEY) === 'collapsed') { el.classList.add('is-collapsed'); }
-    syncToggles();
+    startNavs();
 
     all('[data-refresh][id]').forEach(function (node) { schedule(node.id); });
   }

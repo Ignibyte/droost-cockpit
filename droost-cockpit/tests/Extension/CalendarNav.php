@@ -9,7 +9,7 @@ use Droost\Cockpit\Extension\NavItem;
 use Droost\Cockpit\Extension\NavProviderInterface;
 
 /**
- * An extension's sidebar link.
+ * An extension's navigation link.
  */
 final class CalendarNav implements NavProviderInterface {
 

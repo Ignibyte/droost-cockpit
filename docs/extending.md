@@ -5,7 +5,7 @@ applications are: with services that listen for events or implement an
 interface. Nothing in the cockpit's own code is edited, so updating the
 cockpit never undoes an extension.
 
-The cockpit's own parts use the same sockets. Its sidebar links, its
+The cockpit's own parts use the same sockets. Its navigation links, its
 dashboard panels, the panels beside a ticket, its health checks and its MCP
 tools each come through the interface an extension would implement. The
 **Extensions** page in the cockpit lists what is plugged in, and marks what
@@ -187,7 +187,7 @@ final class ReleaseTools implements ToolProviderInterface {
 | `TicketPanelInterface` | a panel beside a ticket: `weight()`, `render(Ticket)`; `NULL` to show nothing for that ticket |
 | `HealthCheckInterface` | one more thing looked at to say how an agent is: `check(Seat)` answers a `HealthFinding` (ok, warn or danger, and a line), or `NULL` |
 | `ReadinessCheckInterface` | one more thing looked at before a ticket starts: `check(Ticket)` answers a `ReadinessFinding` (passes or not, a line, and what to do), or `NULL` |
-| `NavProviderInterface` | links in the sidebar: `items(?Project)` yields `NavItem`s |
+| `NavProviderInterface` | links in the bars across the top: `items(?Project)` yields `NavItem`s; one whose section is the project's name goes in the project's bar, any other in the cockpit's |
 
 A panel's `render()` answers HTML. Use Twig for it (ask for
 `Twig\Environment` in the constructor), and the classes in

@@ -25,7 +25,7 @@ use Droost\Cockpit\Support\Json;
  */
 final class Cockpit {
 
-  public const VERSION = '0.3.0';
+  public const VERSION = '0.3.1';
 
   public function __construct(
     public readonly Unit $unit,

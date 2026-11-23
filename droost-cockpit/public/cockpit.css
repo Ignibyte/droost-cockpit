@@ -10,7 +10,7 @@
  * GPL-2.0-or-later, the same licence as this app). The design tokens below
  * (colours, radii, spacing, shadows, type scale, focus ring) are carried over
  * from Gin's dist/css/theme/variables.css and accent.css ("blue" accent), and
- * the rules for the vertical toolbar, layers (cards), tables, buttons, form
+ * the rules for layers (cards), tables, buttons, form
  * elements, pill tabs, status pills and messages are adapted from Gin's rules.
  * Gin's selectors match Drupal's markup; everything here is rewritten for
  * this app's own class names. public/styleguide.html shows every component.
@@ -142,9 +142,8 @@
   --ck-transition: .15s var(--ck-easing);
 
   /* Layout. */
-  --ck-sidebar-width: 256px;
-  --ck-sidebar-width-collapsed: 66px;
-  --ck-topbar-height: 60px;
+  --ck-topbar-height: 3.25rem;
+  --ck-projectbar-height: 2.75rem;
   --ck-gutter: var(--ck-space-xl);
   --ck-gap: 1.25rem;
   --ck-card-pad: 1.25rem;
@@ -168,7 +167,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--ck-topbar-height) + var(--ck-space-m)); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--ck-topbar-height) + var(--ck-projectbar-height) + var(--ck-space-m)); }
 
 body.cockpit {
   margin: 0;
@@ -240,56 +239,51 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 .icon { flex: none; width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 
 /* ==========================================================================
-   3. Shell: sidebar (Gin's vertical toolbar), topbar, main
+   3. Shell: the masthead (two bars of links), main
    ========================================================================== */
 
-/* The sidebar has two shapes, wide and icons-only. Both are driven by these
-   variables so the same rules serve `.is-collapsed` and the narrow-screen
-   media queries. */
+/* The cockpit is mostly read in a pane beside a conversation, so nothing
+   stands beside the page: its links run across the top. The first bar is the
+   cockpit's own; the second is the current project's. Either scrolls sideways
+   when the pane is narrower than its links (cockpit.js marks the cut edge). */
 .shell {
-  --sb-width: var(--ck-sidebar-width);
-  --sb-show: 1;                       /* opacity of labels */
-  --sb-section-color: var(--ck-text-light);
-  --sb-divider: transparent;
-  --sb-count-position: static;
-  --sb-count-scale: 1;
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
 }
-.shell.is-collapsed {
-  --sb-width: var(--ck-sidebar-width-collapsed);
-  --sb-show: 0;
-  --sb-section-color: transparent;
-  --sb-divider: var(--ck-border);
-  --sb-count-position: absolute;
-  --sb-count-scale: .75;
-}
 
-.sidebar {
+.masthead {
   position: sticky;
   inset-block-start: 0;
   z-index: 30;
-  display: flex;
-  flex: 0 0 var(--sb-width);
-  flex-direction: column;
-  width: var(--sb-width);
-  height: 100vh;
-  height: 100dvh;
-  background: var(--ck-bg-layer);
-  border-inline-end: 1px solid var(--ck-border-layer);
+  flex: none;
+  border-block-end: 1px solid var(--ck-border-layer);
+  background: color-mix(in srgb, var(--ck-bg-layer) 90%, transparent);
   box-shadow: var(--ck-shadow-l1);
-  overflow: hidden;
-  transition: width var(--ck-transition), flex-basis var(--ck-transition);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
-.sidebar__brand {
+.topbar, .projectbar {
+  display: flex;
+  align-items: stretch;
+  gap: var(--ck-space-s);
+  min-height: var(--bar-height);
+  padding-inline: var(--ck-gutter);
+}
+.topbar { --bar-height: var(--ck-topbar-height); --link-height: 2.25rem; }
+.projectbar { --bar-height: var(--ck-projectbar-height); --link-height: 2rem; border-block-start: 1px solid var(--ck-border); }
+.topbar > *, .projectbar > * { align-self: center; }
+.topbar > .nav, .projectbar > .nav { align-self: stretch; }
+
+.brand {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--ck-space-s);
-  height: var(--ck-topbar-height);
-  padding-inline: calc((var(--ck-sidebar-width-collapsed) - 32px) / 2);
+  gap: var(--ck-space-xs);
+  margin-inline-end: var(--ck-space-xs);
+  border-radius: var(--ck-radius-m);
   color: var(--ck-title);
   font-size: var(--ck-font-size-l);
   font-weight: var(--ck-weight-heavy);
@@ -297,171 +291,87 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   text-decoration: none;
   white-space: nowrap;
 }
-.sidebar__brand:hover { color: var(--ck-primary); }
-.sidebar__brand:focus-visible { box-shadow: var(--ck-ring-inset); }
-.brand__mark { flex: none; width: 32px; height: 32px; }
+.brand:hover { color: var(--ck-primary); }
+.brand__mark { flex: none; width: 28px; height: 28px; }
 .brand__mark rect { fill: var(--ck-primary); }
 .brand__mark path { fill: none; stroke: var(--ck-on-primary); }
 .brand__mark circle { fill: var(--ck-on-primary); }
-.sidebar .brand__name, .sidebar__brand > span, .nav__label, .sidebar__foot > :not([data-sidebar-toggle]) {
-  opacity: var(--sb-show);
-  transition: opacity var(--ck-transition);
-}
 
-.nav { flex: 1 1 auto; min-height: 0; padding: var(--ck-space-xs); overflow: hidden auto; scrollbar-width: thin; }
-.nav ul { margin: 0; padding: 0; list-style: none; }
-.nav__section {
-  position: relative;
-  margin: var(--ck-space-m) 0 var(--ck-space-xxs);
-  padding-inline: var(--ck-space-s);
-  color: var(--sb-section-color);
-  font-size: var(--ck-font-size-xxs);
-  font-weight: 600;
-  line-height: 1.25rem;
-  letter-spacing: .8px;
-  text-transform: uppercase;
-  white-space: nowrap;
-  overflow: hidden;
+.nav {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
-.nav__section::before { /* a divider takes the heading's place when collapsed */
-  content: "";
-  position: absolute;
-  inset: 50% var(--ck-space-s) auto;
-  height: 1px;
-  background: var(--sb-divider);
+.nav::-webkit-scrollbar { display: none; }
+/* More links lie past an edge: they fade into it. */
+.nav.is-cut-end { -webkit-mask-image: linear-gradient(to left, transparent, #000 2.5rem); mask-image: linear-gradient(to left, transparent, #000 2.5rem); }
+.nav.is-cut-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem); mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
+.nav.is-cut-start.is-cut-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
+.nav__list { display: flex; flex: none; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.nav__list + .nav__list { /* a rule between two groups */
+  margin-inline-start: var(--ck-space-xs);
+  padding-inline-start: var(--ck-space-xs);
+  border-inline-start: 1px solid var(--ck-border);
 }
-.nav__item { margin-block-end: 1px; }
+.nav__item { flex: none; }
 .nav__link {
   position: relative;
   display: flex;
   align-items: center;
-  height: 40px;
-  padding-inline-end: var(--ck-space-s);
+  gap: .375rem;
+  height: var(--link-height);
+  padding-inline: .625rem;
   border-radius: var(--ck-radius-m);
   color: var(--ck-text);
+  font-size: var(--ck-font-size-s);
   font-weight: var(--ck-weight-medium);
   letter-spacing: -.0125rem;
   text-decoration: none;
   white-space: nowrap;
-  overflow: hidden;
   transition: background-color var(--ck-transition), color var(--ck-transition);
 }
 .nav__link:hover { color: var(--ck-primary); background: var(--ck-bg-item); }
 .nav__link:focus-visible { border-radius: var(--ck-radius-m); box-shadow: var(--ck-ring-inset); }
 .nav__link.is-active,
 .nav__link[aria-current="page"] { color: var(--ck-primary-active); font-weight: var(--ck-weight-semibold); background: var(--ck-bg-item-hover); }
-.nav__icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  /* (collapsed width - nav padding * 2 - icon) / 2: the icon sits dead centre when collapsed */
-  margin-inline: calc((var(--ck-sidebar-width-collapsed) - var(--ck-space-xs) * 2 - 20px) / 2);
+/* In the project's bar the current link is underlined at the bar's edge,
+   so it is not taken for one of a page's own tabs. */
+.projectbar .nav__link.is-active,
+.projectbar .nav__link[aria-current="page"] { background: transparent; }
+.projectbar .nav__link.is-active:hover,
+.projectbar .nav__link[aria-current="page"]:hover { background: var(--ck-bg-item); }
+.projectbar .nav__link.is-active::after,
+.projectbar .nav__link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: .625rem;
+  inset-block-end: calc((var(--link-height) - var(--bar-height)) / 2);
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--ck-primary);
 }
-.nav__label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nav__icon { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ck-text-light); }
+.nav__link:hover .nav__icon, .nav__link.is-active .nav__icon, .nav__link[aria-current="page"] .nav__icon { color: inherit; }
 .nav__count {
-  position: var(--sb-count-position);
-  inset-block-start: 3px;
-  inset-inline-start: 20px; /* + the margin below */
   flex: none;
-  min-width: 1.375rem;
-  margin-inline-start: var(--ck-space-xs);
-  padding-inline: .375rem;
+  min-width: 1.25rem;
+  padding-inline: .3125rem;
   border-radius: var(--ck-radius-pill);
-  background: var(--ck-bg-layer2);
-  color: var(--ck-text);
+  background: var(--ck-primary);
+  color: var(--ck-on-primary);
   font-size: var(--ck-font-size-xxs);
   font-weight: var(--ck-weight-semibold);
   font-variant-numeric: tabular-nums;
-  line-height: 1.375rem;
+  line-height: 1.25rem;
   letter-spacing: 0;
   text-align: center;
-  transform: scale(var(--sb-count-scale));
-  transform-origin: 0 0;
 }
-.nav__link.is-active .nav__count,
-.nav__link[aria-current="page"] .nav__count { background: var(--ck-primary); color: var(--ck-on-primary); }
-
-.sidebar__foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ck-space-s);
-  height: 60px;
-  padding-inline: calc((var(--ck-sidebar-width-collapsed) - 32px) / 2);
-  color: var(--ck-text-light);
-  font-size: var(--ck-font-size-xs);
-  white-space: nowrap;
-}
-.sidebar__toggle { /* Gin's round toolbar trigger */
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid var(--ck-border);
-  border-radius: 50%;
-  background: var(--ck-bg-layer);
-  color: var(--ck-text-light);
-  cursor: pointer;
-}
-.sidebar__foot > [data-sidebar-toggle] { flex: none; order: -1; } /* first, so it stays in view when collapsed */
-.sidebar__foot > .btn[data-sidebar-toggle] { width: 2rem; padding-inline: 0; }
-.sidebar__toggle:hover { color: var(--ck-title); border-color: var(--ck-border-form); }
-.sidebar__toggle:focus-visible { border-radius: 50%; }
-.sidebar__toggle .icon { width: 14px; height: 14px; transform: rotate(calc(var(--sb-show) * 180deg)); transition: transform var(--ck-transition); }
-
-.shell__main { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
-
-.topbar {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 20;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ck-space-s);
-  height: var(--ck-topbar-height);
-  padding-inline: var(--ck-gutter);
-  border-block-end: 1px solid var(--ck-border-layer);
-  background: color-mix(in srgb, var(--ck-bg-app) 82%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-.topbar > .topbar__menu { display: none; margin-inline-start: -.5rem; }
-.topbar__menu:not(.btn) { /* the style guide adds .btn.btn--ghost.btn--icon; this is the same button without them */
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ck-radius-m);
-  background: transparent;
-  color: var(--ck-text);
-  cursor: pointer;
-}
-
-.crumbs {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  min-width: 0;
-  color: var(--ck-text-light);
-  font-size: var(--ck-font-size-s);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.crumbs > * { flex: none; padding-block: var(--ck-space-xs); }
-.crumbs > * + *::before { content: "/"; margin-inline: var(--ck-space-xs); color: var(--ck-border-form); }
-.crumbs a { color: inherit; text-decoration: none; }
-.crumbs a:hover { color: var(--ck-primary); }
-.crumbs a:focus-visible { box-shadow: var(--ck-ring-inset); }
-.crumbs > span { flex: 0 1 auto; min-width: 0; color: var(--ck-title); font-weight: var(--ck-weight-semibold); overflow: hidden; text-overflow: ellipsis; }
 
 .topbar__tools { display: flex; flex: none; align-items: center; gap: var(--ck-space-xs); margin-inline-start: auto; }
-.project-switch { display: flex; align-items: center; gap: var(--ck-space-xs); margin: 0; }
-.project-switch .select { width: auto; max-width: 14rem; min-height: 2.25rem; padding-block: .3125rem; font-size: var(--ck-font-size-s); }
 .topbar__tools > [data-theme-toggle] { color: var(--ck-text); }
 .topbar__tools > [data-theme-toggle] .icon { width: 1.25rem; height: 1.25rem; }
 /* With the sun, moon and contrast icons inside, the button shows the one for the current theme. With one icon it just shows it. */
@@ -492,53 +402,51 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 }
 .user-menu > a:not(.btn):hover { background: var(--ck-bg-item-hover); color: var(--ck-primary-hover); }
 
-/* Icons only: Gin's collapsed toolbar. */
-@media (max-width: 1024px) {
-  .shell {
-    --sb-width: var(--ck-sidebar-width-collapsed);
-    --sb-show: 0;
-    --sb-section-color: transparent;
-    --sb-divider: var(--ck-border);
-    --sb-count-position: absolute;
-    --sb-count-scale: .75;
-  }
-  .sidebar__foot { display: none; }
+/* Which project the second bar is of: its name, or the switch when there are several. */
+.project-switch { display: flex; flex: none; align-items: center; gap: var(--ck-space-xs); margin: 0; }
+.project-switch .select { width: auto; max-width: 14rem; min-height: 2rem; padding-block: .1875rem; font-size: var(--ck-font-size-s); font-weight: var(--ck-weight-semibold); }
+.projectbar__name { flex: 0 1 auto; min-width: 3rem; max-width: 14rem; color: var(--ck-title); font-size: var(--ck-font-size-s); font-weight: var(--ck-weight-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.projectbar > .nav { padding-inline-start: var(--ck-space-xs); border-inline-start: 1px solid var(--ck-border); }
+
+/* Where a page is: a line above its title. A page at the top of the cockpit
+   has one crumb, which its title already says, so that line is not shown. */
+.crumbs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-block-end: var(--ck-space-xs);
+  color: var(--ck-text-light);
+  font-size: var(--ck-font-size-s);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.crumbs:not(:has(> * + *)) { display: none; }
+.crumbs > * { flex: none; }
+.crumbs > * + *::before { content: "/"; margin-inline: var(--ck-space-xs); color: var(--ck-border-form); }
+.crumbs a { color: inherit; text-decoration: none; }
+.crumbs a:hover { color: var(--ck-primary); }
+.crumbs a:focus-visible { box-shadow: var(--ck-ring-inset); }
+.crumbs > span { flex: 0 1 auto; min-width: 0; color: var(--ck-title); font-weight: var(--ck-weight-semibold); overflow: hidden; text-overflow: ellipsis; }
+
+/* A narrower pane: the links lose their icons first, then the names beside them go. */
+@media (max-width: 1100px) {
+  .nav__icon { display: none; }
+}
+@media (max-width: 900px) {
+  .brand__name { display: none; }
   .user-menu__name, .user-menu > span { display: none; }
   .user-menu { padding-inline-start: var(--ck-space-xs); }
 }
-
-/* Off-canvas, opened by .topbar__menu (cockpit.js adds .is-nav-open). */
 @media (max-width: 640px) {
-  .shell,
-  .shell.is-collapsed {
-    --sb-width: min(var(--ck-sidebar-width), 86vw);
-    --sb-show: 1;
-    --sb-section-color: var(--ck-text-light);
-    --sb-divider: transparent;
-    --sb-count-position: static;
-    --sb-count-scale: 1;
-  }
-  .sidebar {
-    position: fixed;
-    inset-block: 0;
-    inset-inline-start: 0;
-    z-index: 50;
-    box-shadow: var(--ck-shadow-l2);
-    visibility: hidden;
-    transform: translateX(-105%);
-    transition: transform .25s var(--ck-easing), visibility 0s .25s;
-  }
-  [dir="rtl"] .sidebar { transform: translateX(105%); }
-  .shell.is-nav-open .sidebar { visibility: visible; transform: none; transition-delay: 0s; }
-  .shell.is-nav-open::after { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 50%); }
-  .nav__link { height: 44px; }
-  .topbar > .topbar__menu { display: inline-flex; }
-  .topbar { gap: var(--ck-space-xs); }
-  .crumbs > :not(:last-child) { display: none; }
-  .crumbs > :last-child::before { content: none; }
-  .project-switch .select { max-width: 8.5rem; }
+  .topbar, .projectbar { gap: var(--ck-space-xs); }
+  .brand { margin-inline-end: 0; }
+  .project-switch .select, .projectbar__name { max-width: 8.5rem; }
   .user-menu { border-inline-start: 0; padding-inline-start: 0; }
-  .user-menu > .icon { display: none; }
+}
+/* A pane too short to give a fifth of itself to links: they scroll away with the page. */
+@media (max-height: 480px) {
+  html { scroll-padding-top: var(--ck-space-m); }
+  .masthead { position: static; }
 }
 
 /* ==========================================================================
@@ -625,7 +533,7 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   min-height: 100dvh;
   padding: var(--ck-space-l) var(--ck-space-m);
 }
-.login__brand, .login > .sidebar__brand {
+.login__brand {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -636,7 +544,7 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   letter-spacing: -.03em;
   text-decoration: none;
 }
-.login__brand .brand__mark, .login > .sidebar__brand .brand__mark { width: 40px; height: 40px; }
+.login__brand .brand__mark { width: 40px; height: 40px; }
 .login .form__actions > .btn { flex: 1 1 auto; }
 
 /* ==========================================================================
@@ -1422,9 +1330,8 @@ a.pill:focus-visible { border-radius: var(--ck-radius-pill); }
   .input, .select { min-height: 2.75rem; }
   .project-switch .select { min-height: 2.5rem; }
   .tabs__tab { min-height: 2.5rem; }
-  .nav__link { height: 44px; }
-  .sidebar__toggle { width: 40px; height: 40px; }
-  .sidebar__foot { padding-inline: calc((var(--ck-sidebar-width-collapsed) - 40px) / 2); }
+  .topbar { --bar-height: 3.5rem; --link-height: 2.75rem; }
+  .projectbar { --bar-height: 3.25rem; --link-height: 2.75rem; }
 }
 
 @media (forced-colors: active) {
@@ -1437,7 +1344,7 @@ a.pill:focus-visible { border-radius: var(--ck-radius-pill); }
 }
 
 @media print {
-  .sidebar, .topbar, .page-actions, .tabs { display: none !important; }
+  .masthead, .page-actions, .tabs { display: none !important; }
   .main { padding: 0; }
   .card, .stat, .question { box-shadow: none; break-inside: avoid; }
 }

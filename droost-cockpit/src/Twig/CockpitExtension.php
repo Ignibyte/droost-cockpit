@@ -42,7 +42,7 @@ final class CockpitExtension extends AbstractExtension {
    * @param \Symfony\Component\HttpFoundation\RequestStack $requests
    *   The request.
    * @param iterable<\Droost\Cockpit\Extension\NavProviderInterface> $nav
-   *   Whoever gives the sidebar its links.
+   *   Whoever gives the navigation its links.
    */
   public function __construct(
     private readonly Cockpit $cockpit,
@@ -87,7 +87,7 @@ final class CockpitExtension extends AbstractExtension {
   }
 
   /**
-   * The sidebar's links, by section, each with whether it is the current.
+   * The navigation's links, by section, each with whether it is the current.
    *
    * @return array<string, list<array{item: \Droost\Cockpit\Extension\NavItem, active: bool}>>
    *   Section => links.

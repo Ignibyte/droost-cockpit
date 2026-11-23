@@ -4,6 +4,22 @@
 
 {% macro dot(state) %}<span class="dot dot--{{ state }}" aria-hidden="true"></span>{% endmacro %}
 
+{# One group of navigation links; a group with a name says it to a screen reader. #}
+{% macro nav_list(links, section = '') %}
+  {% import '_icons.html.twig' as icons %}
+  <ul class="nav__list"{% if section %} aria-label="{{ section }}"{% endif %}>
+    {% for link in links %}
+      <li class="nav__item">
+        <a class="nav__link{{ link.active ? ' is-active' }}" href="{{ path(link.item.route, link.item.parameters) }}"{% if link.active %} aria-current="page"{% endif %}>
+          {{ icons.icon(link.item.icon, 'nav__icon') }}
+          <span class="nav__label">{{ link.item.label }}</span>
+          {% if link.item.count is not null %}<span class="nav__count">{{ link.item.count }}</span>{% endif %}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
 {% macro empty(title, text = '') %}
   <div class="empty"><div class="empty__title">{{ title }}</div>{% if text %}<div class="empty__text">{{ text }}</div>{% endif %}</div>
 {% endmacro %}

@@ -16,7 +16,7 @@ run's events to it.
 
 It is a Symfony application (Symfony 7.4, Doctrine ORM, Twig) on MySQL. It
 runs beside one project as a ddev add-on, or on its own for many projects
-and agents. This is version 0.3.0: see [What is not built](#what-is-not-built)
+and agents. This is version 0.3.1: see [What is not built](#what-is-not-built)
 before relying on it.
 
 ```
@@ -101,6 +101,11 @@ files out and keeps the database volume.
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
 | **Projects** | a project's facts, documents and seats |
 | **Extensions** | what is plugged in to this cockpit |
+
+The links to these pages run across the top, in two bars: the cockpit's
+own, and under it the current project's. Nothing stands beside a page, so
+it reads well in a narrow pane beside a conversation in a desktop app; a
+bar wider than the pane scrolls sideways.
 
 The pages refresh the parts that change (the board, the runs, the agents)
 every few seconds.
@@ -414,7 +419,7 @@ MySQL 8 and MariaDB 10.6 or later both run the schema; say which in
 ## Extend it
 
 Listen for the cockpit's events, add a rule to a ticket's moves, add MCP
-tools, dashboard panels, panels beside a ticket, health checks, sidebar
+tools, dashboard panels, panels beside a ticket, health checks, navigation
 links and pages, without touching the cockpit's code:
 [docs/extending.md](docs/extending.md). A class dropped in the
 `extensions/` folder is enough for most of it.

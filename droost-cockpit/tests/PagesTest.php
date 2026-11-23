@@ -51,7 +51,7 @@ final class PagesTest extends CockpitTestCase {
     self::assertStringContainsString("frame-ancestors 'none'", $policy);
     self::assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
     preg_match_all('#<script>(.*?)</script>#s', (string) $response->getContent(), $inline);
-    self::assertCount(2, $inline[1]);
+    self::assertCount(1, $inline[1]);
     foreach ($inline[1] as $script) {
       self::assertStringContainsString("'sha256-" . base64_encode(hash('sha256', $script, TRUE)) . "'", $policy);
     }
@@ -63,6 +63,45 @@ final class PagesTest extends CockpitTestCase {
     self::assertResponseRedirects();
     $this->browser->request('GET', '/');
     self::assertResponseRedirects('/login');
+  }
+
+  /**
+   * The links run across the top: the cockpit's, then the project's.
+   *
+   * Nothing stands beside a page, which is mostly read in a narrow pane.
+   */
+  public function testLinksAreTwoBarsAcrossTheTop(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->browser->loginUser($demo['person']);
+
+    $crawler = $this->browser->request('GET', '/p/harbour/tickets/TICKET-1');
+    self::assertResponseIsSuccessful();
+    self::assertSelectorNotExists('.shell > aside, .sidebar');
+    self::assertSelectorExists('.shell > .masthead + main');
+
+    $cockpits = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn ($label): string => $label->text());
+    // The last is the stand-in extension's: a group of its own in this bar.
+    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Projects', 'Extensions', 'Release calendar'], $cockpits);
+    self::assertSame([NULL, 'Cockpit', 'Release'], $crawler->filter('.topbar .nav__list')->each(static fn ($group): ?string => $group->attr('aria-label')));
+    $projects = $crawler->filter('.masthead > .projectbar .nav__label')->each(static fn ($label): string => $label->text());
+    self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'About'], $projects);
+
+    // Which project the second bar is of, and which of its links this is.
+    self::assertSelectorTextContains('.projectbar__name', 'Harbour Lights');
+    self::assertSame(['Tickets'], $crawler->filter('.masthead [aria-current="page"]')->each(static fn ($link): string => trim($link->text())));
+    // Where the page is, above its title.
+    self::assertSelectorTextContains('main > .crumbs', 'TICKET-1');
+
+    // A page of no project keeps the project's bar, and marks its own link.
+    $crawler = $this->browser->request('GET', '/agents');
+    self::assertSame(['Agents'], $crawler->filter('.masthead [aria-current="page"]')->each(static fn ($link): string => trim($link->text())));
+    self::assertCount(6, $crawler->filter('.projectbar .nav__link'));
+
+    // With a second project the name is the switch.
+    $this->cockpit->projects->create('pier', 'Pier Shop', 'The shop.', 'git@example.test:pier/shop.git');
+    $crawler = $this->browser->request('GET', '/agents');
+    self::assertSelectorNotExists('.projectbar__name');
+    self::assertSame(['Harbour Lights', 'Pier Shop'], $crawler->filter('.projectbar .project-switch option')->each(static fn ($option): string => $option->text()));
   }
 
   /**

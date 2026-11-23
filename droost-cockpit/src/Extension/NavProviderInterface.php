@@ -8,7 +8,7 @@ use Droost\Cockpit\Entity\Project;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
- * Gives the cockpit's sidebar links.
+ * Gives the cockpit's navigation links.
  *
  * The cockpit's own links come from one of these. An extension adds a link
  * to a page of its own by having a class that implements this.

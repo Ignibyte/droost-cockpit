@@ -16,48 +16,21 @@
 <body class="cockpit">
 {% set cockpit_current = cockpit_project() %}
 <div class="shell" id="shell">
-  {{ cockpit_inline('sidebar') }}
-  <aside class="sidebar" id="sidebar">
-    <a class="sidebar__brand" href="{{ path('cockpit_dashboard') }}">
-      {{ icons.brand_mark() }}
-      <span class="brand__name">Droost Cockpit</span>
-    </a>
-    <nav class="nav" aria-label="Cockpit">
-      {% for section, links in cockpit_nav() %}
-        {% if section %}<div class="nav__section">{{ section }}</div>{% endif %}
-        <ul class="nav__list">
-          {% for link in links %}
-            <li class="nav__item">
-              <a class="nav__link{{ link.active ? ' is-active' }}" href="{{ path(link.item.route, link.item.parameters) }}"{% if link.active %} aria-current="page"{% endif %} title="{{ link.item.label }}">
-                {{ icons.icon(link.item.icon, 'nav__icon') }}
-                <span class="nav__label">{{ link.item.label }}</span>
-                {% if link.item.count is not null %}<span class="nav__count">{{ link.item.count }}</span>{% endif %}
-              </a>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endfor %}
-    </nav>
-    <div class="sidebar__foot">
-      <button type="button" class="sidebar__toggle" data-sidebar-toggle aria-controls="sidebar" aria-expanded="true" aria-label="Sidebar" title="Collapse or expand the sidebar">{{ icons.icon('chevron-right') }}</button>
-      <span class="sidebar__version">Cockpit {{ cockpit_version() }}</span>
-    </div>
-  </aside>
-  <div class="shell__main">
-    <header class="topbar">
-      <button type="button" class="topbar__menu btn btn--ghost btn--icon" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">{{ icons.icon('menu') }}</button>
-      <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}{% endblock %}</nav>
+  {% set cockpit_links = cockpit_nav() %}
+  {% set cockpit_own = cockpit_current ? cockpit_current.name : null %}
+  {% set cockpit_all = cockpit_projects() %}
+  <header class="masthead">
+    <div class="topbar">
+      <a class="brand" href="{{ path('cockpit_dashboard') }}" title="Droost Cockpit {{ cockpit_version() }}">
+        {{ icons.brand_mark() }}
+        <span class="brand__name">Droost Cockpit</span>
+      </a>
+      <nav class="nav" aria-label="Cockpit" data-nav>
+        {% for section, links in cockpit_links %}
+          {% if section is not same as(cockpit_own) %}{{ ui.nav_list(links, section) }}{% endif %}
+        {% endfor %}
+      </nav>
       <div class="topbar__tools">
-        {% set cockpit_all = cockpit_projects() %}
-        {% if cockpit_all|length > 1 %}
-          <form class="project-switch" method="post" action="{{ path('cockpit_switch') }}">
-            <input type="hidden" name="_token" value="{{ csrf_token('switch') }}">
-            <label class="visually-hidden" for="project-switch">Project</label>
-            <select class="select" id="project-switch" name="project" data-autosubmit>
-              {% for one in cockpit_all %}<option value="{{ one.slug }}"{{ cockpit_current and cockpit_current.id == one.id ? ' selected' }}>{{ one.name }}</option>{% endfor %}
-            </select>
-          </form>
-        {% endif %}
         <button type="button" class="btn btn--ghost btn--icon theme-toggle" data-theme-toggle aria-label="Theme">{{ icons.icon('sun') }}{{ icons.icon('moon') }}{{ icons.icon('contrast') }}</button>
         {% if app.user %}
           <div class="user-menu">
@@ -66,21 +39,40 @@
           </div>
         {% endif %}
       </div>
-    </header>
-    <main class="main">
-      {% for kind, messages in app.flashes %}
-        {% for message in messages %}<div class="flash flash--{{ kind == 'error' ? 'error' : (kind == 'success' ? 'success' : 'notice') }}" role="status">{{ message }}</div>{% endfor %}
-      {% endfor %}
-      <div class="page-header">
-        <h1 class="page-title">{% block title %}Droost Cockpit{% endblock %}</h1>
-        {% set subtitle %}{% block subtitle %}{% endblock %}{% endset %}
-        {% if subtitle|trim %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
-        <div class="page-actions">{% block actions %}{% endblock %}</div>
+    </div>
+    {% if cockpit_current %}
+      <div class="projectbar">
+        {% if cockpit_all|length > 1 %}
+          <form class="project-switch" method="post" action="{{ path('cockpit_switch') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('switch') }}">
+            <label class="visually-hidden" for="project-switch">Project</label>
+            <select class="select" id="project-switch" name="project" data-autosubmit>
+              {% for one in cockpit_all %}<option value="{{ one.slug }}"{{ cockpit_current.id == one.id ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+            </select>
+          </form>
+        {% else %}
+          <span class="projectbar__name">{{ cockpit_current.name }}</span>
+        {% endif %}
+        <nav class="nav" aria-label="{{ cockpit_current.name }}" data-nav>
+          {{ ui.nav_list(cockpit_links[cockpit_own] ?? [], '') }}
+        </nav>
       </div>
-      {% block tabs %}{% endblock %}
-      <div class="page-body">{% block body %}{% endblock %}</div>
-    </main>
-  </div>
+    {% endif %}
+  </header>
+  <main class="main">
+    <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}{% endblock %}</nav>
+    {% for kind, messages in app.flashes %}
+      {% for message in messages %}<div class="flash flash--{{ kind == 'error' ? 'error' : (kind == 'success' ? 'success' : 'notice') }}" role="status">{{ message }}</div>{% endfor %}
+    {% endfor %}
+    <div class="page-header">
+      <h1 class="page-title">{% block title %}Droost Cockpit{% endblock %}</h1>
+      {% set subtitle %}{% block subtitle %}{% endblock %}{% endset %}
+      {% if subtitle|trim %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
+      <div class="page-actions">{% block actions %}{% endblock %}</div>
+    </div>
+    {% block tabs %}{% endblock %}
+    <div class="page-body">{% block body %}{% endblock %}</div>
+  </main>
 </div>
 </body>
 </html>

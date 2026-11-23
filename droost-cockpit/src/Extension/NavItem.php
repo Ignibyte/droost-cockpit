@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Extension;
 
 /**
- * One link in the cockpit's sidebar.
+ * One link in the cockpit's navigation.
  */
 final class NavItem {
 
@@ -21,9 +21,11 @@ final class NavItem {
    * @param string $icon
    *   The name of its icon (templates/_icons.html.twig).
    * @param string $section
-   *   The heading it sits under; '' for the first group.
+   *   The group it is in: '' for the first group of the cockpit's bar, the
+   *   project's name for the project's bar, any other name for a group of
+   *   its own in the cockpit's bar.
    * @param int $weight
-   *   Its place in its group: lower is higher up.
+   *   Its place in its group: lower comes first.
    * @param int|null $count
    *   A number to show beside it, when there is one worth showing.
    * @param string $match

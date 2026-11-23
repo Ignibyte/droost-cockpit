@@ -102,7 +102,7 @@ A listener never acts on a change that was then undone.
 **Extension by Symfony's own means.** Events for what happens; one event
 (`TicketMoving`) that a listener may refuse, for a rule of the owner's own;
 and interfaces found by autoconfiguration for MCP tools, dashboard panels,
-panels beside a ticket, health checks and sidebar links. The cockpit's own
+panels beside a ticket, health checks and navigation links. The cockpit's own
 tools, panels, checks and links come through the same interfaces, and a
 test plugs a stand-in extension into each. A class in `extensions/` is
 enough; a bundle is for what needs packages, templates or tables.
@@ -144,8 +144,18 @@ rules in form types would be a second place for them.
 
 **Gin's look, not Gin's CSS files.** Gin's stylesheet is written for
 Drupal's markup. `public/cockpit.css` carries Gin's tokens (colours, radii,
-spacing, type) and its shapes (the sidebar, cards, pills, the dark mode),
-written for this markup. Gin is GPL-2.0-or-later, as this is.
+spacing, type) and its shapes (cards, pills, the dark mode), written for
+this markup. Gin is GPL-2.0-or-later, as this is.
+
+**Links across the top, not down the side.** The cockpit is mostly read in
+a pane beside a conversation in a desktop app, where a column of links
+would take a quarter of the width. So the links are two bars: the
+cockpit's own (Dashboard, Questions, Agents, Activity, Projects,
+Extensions), and under it the current project's (Tickets, Queue, Runs,
+Specs, Knowledge, About), with the project's name or the switch at its
+start. A bar wider than the pane scrolls sideways and fades at the edge
+that has more; nothing opens or collapses, and nothing about it is kept in
+the browser. Where a page is (its breadcrumb) is a line above its title.
 
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
