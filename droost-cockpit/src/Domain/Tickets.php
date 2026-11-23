@@ -326,8 +326,10 @@ final class Tickets {
    */
   public function update(int $projectId, string $key, array $changes, ActorInterface $by): array {
     $ticket = $this->entity($projectId, $key);
-    if (!$by->isManager() && !in_array($ticket->status, ['backlog', 'ready'], TRUE)) {
-      throw CockpitError::forbidden(sprintf('%s is %s: an agent edits a ticket only before work on it starts. Comment on it.', $key, $ticket->status));
+    // Ready is the person's word to build it as it reads: from then on its
+    // text is a manager's to change, so what starts is what they approved.
+    if (!$by->isManager() && $ticket->status !== 'backlog') {
+      throw CockpitError::forbidden(sprintf('%s is %s: an agent edits a ticket only while it is in the backlog, before a person said to build it. Comment on it.', $key, $ticket->status));
     }
     if (is_int($changes['priority'] ?? NULL) && !$by->isManager()) {
       throw CockpitError::forbidden('the order of the queue is a manager\'s: an agent\'s seat does not set a priority.');

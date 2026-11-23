@@ -30,6 +30,7 @@ COPY config config
 COPY docker docker
 COPY migrations migrations
 COPY public public
+COPY skills skills
 COPY src src
 COPY templates templates
 

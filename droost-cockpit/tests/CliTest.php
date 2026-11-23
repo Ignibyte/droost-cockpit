@@ -509,6 +509,41 @@ final class CliTest extends CockpitTestCase {
   }
 
   /**
+   * The skills are listed, printed one at a time, and written where asked.
+   */
+  public function testSkillsAreListedPrintedAndWritten(): void {
+    $this->manager();
+
+    $listed = $this->cockpit(['skills'])['out'];
+    foreach (['droost-cockpit-standup', 'droost-cockpit-watch', 'droost-cockpit-triage', 'droost-cockpit-review'] as $skill) {
+      self::assertStringContainsString('  ' . $skill . ': ', $listed);
+    }
+    self::assertStringContainsString(dirname(__DIR__) . '/skills', $listed);
+    self::assertStringContainsString('skills', $this->cockpit(['connect', 'desk'])['out'], 'connect says there are skills');
+
+    $one = $this->cockpit(['skills', 'droost-cockpit-watch'])['out'];
+    self::assertStringStartsWith("---\nname: droost-cockpit-watch\n", $one);
+    self::assertStringContainsString('cockpit_check', $one);
+    self::assertSame(1, $this->cockpit(['skills', 'no-such-skill'])['exit']);
+
+    $into = sys_get_temp_dir() . '/cockpit-skills-' . bin2hex(random_bytes(4));
+    try {
+      self::assertSame(0, $this->cockpit(['skills', '--write=' . $into])['exit']);
+      self::assertFileEquals(dirname(__DIR__) . '/skills/droost-cockpit-watch/SKILL.md', $into . '/droost-cockpit-watch/SKILL.md');
+      self::assertCount(4, glob($into . '/*/SKILL.md') ?: []);
+    }
+    finally {
+      foreach (glob($into . '/*/SKILL.md') ?: [] as $file) {
+        unlink($file);
+        rmdir(dirname($file));
+      }
+      if (is_dir($into)) {
+        rmdir($into);
+      }
+    }
+  }
+
+  /**
    * An unknown command is Symfony's to refuse; status and migrate answer.
    */
   public function testUnknownCommandIsRefused(): void {

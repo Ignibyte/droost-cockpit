@@ -81,6 +81,11 @@ final class Connect {
         $out[] = sprintf('  export DROOST_COCKPIT_TOKEN=%s', $token);
       }
     }
+    $out[] = '';
+    $out[] = '== Skills (optional): where things stand, keep watch, triage, review';
+    $out[] = 'A host that loads skills picks these up by itself when what you say fits one.';
+    $out[] = sprintf('They are in %s/skills; `cockpit skills` lists them and says where each host reads skills.', $root);
+    $out[] = 'Without them the same four are this server\'s prompts, and its instructions say to keep watch.';
     return implode("\n", $out);
   }
 

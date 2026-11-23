@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Tests;
 
+use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Seat;
 
 /**
@@ -48,6 +49,42 @@ final class QueuePagesTest extends CockpitTestCase {
    */
   private function api(string $token, string $path, array $body = []): array {
     return self::body($this->request('POST', '/work-items/v1' . $path, $token, $body === [] ? NULL : $body));
+  }
+
+  /**
+   * A person reads and sets what an agent is first told, on the project.
+   */
+  public function testPersonSetsFirstWords(): void {
+    ['project' => $project] = $this->scene();
+
+    $crawler = $this->browser->request('GET', '/p/demo');
+    self::assertResponseIsSuccessful();
+    self::assertSame(Queue::FIRST_PROMPT, $crawler->filter('#first_prompt')->text(NULL, FALSE), 'the box is never empty: it starts with the cockpit\'s own words');
+    self::assertSelectorTextContains('#first-prompt .card__actions', 'the cockpit\'s own words');
+    self::assertSelectorNotExists('#first-prompt button[name="default"]');
+
+    $form = $crawler->filter('#first-prompt form')->form(['first_prompt' => 'Build {ticket} as AGENTS.md says. {body}']);
+    $this->browser->submit($form);
+    self::assertResponseRedirects('/p/demo#first-prompt');
+    $crawler = $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'Saved.');
+    self::assertSame('Build {ticket} as AGENTS.md says. {body}', $crawler->filter('#first_prompt')->text(NULL, FALSE));
+    self::assertSelectorTextContains('#first-prompt .card__actions', 'this project\'s own, set by Chad');
+
+    // Words that do not name the ticket are refused, and the old ones stay.
+    $this->browser->submit($crawler->filter('#first-prompt form')->form(['first_prompt' => 'Do whatever is next.']));
+    $crawler = $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--error', 'put {ticket} where its id goes');
+    self::assertSame('Build {ticket} as AGENTS.md says. {body}', $crawler->filter('#first_prompt')->text(NULL, FALSE));
+
+    $this->browser->submit($crawler->filter('#first-prompt button[name="default"]')->form());
+    $crawler = $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'the cockpit\'s own words again');
+    self::assertSame(Queue::FIRST_PROMPT, $crawler->filter('#first_prompt')->text(NULL, FALSE));
+    self::assertNull($this->cockpit->unit->em->getConnection()->fetchOne('SELECT first_prompt FROM projects WHERE id = ?', [$project]), 'and the project keeps none of its own');
+
+    $this->browser->request('GET', '/p/demo/queue');
+    self::assertSelectorExists('a[href="/p/demo#first-prompt"]');
   }
 
   /**

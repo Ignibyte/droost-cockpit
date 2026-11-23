@@ -3,7 +3,7 @@
 // Nothing here calls a real model, runs git or opens a socket.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budget, checkout, look } from '../lib/dispatch.mjs';
+import { budget, checkout, firstWords, FIRST_WORDS, look } from '../lib/dispatch.mjs';
 import { SupervisedSession } from '../lib/session.mjs';
 import { GateGuard } from '../lib/guard.mjs';
 
@@ -97,6 +97,29 @@ test('a session may cost the smaller of what the person and the project say', ()
   assert.equal(budget(4, null), 4);
   assert.equal(budget(undefined, null), undefined);
   assert.equal(budget(0, Number.NaN), undefined, 'nothing that is no amount is a limit');
+});
+
+test('the agent is first told the project\'s words, unless the person who started the supervisor said their own', () => {
+  const ticket = { id: 'TICKET-4', title: 'News page', body: 'List the news, newest first.' };
+  const given = 'Build TICKET-4 the way this project does.';
+
+  assert.equal(firstWords({ given, ticket }), given, 'the queue gives them filled in, and they are passed on as they are');
+  assert.equal(
+    firstWords({ own: 'Do {ticket} ("{title}"): {body}', given, ticket }),
+    'Do TICKET-4 ("News page"): List the news, newest first.',
+    '--prompt comes first, filled in here',
+  );
+
+  // A cockpit older than the setting gives none: never nothing, and no
+  // command or path that only some projects have.
+  for (const none of [undefined, null, '', '   ']) {
+    const told = firstWords({ given: none, ticket });
+    assert.match(told, /^Work on ticket TICKET-4: News page\n\nList the news, newest first\.\n\nBefore you change anything/);
+    assert.match(told, /the run is tied to TICKET-4/);
+    assert.doesNotMatch(told, /[{}]/);
+  }
+  assert.doesNotMatch(FIRST_WORDS, /workflow:run|vendor\/bin/);
+  assert.match(firstWords({ ticket: { id: 'TICKET-5', title: 'Bare' } }), /Bare\n\nThe ticket has no text of its own: what is to be built is in its spec\.\n\nBefore/);
 });
 
 // The session's own stand-ins, as in session.test.mjs.

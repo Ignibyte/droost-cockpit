@@ -21,7 +21,7 @@ pre_install_actions:
     # brings is removed here and copied fresh below. seat.env (the agent
     # seat's token) and extensions/ (the project's own) are not touched.
     if [ -n "${DDEV_APPROOT:-}" ] && [ -d "${DDEV_APPROOT}/.ddev/droost-cockpit" ]; then
-      for part in bin config docker migrations public src templates supervisor/bin supervisor/lib; do
+      for part in bin config docker migrations public skills src templates supervisor/bin supervisor/lib; do
         rm -rf "${DDEV_APPROOT}/.ddev/droost-cockpit/${part}"
       done
       for file in Dockerfile .dockerignore .env composer.json composer.lock symfony.lock; do
@@ -49,6 +49,7 @@ project_files:
   - droost-cockpit/extensions
   - droost-cockpit/migrations
   - droost-cockpit/public
+  - droost-cockpit/skills
   - droost-cockpit/src
   - droost-cockpit/supervisor/package.json
   - droost-cockpit/supervisor/package-lock.json

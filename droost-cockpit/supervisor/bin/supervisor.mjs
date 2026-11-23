@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Cockpit } from '../lib/cockpit.mjs';
-import { budget, checkout, look } from '../lib/dispatch.mjs';
+import { budget, checkout, firstWords, look } from '../lib/dispatch.mjs';
 import { MODES, SupervisedSession } from '../lib/session.mjs';
 
 const HELP = `cockpit-supervisor --url=<the cockpit> --token-file=<file> [options]
@@ -22,7 +22,9 @@ session.
   --url=…             the cockpit, e.g. https://cockpit.example or http://my-site.ddev.site:8786
   --token-file=…      a file holding DROOST_COCKPIT_TOKEN=<the seat's token>
   --dir=…             the project's checkout (default: here)
-  --prompt='…'        what the agent is first told; {ticket} and {title} are filled in
+  --prompt='…'        what the agent is first told, in place of the project's own words
+                      (set on its page in the cockpit); {ticket}, {title} and {body}
+                      are filled in
   --ticket=ID         work this one ticket (it has to be handed to the seat)
   --mode=auto         approvals: auto (asks for what looks risky), default (asks for
                       everything the project's settings do not allow) or acceptEdits.
@@ -76,8 +78,6 @@ if (!token) fail('no token: give --token-file=…, or set DROOST_COCKPIT_TOKEN.'
 
 const cwd = path.resolve(options.dir ?? process.cwd());
 if (!fs.existsSync(cwd)) fail(`${cwd} is not there.`);
-const promptTemplate = options.prompt
-  ?? 'Build ticket {ticket} ("{title}") with droost: run `droost workflow:run --ticket={ticket}` and follow the workflow through its phases. When it needs a decision from a person, ask with AskUserQuestion.';
 const interval = Math.max(2, Number(options.interval ?? 20)) * 1000;
 const say = (line) => process.stdout.write(`${new Date().toTimeString().slice(0, 8)} ${line}\n`);
 
@@ -104,7 +104,7 @@ for (const left of await cockpit.openSessions().catch(() => [])) {
   await cockpit.sync(left.id, { status: 'stopped', events: [line] }).catch(() => {});
 }
 
-const about = { host: os.hostname(), supervisor: '0.3.1' };
+const about = { host: os.hostname(), supervisor: '0.4.0' };
 let stopping = false;
 let current = null;
 process.on('SIGINT', () => {
@@ -152,7 +152,7 @@ for (;;) {
     cwd,
     ticket: ticket.id,
     title: `${ticket.id} ${ticket.title}`,
-    prompt: promptTemplate.replaceAll('{ticket}', ticket.id).replaceAll('{title}', ticket.title),
+    prompt: firstWords({ own: options.prompt, given: given.first_prompt, ticket }),
     mode,
     model: options.model,
     host: os.hostname(),

@@ -75,6 +75,22 @@ final class CoreTools implements ToolProviderInterface {
       'run' => static fn (Args $a, Seat $s): array => $c->overview($s),
     ];
 
+    $tools['cockpit_check'] = [
+      'title' => 'Check on the agents',
+      'description' => 'One look for the person, and the tool to call when they ask for an update or how things are going. What waits on them, the oldest first (a question or an approval an agent\'s session asks, a session the cockpit paused or thinks is stuck, an agent whose checkout is not fit to start in, a ready ticket that may not start and what it is missing, a ticket in review), each with what to do about it; what every agent is doing now and what it has cost; and each project\'s queue in one line. It answers with `as_of`: give that back as `since` on the next look and each thing is marked new or not, the ticket moves since then are listed, and `nothing_new` says when there is nothing to tell. It only reads.',
+      'properties' => [
+        'since' => [
+          'type' => 'string',
+          'description' => 'The `as_of` of your last look. Leave it out for a first look.',
+        ],
+        'project' => array_merge($project, ['description' => 'One project only. Leave it out for every project you can see.']),
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => TRUE,
+      'run' => static fn (Args $a, Seat $s): array => $c->lookout->look($s, $a->optionalString('since'), $a->optionalString('project')),
+    ];
+
     $tools['project_get'] = [
       'title' => 'Read a project',
       'description' => 'One project: what it is, where its code is, its facts (stack, versions, conventions), its ticket counts and the documents it has sent (AGENTS.md, its droost wiki, its lever file). Read a document with document_read.',
@@ -721,7 +737,7 @@ final class CoreTools implements ToolProviderInterface {
     ];
 
     $tools['queue_limits'] = [
-      'title' => 'Hold the queue or set its limits',
+      'title' => 'Hold the queue, set its limits or what agents are first told',
       'description' => 'On the person\'s word: holds the queue (nothing new starts; what is being worked goes on) or releases it, and sets how many tickets agents work at once (0: one each agent, no other limit), what a day\'s sessions may cost and what one session may cost, in US dollars (0 or null: no limit). A session that reaches its limit is paused for the person, never ended.',
       'properties' => [
         'project' => $project,
@@ -729,12 +745,19 @@ final class CoreTools implements ToolProviderInterface {
         'at_once' => ['type' => 'integer'],
         'day_budget_usd' => ['type' => ['number', 'null']],
         'run_budget_usd' => ['type' => ['number', 'null']],
+        'first_prompt' => [
+          'type' => ['string', 'null'],
+          'description' => 'What an agent is first told when the queue gives it a ticket. {ticket}, {title} and {body} are filled in from the ticket, and {ticket} has to be in it. Empty or null for the cockpit\'s own words. queue_get shows the words in use.',
+        ],
       ],
       'required' => [],
       'reads' => FALSE,
       'manager' => TRUE,
       'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
         $changes = [];
+        if ($a->has('first_prompt')) {
+          $changes['first_prompt'] = $a->optionalString('first_prompt');
+        }
         if ($a->has('held')) {
           $changes['held'] = $a->bool('held');
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Controller;
 
+use Droost\Cockpit\Domain\Queue;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -54,7 +55,26 @@ final class ProjectController extends WebController {
       'counts' => $this->cockpit->projects->counts($in),
       'documents' => $this->cockpit->knowledge->documentEntities($in->id),
       'seats' => array_values(array_filter($this->cockpit->seats->all($in->id), static fn ($seat): bool => $seat->project !== NULL)),
+      'first' => $this->cockpit->queue->firstPrompt($in),
+      'first_most' => Queue::FIRST_PROMPT_MOST,
     ]);
+  }
+
+  /**
+   * Sets what the project's agents are first told.
+   *
+   * Or goes back to the cockpit's own words.
+   */
+  #[Route('/p/{project}/first-prompt', name: 'cockpit_project_first_prompt', methods: ['POST'])]
+  public function firstPrompt(Request $request, string $project): Response {
+    $in = $this->project($project);
+    $this->fromOurForm($request, 'project');
+    $default = self::field($request, 'default') === '1';
+    $this->attempt(
+      fn () => $this->cockpit->queue->setLimits($in, ['first_prompt' => $default ? NULL : self::field($request, 'first_prompt')], $this->person()),
+      $default ? 'Agents are told the cockpit\'s own words again.' : 'Saved. The next ticket an agent starts is given these words.',
+    );
+    return $this->redirectToRoute('cockpit_project', ['project' => $in->slug, '_fragment' => 'first-prompt'], Response::HTTP_SEE_OTHER);
   }
 
   /**

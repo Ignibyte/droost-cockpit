@@ -119,6 +119,7 @@
             </div>
             <div class="form__actions"><button class="btn btn--primary" type="submit">Save limits</button></div>
             {% if limits.changed_by %}<p class="field__help">Last changed by {{ limits.changed_by }}, {{ project.queueChangedAt|ago }}.</p>{% endif %}
+            <p class="field__help">What an agent is told as it starts a ticket is set on <a href="{{ path('cockpit_project', {project: project.slug}) }}#first-prompt">the project's page</a>.</p>
           </form>
         </div>
         <div class="card">

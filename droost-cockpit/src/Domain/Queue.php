@@ -28,6 +28,26 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 final class Queue {
 
   /**
+   * What an agent is first told, where a project has not set its own words.
+   *
+   * It names no command and no path, so it holds in any project: the
+   * project's own instructions say how work is started there. {ticket},
+   * {title} and {body} are filled in from the ticket.
+   */
+  public const FIRST_PROMPT = <<<'TEXT'
+    Work on ticket {ticket}: {title}
+
+    {body}
+
+    Before you change anything, read what this project says about how work is done here (AGENTS.md or CLAUDE.md in the checkout) and follow it. If the project uses droost, start its workflow for this ticket, so that the run is tied to {ticket}, and follow it through its phases. When you need a decision from a person, ask with AskUserQuestion.
+    TEXT;
+
+  /**
+   * The longest a project's own first words may be, in characters.
+   */
+  public const FIRST_PROMPT_MOST = 4000;
+
+  /**
    * Constructs the queue.
    *
    * @param \Droost\Cockpit\Domain\Unit $unit
@@ -83,8 +103,8 @@ final class Queue {
   /**
    * A project's limits.
    *
-   * @return array{held: bool, at_once: int, day_budget_usd: float|null, run_budget_usd: float|null, changed_by: string|null, changed_at: string|null}
-   *   The limits.
+   * @return array{held: bool, at_once: int, day_budget_usd: float|null, run_budget_usd: float|null, changed_by: string|null, changed_at: string|null, first_prompt: array{text: string, default: bool, set_by: string|null, set_at: string|null}}
+   *   The limits, and what an agent is first told.
    */
   public function limits(Project $project): array {
     return [
@@ -94,7 +114,38 @@ final class Queue {
       'run_budget_usd' => $project->runBudgetUsd,
       'changed_by' => $project->queueChangedBy === '' ? NULL : $project->queueChangedBy,
       'changed_at' => Time::text($project->queueChangedAt),
+      'first_prompt' => $this->firstPrompt($project),
     ];
+  }
+
+  /**
+   * What a project's agents are first told, before a ticket is filled in.
+   *
+   * @return array{text: string, default: bool, set_by: string|null, set_at: string|null}
+   *   The words (never empty), whether they are the cockpit's own, and who
+   *   set the project's.
+   */
+  public function firstPrompt(Project $project): array {
+    $own = $project->firstPrompt;
+    return [
+      'text' => $own ?? self::FIRST_PROMPT,
+      'default' => $own === NULL,
+      'set_by' => $own === NULL || $project->firstPromptBy === '' ? NULL : $project->firstPromptBy,
+      'set_at' => $own === NULL ? NULL : Time::text($project->firstPromptAt),
+    ];
+  }
+
+  /**
+   * What an agent is told as it starts a ticket: the words, filled in.
+   */
+  public function firstPromptFor(Ticket $ticket): string {
+    $body = trim($ticket->body);
+    $told = strtr($this->firstPrompt($ticket->project)['text'], [
+      '{ticket}' => $ticket->key,
+      '{title}' => $ticket->title,
+      '{body}' => $body !== '' ? $body : 'The ticket has no text of its own: what is to be built is in its spec.',
+    ]);
+    return trim((string) preg_replace('/\n{3,}/', "\n\n", $told));
   }
 
   /**
@@ -105,7 +156,8 @@ final class Queue {
    * @param array<string, mixed> $changes
    *   Any of held (bool), at_once (0 for one each seat and no other limit),
    *   day_budget_usd and run_budget_usd (a number of dollars; 0 or null for
-   *   no limit).
+   *   no limit), and first_prompt (what an agent is first told; empty or
+   *   null for the cockpit's own words).
    * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who sets them. A manager's.
    *
@@ -139,14 +191,39 @@ final class Queue {
       }
       $set[$property] = $amount === NULL || (float) $amount === 0.0 ? NULL : round((float) $amount, 2);
     }
-    if ($set === []) {
-      throw CockpitError::invalid('nothing to set: give held, at_once, day_budget_usd or run_budget_usd.');
+    $words = FALSE;
+    if (array_key_exists('first_prompt', $changes)) {
+      $typed = $changes['first_prompt'];
+      if ($typed !== NULL && !is_string($typed)) {
+        throw CockpitError::invalid('what an agent is first told is text, or nothing for the cockpit\'s own words.');
+      }
+      $typed = trim(str_replace(["\r\n", "\r"], "\n", (string) $typed));
+      if ($typed !== '' && !str_contains($typed, '{ticket}')) {
+        throw CockpitError::invalid('the words have to name the ticket: put {ticket} where its id goes. {title} and {body} are filled in too.');
+      }
+      if (mb_strlen($typed) > self::FIRST_PROMPT_MOST) {
+        throw CockpitError::invalid(sprintf('what an agent is first told is at most %d characters; this is %d. What is longer belongs in the project\'s AGENTS.md.', self::FIRST_PROMPT_MOST, mb_strlen($typed)));
+      }
+      // Nothing, or the cockpit's own words as they are: the default again,
+      // so a project that never chose its own follows the cockpit's.
+      $words = $typed === '' || $typed === self::FIRST_PROMPT ? NULL : $typed;
     }
+    if ($set === [] && $words === FALSE) {
+      throw CockpitError::invalid('nothing to set: give held, at_once, day_budget_usd, run_budget_usd or first_prompt.');
+    }
+    $who = mb_substr($by->actorName() . ($by->isPerson() ? '' : ' (a seat)'), 0, 190);
     foreach ($set as $property => $value) {
       $project->{$property} = $value;
     }
-    $project->queueChangedBy = mb_substr($by->actorName() . ($by->isPerson() ? '' : ' (a seat)'), 0, 190);
-    $project->queueChangedAt = Time::now();
+    if ($set !== []) {
+      $project->queueChangedBy = $who;
+      $project->queueChangedAt = Time::now();
+    }
+    if ($words !== FALSE && $words !== $project->firstPrompt) {
+      $project->firstPrompt = $words;
+      $project->firstPromptBy = $who;
+      $project->firstPromptAt = Time::now();
+    }
     $this->unit->atomic(static fn () => NULL);
     return $this->limits($project);
   }
@@ -199,15 +276,38 @@ final class Queue {
    */
   public function look(Project $project): array {
     $working = $this->working($project);
+    $at = [];
+    foreach ($working as $one) {
+      $at[$one['seat']->id] = $one['ticket'];
+    }
+    $free = $this->free($project, $working);
     $queue = [];
     $next = NULL;
+    $nextFor = NULL;
+    $later = NULL;
+    $begun = 0;
     foreach ($this->tickets->entities($project->id, 'ready', NULL, NULL, 1000) as $i => $ticket) {
       $findings = $this->readiness($ticket);
       $passes = array_filter($findings, static fn (ReadinessFinding $f): bool => !$f->passes) === [];
       $queue[] = ['ticket' => $ticket, 'place' => $i + 1, 'passes' => $passes, 'findings' => $findings];
-      if ($passes && $next === NULL && ($ticket->assignee === NULL || !$ticket->assignee->isManager())) {
-        $next = $ticket->key;
+      $holder = $ticket->assignee;
+      // A ready ticket its own agent is at work on has been begun: its
+      // session is open and its run has not started yet. It is not next.
+      if ($holder !== NULL && array_key_exists($holder->id, $at) && $at[$holder->id] === $ticket->key) {
+        $begun++;
+        continue;
       }
+      if (!$passes || ($holder !== NULL && $holder->isManager())) {
+        continue;
+      }
+      // Next is the first that an agent could start now; a ticket handed to
+      // a seat is that seat's to start, and waits while the seat is at work.
+      $now = $holder === NULL ? $free !== [] : !array_key_exists($holder->id, $at);
+      if ($now && $next === NULL) {
+        $next = $ticket->key;
+        $nextFor = $holder;
+      }
+      $later ??= $ticket;
     }
     $stopped = $this->stopped($project, $working);
     if ($stopped !== NULL) {
@@ -216,14 +316,20 @@ final class Queue {
     elseif ($queue === []) {
       $verdict = 'Nothing is ready. Move a ticket to ready to put it in the queue.';
     }
+    elseif ($later === NULL && $begun === count($queue)) {
+      $verdict = sprintf('%s begun by an agent already, and nothing else is ready.', $begun === 1 ? 'The one ready ticket is' : 'Each of the ' . $begun . ' ready tickets is');
+    }
+    elseif ($later === NULL) {
+      $verdict = sprintf('%d ready, and none may start: see what each is missing.', count($queue) - $begun);
+    }
     elseif ($next === NULL) {
-      $verdict = sprintf('%d ready, and none may start: see what each is missing.', count($queue));
+      $verdict = $later->assignee !== NULL
+        ? sprintf('Next is %s, when %s is free: it is handed to that seat, which is at work.', $later->key, $later->assignee->name)
+        : sprintf('Next is %s, when an agent is free: each of this project\'s agents is at work, or it has none.', $later->key);
+      $next = $later->key;
     }
     else {
-      $free = $this->free($project, $working);
-      $verdict = $free === []
-        ? sprintf('Next is %s, when an agent is free: each of this project\'s agents is at work, or it has none.', $next)
-        : sprintf('Next is %s. It starts when %s asks for work.', $next, implode(' or ', $free));
+      $verdict = sprintf('Next is %s. It starts when %s asks for work.', $next, $nextFor !== NULL ? $nextFor->name : implode(' or ', $free));
     }
     return [
       'limits' => $this->limits($project),
@@ -277,9 +383,9 @@ final class Queue {
    *   supervisor says of the session it will host (title, cwd, host, model,
    *   permission_mode), to have it opened with the ticket.
    *
-   * @return array{ticket: array<string, mixed>|null, why: string, session: array<string, mixed>|null, run_budget_usd: float|null}
+   * @return array{ticket: array<string, mixed>|null, why: string, session: array<string, mixed>|null, run_budget_usd: float|null, first_prompt: string|null}
    *   The ticket, now held by the seat, with the session when one was asked
-   *   for; or no ticket and why.
+   *   for and what the agent is first told; or no ticket and why.
    */
   public function next(Seat $seat, array $given): array {
     $project = $seat->project;
@@ -301,6 +407,7 @@ final class Queue {
         'why' => $why,
         'session' => NULL,
         'run_budget_usd' => NULL,
+        'first_prompt' => NULL,
       ];
       $working = $this->working($project);
       foreach ($working as $at) {
@@ -331,6 +438,7 @@ final class Queue {
           'why' => '',
           'session' => $session === [] ? NULL : $this->sessions->open($seat, ['ticket' => $ticket->key] + $session + ['title' => $ticket->key . ' ' . $ticket->title], $project->runBudgetUsd),
           'run_budget_usd' => $project->runBudgetUsd,
+          'first_prompt' => $this->firstPromptFor($ticket),
         ];
       }
       if ($missing > 0) {

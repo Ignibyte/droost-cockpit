@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #ddev-generated
 ## Description: The Droost Cockpit: tickets, runs, specs and agents for this project
-## Usage: cockpit [setup|connect|open|status|user:add|seat:add|seat:list|ticket:list|ticket:import|ticket:diff|project:sync|help] [args]
+## Usage: cockpit [setup|connect|skills|open|status|user:add|seat:add|seat:list|ticket:list|ticket:import|ticket:diff|project:sync|help] [args]
 ## Example: "ddev cockpit setup", "ddev cockpit open", "ddev cockpit connect", "ddev cockpit ticket:diff TICKET-3"
 
 # Runs the cockpit's command in the cockpit's container. Some commands are
@@ -47,6 +47,22 @@ case "$command" in
     ;;
   connect)
     cockpit connect "${1:-desk}" --container="$container" --root=/app --url="$url"
+    ;;
+  skills)
+    # The skills for the person's own agent. With a folder, they are copied
+    # there; the cockpit itself never writes into a desktop app's folders.
+    here="${DDEV_APPROOT}/.ddev/droost-cockpit/skills"
+    if [ -n "${1:-}" ]; then
+      mkdir -p "$1"
+      cp -R "$here"/. "$1"/
+      echo "Copied to $1:"
+      ls "$here"
+    else
+      cockpit skills
+      echo
+      echo "In this project they are in ${here}."
+      echo "To copy them: ddev cockpit skills <folder>, for example ddev cockpit skills ~/.claude/skills"
+    fi
     ;;
   open)
     echo "$url"

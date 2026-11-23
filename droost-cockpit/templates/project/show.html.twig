@@ -16,6 +16,24 @@
           </div>
         </div>
       </div>
+      <div class="card" id="first-prompt">
+        <div class="card__header">
+          <div class="card__title">What an agent is told first</div>
+          <div class="card__actions muted">{% if first.default %}the cockpit's own words{% else %}this project's own{% if first.set_by %}, set by {{ first.set_by }}{% endif %}{% endif %}</div>
+        </div>
+        <form class="card__body stack" method="post" action="{{ path('cockpit_project_first_prompt', {project: project.slug}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('project') }}">
+          <div class="field">
+            <label class="visually-hidden" for="first_prompt">What an agent is told first</label>
+            <textarea class="textarea mono" id="first_prompt" name="first_prompt" rows="9" maxlength="{{ first_most }}" required>{{ first.text }}</textarea>
+            <div class="field__help">The queue gives these words to an agent with each ticket it starts. <code>{ticket}</code>, <code>{title}</code> and <code>{body}</code> are filled in from the ticket; <code>{ticket}</code> has to be there. What is true of every ticket in this project (how droost is started here, what never to touch) belongs here or in its <code>AGENTS.md</code>.</div>
+          </div>
+          <div class="form__actions">
+            <button class="btn" type="submit">Save</button>
+            {% if not first.default %}<button class="btn btn--ghost" type="submit" name="default" value="1" formnovalidate data-confirm="Go back to the cockpit's own words? This project's are not kept.">Use the cockpit's own words</button>{% endif %}
+          </div>
+        </form>
+      </div>
       <div class="card">
         <div class="card__header"><div class="card__title">Facts</div><div class="card__actions muted">from droost brief, and what a manager adds</div></div>
         <div class="card__body">
@@ -42,16 +60,16 @@
       </div>
     </div>
     <aside class="stack">
-      <form class="card form" method="post" action="{{ path('cockpit_project_edit', {project: project.slug}) }}">
-        <input type="hidden" name="_token" value="{{ csrf_token('project') }}">
+      <div class="card">
         <div class="card__header"><div class="card__title">About</div></div>
-        <div class="card__body stack">
+        <form class="card__body stack" method="post" action="{{ path('cockpit_project_edit', {project: project.slug}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('project') }}">
           <div class="field"><label class="field__label" for="name">Name</label><input class="input" id="name" name="name" value="{{ project.name }}" required></div>
           <div class="field"><label class="field__label" for="repo">Where its code is</label><input class="input" id="repo" name="repo" value="{{ project.repo }}"></div>
           <div class="field"><label class="field__label" for="description">What it is</label><textarea class="textarea" id="description" name="description" rows="4">{{ project.description }}</textarea></div>
           <div class="form__actions"><button class="btn" type="submit">Save</button></div>
-        </div>
-      </form>
+        </form>
+      </div>
       <div class="card">
         <div class="card__header"><div class="card__title">Its seats</div></div>
         <div class="card__body stack">

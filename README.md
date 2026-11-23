@@ -16,7 +16,7 @@ run's events to it.
 
 It is a Symfony application (Symfony 7.4, Doctrine ORM, Twig) on MySQL. It
 runs beside one project as a ddev add-on, or on its own for many projects
-and agents. This is version 0.3.1: see [What is not built](#what-is-not-built)
+and agents. This is version 0.4.0: see [What is not built](#what-is-not-built)
 before relying on it.
 
 ```
@@ -26,7 +26,7 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              34 tools, 4 prompts, the projects' documents         │
+   │  /mcp              40 tools, 5 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
    │                    questions, specs, knowledge, documents, diffs        │
@@ -99,7 +99,7 @@ files out and keeps the database volume.
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record |
 | **Specs** | writes and edits specs; every change is a revision; compares revisions; approves |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
-| **Projects** | a project's facts, documents and seats |
+| **Projects** | a project's facts, documents and seats; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own) |
 | **Extensions** | what is plugged in to this cockpit |
 
 The links to these pages run across the top, in two bars: the cockpit's
@@ -154,7 +154,7 @@ local cockpit, use the stdio lines above.
 |---|---|---|
 | **A person** | someone signed in to the pages | everything a manager may, as themselves |
 | **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects. Bound to no project, it sees every project |
-| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets, comment, take a ready ticket and let go of it, write specs and entries, say what it is doing, send diffs. It does not move a ticket, set a priority, answer a question or approve a spec |
+| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs and entries, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question or approve a spec |
 
 A ticket moves on its run's events or on a manager's word. That is the rule
 that keeps an agent in line here, and it costs the person nothing: they
@@ -218,12 +218,14 @@ base, so a new file shows once git knows of it (`git add`).
 
 ## The MCP tools
 
-Every seat has the ones that read. `cockpit_overview` is where a session
-starts.
+Every seat has the ones that read. A manager's seat starts with
+`cockpit_check`: what waits on the person, what each agent is doing and
+what each queue does next, in one answer. Given the time of the last look,
+it marks what is new and says when nothing is.
 
 | | Reads | Writes |
 |---|---|---|
-| Cockpit | `cockpit_overview`, `seat_list` | `seat_report` |
+| Cockpit | `cockpit_check`\*, `cockpit_overview`, `seat_list` | `seat_report` |
 | Projects | `project_get`, `document_read` | `project_create`\*, `project_update`\* |
 | Tickets | `ticket_list`, `ticket_get`, `ticket_mine`, `ticket_diff` | `ticket_create`, `ticket_update`, `ticket_comment`, `ticket_claim`, `ticket_release`, `ticket_move`\*, `ticket_assign`\* |
 | Runs | `run_list`, `run_get` | |
@@ -236,9 +238,32 @@ starts.
 
 \* a manager's.
 
-Four prompts appear in the desktop app's menu: `standup`, `triage` and
-`review` for a manager, and `work_next` for any seat. Each ends by waiting
-for the person's word before it changes anything.
+Five prompts appear in the desktop app's menu: `standup`, `watch`,
+`triage` and `review` for a manager, and `work_next` for any seat. Each
+ends by waiting for the person's word before it changes anything.
+
+### Your own agent keeps watch
+
+The cockpit notices things (a question, a session going round, a ticket
+that may not start) and shows them on its pages, where they wait until
+someone looks. The agent in your desktop app looks for you:
+
+- **When you ask.** "How are things going?" is the `standup` prompt: it
+  calls `cockpit_check` and tells you what waits on you first.
+- **By itself.** The server's instructions tell a manager's seat to look
+  again before other cockpit work when some minutes have passed, and to
+  speak up only when something new waits on you. The `watch` prompt is one
+  such look, and says how to run it on a schedule where the host has one
+  (a scheduled task, a routine, an automation or a loop).
+- **It only reads.** On a look the agent answers, approves, hands back,
+  moves and assigns nothing: it brings it to you.
+
+The four manager's prompts are also **skills** (`droost-cockpit/skills`, a
+`SKILL.md` each), for a host that loads a skill by itself when what you say
+fits it. `ddev cockpit skills` lists them and says where each host reads
+skills; `ddev cockpit skills <folder>` copies them there. The cockpit does
+not write into a desktop app's folders itself. A prompt and its skill are
+one text, and a test keeps the files as the cockpit writes them.
 
 ## droost and the cockpit
 
@@ -325,6 +350,11 @@ another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
   command five times in a row, or fails three times in a row with the same
   words, is *repeating*, and the cockpit pauses it, which costs nothing and
   loses nothing: hand it back with a word on what to do otherwise.
+
+What the agent is first told comes with the ticket: the project's own words
+(set on its page), or the cockpit's, which name no command and no path and
+leave how work is started to the project's `AGENTS.md`. `--prompt` puts one
+supervisor's own words in their place.
 
 `--once`, `--ticket=ID`, `--mode`, `--model`, `--prompt`, `--allow-dirty`,
 `--preflight` and the rest are in `--help`. [docs/supervisor-api.md](docs/supervisor-api.md) is the contract

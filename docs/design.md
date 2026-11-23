@@ -244,9 +244,23 @@ queue.
    gives their answer, and the cockpit keeps that it came through a seat.
    That rests on the model relaying what the person said and nothing else;
    `COCKPIT_PERSON_ONLY_ANSWERS=1` is there for whoever will not rest on it.
-2. **Starting agents.** The runner runs whatever command it is given.
-   Whether a command should ship as the default, and with which
-   permissions, is not decided here.
+2. ~~What an agent is first told.~~ Decided on 2026-11-23: a setting of
+   the project, with the cockpit's own words where a project has none, so
+   it is never empty. The cockpit's words name no command and no path
+   (droost is not installed at one path in every project): they say to
+   follow the project's `AGENTS.md` and, where it uses droost, to start
+   the workflow for the ticket. The runner still runs whatever command it
+   is given.
+2a. ~~Whether a ready ticket nobody holds starts by itself.~~ Decided on
+   2026-11-23: yes. Ready is the person's word to build it, and the first
+   free agent takes it. From ready on, a ticket's text is a manager's to
+   change, so what starts is what the person approved.
+2b. ~~Whether a quiet session is paused.~~ Decided on 2026-11-23: no, it
+   is flagged. A pause saves no money (a quiet session takes no turns) and
+   frees no agent (a paused session keeps its seat), and it would cut off
+   a long command that was fine. What was missing is someone looking: the
+   person's own agent does, with `cockpit_check`, when asked and by
+   itself.
 3. **Where it lives.** A repository of its own, as here, or beside
    droost/workflow.
 4. **People.** One kind of person today (with or without admin). Whether

@@ -139,6 +139,7 @@ final class McpTest extends CockpitTestCase {
     $managerOnly = array_values(array_filter(array_keys($managerTools), static fn (int|string $name): bool => !in_array($name, $agentTools, TRUE)));
     sort($managerOnly);
     self::assertSame([
+      'cockpit_check',
       'project_create',
       'project_update',
       'question_answer',
@@ -169,6 +170,7 @@ final class McpTest extends CockpitTestCase {
     $reads = array_keys(array_filter($managerTools, static fn (mixed $tool): bool => self::dig($tool, 'annotations', 'readOnlyHint') === TRUE));
     sort($reads);
     self::assertSame([
+      'cockpit_check',
       'cockpit_overview',
       'document_read',
       'knowledge_get',
@@ -318,7 +320,40 @@ final class McpTest extends CockpitTestCase {
   }
 
   /**
-   * The prompts are a manager's three and an agent's one.
+   * The manager's seat reads and sets what an agent is first told.
+   */
+  public function testManagerSetsFirstWordsThroughTool(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+
+    $read = $this->tool($desk, 'queue_get', ['project' => 'demo'])['data'];
+    self::assertTrue(self::dig($read, 'limits', 'first_prompt', 'default'));
+    self::assertStringStartsWith('Work on ticket {ticket}: {title}', self::words(self::dig($read, 'limits', 'first_prompt', 'text')));
+
+    $set = $this->tool($desk, 'queue_limits', [
+      'project' => 'demo',
+      'first_prompt' => 'Build {ticket}. {body}',
+      'at_once' => 2,
+    ]);
+    self::assertFalse($set['error'], $set['text']);
+    self::assertSame(['Build {ticket}. {body}', FALSE, 2], [
+      self::dig($set['data'], 'first_prompt', 'text'),
+      self::dig($set['data'], 'first_prompt', 'default'),
+      self::dig($set['data'], 'at_once'),
+    ]);
+
+    $refused = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'first_prompt' => 'No ticket named.']);
+    self::assertTrue($refused['error']);
+    self::assertStringContainsString('put {ticket} where its id goes', $refused['text']);
+
+    $back = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'first_prompt' => NULL]);
+    self::assertTrue(self::dig($back['data'], 'first_prompt', 'default'));
+    self::assertNotContains('queue_limits', array_column((array) self::dig($this->rpc($agent, 'tools/list'), 'result', 'tools'), 'name'), 'an agent\'s seat does not have the tool');
+  }
+
+  /**
+   * The prompts are a manager's four and an agent's one.
    */
   public function testEachSeatHasItsPrompts(): void {
     $desk = $this->manager();
@@ -330,7 +365,7 @@ final class McpTest extends CockpitTestCase {
     self::assertIsArray($forAgent);
     self::assertIsArray($forManager['prompts']);
     self::assertIsArray($forAgent['prompts']);
-    self::assertSame(['standup', 'triage', 'review', 'work_next'], array_column($forManager['prompts'], 'name'));
+    self::assertSame(['standup', 'watch', 'triage', 'review', 'work_next'], array_column($forManager['prompts'], 'name'));
     self::assertSame(['work_next'], array_column($forAgent['prompts'], 'name'));
 
     $prompt = $this->rpc($desk, 'prompts/get', ['name' => 'triage', 'arguments' => ['project' => 'demo']])['result'] ?? NULL;
@@ -338,7 +373,7 @@ final class McpTest extends CockpitTestCase {
     self::assertIsArray($prompt['messages']);
     $text = self::dig($prompt['messages'], 0, 'content', 'text');
     self::assertIsString($text);
-    self::assertStringContainsString('Wait for my word', $text);
+    self::assertStringContainsString('wait for their word', $text);
     self::assertStringEndsWith('The project is demo.', $text);
     self::assertArrayHasKey('error', $this->rpc($agent, 'prompts/get', ['name' => 'triage']));
   }

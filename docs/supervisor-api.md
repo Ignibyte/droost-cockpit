@@ -39,12 +39,19 @@ together. Answers `200`:
 {"ticket": {"id": "TICKET-12", "title": "Add a news listing", …},
  "why": "",
  "session": {"id": 7, "status": "starting", …},
- "run_budget_usd": 5.0}
+ "run_budget_usd": 5.0,
+ "first_prompt": "Work on ticket TICKET-12: Add a news listing\n\n…"}
 ```
+
+`first_prompt` is what the agent is told first: the project's own words
+(set on its page, or with the `queue_limits` tool), or the cockpit's when
+the project has none, with `{ticket}`, `{title}` and `{body}` filled in
+from the ticket. It is never empty. A supervisor started with `--prompt`
+uses its own words instead.
 
 or, when there is nothing to start, `{"ticket": null, "why": "the queue is
 held by Chad: nothing starts until it is released.", "session": null,
-"run_budget_usd": null}`. `why` is one line a person can read; the supervisor
+"run_budget_usd": null, "first_prompt": null}`. `why` is one line a person can read; the supervisor
 prints it and reports it as the seat's state.
 
 The ticket given is the first **ready** one, in the queue's order, that the

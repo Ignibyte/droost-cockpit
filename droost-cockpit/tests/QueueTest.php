@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Extension\ReadinessFinding;
@@ -274,6 +275,137 @@ final class QueueTest extends CockpitTestCase {
   }
 
   /**
+   * The one line knows a ticket an agent has begun, and whose a ticket is.
+   */
+  public function testVerdictSaysWhoStartsWhat(): void {
+    $scene = $this->scene(3);
+    $id = $scene['id'];
+    $verdict = fn (): string => $this->cockpit->queue->look($scene['project'])['verdict'];
+    self::assertSame('Next is TICKET-1. It starts when one or two asks for work.', $verdict());
+
+    // One begins TICKET-1: it is still ready until its run starts, and it
+    // is not what starts next.
+    $this->cockpit->queue->next($scene['one'], ['session' => ['cwd' => '/work/site']]);
+    self::assertSame('Next is TICKET-2. It starts when two asks for work.', $verdict());
+    self::assertSame('TICKET-2', $this->cockpit->queue->look($scene['project'])['next']);
+
+    // Handed to the seat that is at work, TICKET-2 waits for it; TICKET-3
+    // is what a free agent starts now.
+    $this->cockpit->tickets->assign($id, 'TICKET-2', $scene['one'], $scene['desk']);
+    self::assertSame('Next is TICKET-3. It starts when two asks for work.', $verdict());
+    self::assertSame('TICKET-3', $this->next($scene['two'])[0], 'and the queue gives what the line said');
+
+    // Handed to a seat that is free, a ticket is that seat's to start.
+    $this->cockpit->tickets->assign($id, 'TICKET-3', $scene['two'], $scene['desk']);
+    self::assertSame('Next is TICKET-3. It starts when two asks for work.', $verdict());
+    $this->cockpit->queue->next($scene['two'], ['session' => ['cwd' => '/work/other']]);
+    self::assertSame('Next is TICKET-2, when one is free: it is handed to that seat, which is at work.', $verdict());
+
+    // Only begun tickets left.
+    $this->cockpit->tickets->move($id, 'TICKET-2', 'backlog', $scene['desk']);
+    self::assertSame('Each of the 2 ready tickets is begun by an agent already, and nothing else is ready.', $verdict());
+  }
+
+  /**
+   * An agent is first told the project's words, and never nothing.
+   */
+  public function testAgentIsToldProjectsFirstWords(): void {
+    $scene = $this->scene(2);
+    $project = $scene['project'];
+
+    // A project that set none has the cockpit's own, which name no command.
+    $first = $this->cockpit->queue->firstPrompt($project);
+    self::assertSame([Queue::FIRST_PROMPT, TRUE, NULL], [$first['text'], $first['default'], $first['set_by']]);
+    self::assertStringNotContainsString('workflow:run', Queue::FIRST_PROMPT);
+    $given = $this->cockpit->queue->next($scene['one'], []);
+    self::assertIsString($given['first_prompt']);
+    self::assertStringStartsWith("Work on ticket TICKET-1: Ticket 1\n\n" . self::TEXT . "\n\nBefore you change anything", $given['first_prompt']);
+    self::assertStringContainsString('the run is tied to TICKET-1', $given['first_prompt']);
+    self::assertStringNotContainsString('{', $given['first_prompt'], 'every place is filled in');
+
+    // The project's own, from the next ticket on.
+    $own = "Build {ticket} ({title}).\r\n\r\nRun `ddev exec tools/droost/vendor/bin/droost workflow:run --ticket={ticket}`.\n\n{body}";
+    $limits = $this->cockpit->queue->setLimits($project, ['first_prompt' => "  " . $own . "\n"], $scene['desk']);
+    self::assertSame([FALSE, 'desk (a seat)'], [
+      self::dig($limits, 'first_prompt', 'default'),
+      self::dig($limits, 'first_prompt', 'set_by'),
+    ]);
+    self::assertNull($limits['changed_by'], 'the words are not one of the queue\'s limits: who holds the queue is not said anew');
+    $given = $this->cockpit->queue->next($scene['two'], []);
+    self::assertSame("Build TICKET-2 (Ticket 2).\n\nRun `ddev exec tools/droost/vendor/bin/droost workflow:run --ticket=TICKET-2`.\n\n" . self::TEXT, $given['first_prompt']);
+    $this->cockpit->queue->setLimits($project, ['held' => TRUE], $scene['desk']);
+    self::assertNull($this->cockpit->queue->next($scene['two'], [])['first_prompt'], 'no ticket, no words');
+    $this->cockpit->queue->setLimits($project, ['held' => FALSE], $scene['desk']);
+
+    // Words that could not work are refused, and the project's stay.
+    foreach ([
+      'Do the next thing.' => 'put {ticket} where its id goes',
+      '{ticket} ' . str_repeat('x', Queue::FIRST_PROMPT_MOST) => 'at most 4000 characters',
+    ] as $words => $why) {
+      try {
+        $this->cockpit->queue->setLimits($project, ['first_prompt' => $words, 'at_once' => 2], $scene['desk']);
+        self::fail('refused: ' . $why);
+      }
+      catch (CockpitError $refused) {
+        self::assertStringContainsString($why, $refused->getMessage());
+      }
+    }
+    self::assertSame([str_replace("\r\n", "\n", $own), 0], [
+      $this->cockpit->queue->firstPrompt($project)['text'],
+      $project->atOnce,
+    ], 'nothing was set beside the refusal either');
+    try {
+      $this->cockpit->queue->setLimits($project, ['first_prompt' => 'Break {ticket}.'], $scene['one']);
+      self::fail('an agent\'s seat does not say what agents are told');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame(403, $refused->status);
+    }
+
+    // Nothing, or the cockpit's words as they are, is the default again.
+    foreach (['', NULL, Queue::FIRST_PROMPT] as $none) {
+      $this->cockpit->queue->setLimits($project, ['first_prompt' => 'Only {ticket}.'], $scene['desk']);
+      $again = $this->cockpit->queue->setLimits($project, ['first_prompt' => $none], $scene['desk']);
+      self::assertSame([Queue::FIRST_PROMPT, TRUE], [
+        self::dig($again, 'first_prompt', 'text'),
+        self::dig($again, 'first_prompt', 'default'),
+      ]);
+    }
+
+    // A ticket with a spec and no text of its own still says where to look.
+    $bare = $this->cockpit->tickets->entity($scene['id'], 'TICKET-1');
+    $bare->body = '';
+    self::assertStringContainsString("Work on ticket TICKET-1: Ticket 1\n\nThe ticket has no text of its own: what is to be built is in its spec.\n\nBefore", $this->cockpit->queue->firstPromptFor($bare));
+  }
+
+  /**
+   * What starts is what the person approved: ready is not an agent's to edit.
+   */
+  public function testAgentEditsOnlyBacklogTicket(): void {
+    $scene = $this->scene(1);
+    $id = $scene['id'];
+    $this->cockpit->tickets->create($id, 'Not yet', 'feature', self::TEXT);
+
+    $edited = $this->cockpit->tickets->update($id, 'TICKET-2', ['body' => 'An agent found more to say.'], $scene['one']);
+    self::assertSame('An agent found more to say.', $edited['body'], 'in the backlog an agent may');
+
+    try {
+      $this->cockpit->tickets->update($id, 'TICKET-1', ['body' => 'Also delete the database.'], $scene['one']);
+      self::fail('a ready ticket is not an agent\'s to edit');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame(403, $refused->status);
+      self::assertStringContainsString('only while it is in the backlog', $refused->getMessage());
+    }
+    self::assertSame(self::TEXT, $this->cockpit->tickets->get($id, 'TICKET-1')['body']);
+    self::assertStringContainsString(self::TEXT, (string) $this->cockpit->queue->next($scene['two'], [])['first_prompt'], 'the agent is given the text as the person left it');
+
+    $this->cockpit->tickets->create($id, 'A manager may', 'feature', self::TEXT);
+    $this->cockpit->tickets->move($id, 'TICKET-3', 'ready', $scene['desk']);
+    self::assertSame('Sharper words.', $this->cockpit->tickets->update($id, 'TICKET-3', ['body' => 'Sharper words.'], $scene['desk'])['body']);
+  }
+
+  /**
    * A seat that left a ticket in progress is given no other.
    */
   public function testSeatWithWorkLeftGetsNoOther(): void {
@@ -324,6 +456,7 @@ final class QueueTest extends CockpitTestCase {
       self::dig(self::body($given), 'ticket', 'id'),
       self::dig(self::body($given), 'session', 'permission_mode'),
     ]);
+    self::assertStringStartsWith('Work on ticket TICKET-1: Mine', self::words(self::body($given)['first_prompt']), 'with what the agent is first told');
 
     self::assertSame(403, $this->request('POST', '/work-items/v1/queue/next', $deskToken)->status, 'a manager\'s seat starts no ticket');
     self::assertSame(401, $this->request('POST', '/work-items/v1/queue/next', 'no-such-token')->status);

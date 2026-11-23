@@ -66,6 +66,24 @@ export async function look({ cockpit, fit, wanted, session, about = {} }) {
   return given;
 }
 
+// What the agent is first told, when neither the person who started the
+// supervisor nor the cockpit said: for a cockpit older than the setting. It
+// names no command and no path, as the cockpit's own words do not.
+export const FIRST_WORDS = 'Work on ticket {ticket}: {title}\n\n{body}\n\nBefore you change anything, read what this project says about how work is done here (AGENTS.md or CLAUDE.md in the checkout) and follow it. If the project uses droost, start its workflow for this ticket, so that the run is tied to {ticket}, and follow it through its phases. When you need a decision from a person, ask with AskUserQuestion.';
+
+// The first words for a ticket. The supervisor's own (--prompt) come before
+// the project's, which the queue gives already filled in with the ticket.
+export function firstWords({ own, given, ticket }) {
+  if (!own && typeof given === 'string' && given.trim() !== '') return given;
+  const body = String(ticket.body ?? '').trim() || 'The ticket has no text of its own: what is to be built is in its spec.';
+  return (own || FIRST_WORDS)
+    .replaceAll('{ticket}', ticket.id)
+    .replaceAll('{title}', ticket.title ?? '')
+    .replaceAll('{body}', body)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 // What a session may cost: the smaller of what the person who started the
 // supervisor said and what the project's queue says; undefined for no limit.
 export function budget(own, queues) {

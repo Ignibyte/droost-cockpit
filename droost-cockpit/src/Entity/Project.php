@@ -93,6 +93,27 @@ class Project {
   public ?\DateTimeImmutable $queueChangedAt = NULL;
 
   /**
+   * What an agent is first told when the queue gives it a ticket.
+   *
+   * NULL for the cockpit's own words (Queue::FIRST_PROMPT), so a project is
+   * never without any.
+   */
+  #[ORM\Column(type: 'text', nullable: TRUE)]
+  public ?string $firstPrompt = NULL;
+
+  /**
+   * Who last set those words.
+   */
+  #[ORM\Column(length: 190)]
+  public string $firstPromptBy = '';
+
+  /**
+   * When they did.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $firstPromptAt = NULL;
+
+  /**
    * When it was added.
    */
   #[ORM\Column]
