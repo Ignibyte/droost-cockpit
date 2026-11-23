@@ -64,7 +64,7 @@ post_install_actions:
     echo "  ddev cockpit setup      # the project, a sign-in for you, a manager's seat and an agent's seat"
     echo "  ddev cockpit open       # the cockpit's pages"
     echo "  ddev cockpit connect    # what to paste into Claude Desktop and Codex"
-    echo "  ddev cockpit-supervisor # optional: host an agent's session for each ticket handed to the agent seat"
+    echo "  ddev cockpit-supervisor # optional: host an agent's session for each ticket the queue gives the agent seat"
 
 removal_actions:
   - |
