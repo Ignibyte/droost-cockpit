@@ -8,6 +8,7 @@ use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Seats;
+use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Domain\Specs;
 use Droost\Cockpit\Domain\Tickets;
 use Droost\Cockpit\Domain\Unit;
@@ -32,6 +33,7 @@ final class Cockpit {
     public readonly Runs $runs,
     public readonly Knowledge $knowledge,
     public readonly Specs $specs,
+    public readonly Sessions $sessions,
   ) {}
 
   /**

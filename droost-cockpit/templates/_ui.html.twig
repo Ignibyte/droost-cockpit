@@ -109,3 +109,64 @@
     </div>
   </form>
 {% endmacro %}
+
+{# What an agent's session waits on a person for, with the form that answers it. #}
+{% macro request(r, back) %}
+  {% set s = r.session %}
+  <form class="card question" method="post" action="{{ path('cockpit_request_answer', {id: r.id}) }}" id="request-{{ r.id }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('request') }}">
+    <input type="hidden" name="_back" value="{{ back }}">
+    <div class="card__header">
+      <div class="card__title">
+        {{ s.project.name }}
+        {% if s.ticketKey %}· <a class="mono" href="{{ path('cockpit_ticket', {project: s.project.slug, key: s.ticketKey}) }}">{{ s.ticketKey }}</a>{% endif %}
+        <span class="badge badge--{{ r.kind == 'approval' ? 'warn' : 'waiting' }}">{{ r.kind == 'approval' ? 'approval' : 'question' }}</span>
+      </div>
+      <div class="card__actions muted"><a href="{{ path('cockpit_session', {id: s.id}) }}">{{ s.seat.name }}'s session</a> · asked {{ r.askedAt|ago }}</div>
+    </div>
+    <div class="card__body stack">
+      {% if r.kind == 'approval' %}
+        <div class="question__text">
+          <p><strong>{{ r.title ?: 'The agent wants to use ' ~ r.tool }}</strong></p>
+          {% if r.summary %}<pre class="code-block">{{ r.summary }}</pre>{% endif %}
+          {% if r.reason %}<p class="muted">{{ r.reason }}</p>{% endif %}
+        </div>
+        <div class="field">
+          <label class="field__label" for="message-{{ r.id }}">A word to the agent (optional)</label>
+          <input class="input" id="message-{{ r.id }}" name="message">
+        </div>
+        <div class="form__actions btn-group">
+          <button class="btn btn--primary" type="submit" name="decision" value="allow">Allow this once</button>
+          <button class="btn btn--danger" type="submit" name="decision" value="deny">Deny</button>
+        </div>
+      {% else %}
+        {% for q in r.questions %}
+          {% set i = loop.index0 %}
+          <div class="stack">
+            <div class="question__text prose">{{ q.question|md }}</div>
+            {% if q.options %}
+              <div class="question__options">
+                {% for option in q.options %}
+                  <label class="option">
+                    <input type="{{ q.multiSelect ? 'checkbox' : 'radio' }}" name="answers[{{ i }}]{{ q.multiSelect ? '[]' }}" value="{{ option.label }}">
+                    <span class="option__text"><strong>{{ option.label }}</strong>{% if option.description %} <span class="muted">{{ option.description }}</span>{% endif %}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            {% endif %}
+            <div class="field">
+              <label class="field__label" for="words-{{ r.id }}-{{ i }}">{{ q.options ? 'Or in your own words' : 'Your answer' }}</label>
+              <textarea class="textarea" id="words-{{ r.id }}-{{ i }}" name="words[{{ i }}]" rows="2"></textarea>
+            </div>
+          </div>
+        {% endfor %}
+        <div class="form__actions"><button class="btn btn--primary" type="submit">Answer</button></div>
+      {% endif %}
+      <p class="field__help">Your answer goes into the agent's session as yours. droost takes it as the human's.</p>
+    </div>
+  </form>
+{% endmacro %}
+
+{# A session's state, as a badge. #}
+{% macro session_state(s) %}<span class="badge badge--{{ {starting: 'running', done: 'completed', stopped: 'reset', error: 'danger'}[s.status] ?? s.status }}">{{ s.status|label }}</span>{% endmacro %}
+

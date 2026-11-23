@@ -1,0 +1,150 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% set here = path('cockpit_session', {id: session.id}) %}
+{% block title %}{{ session.title }}{% endblock %}
+{% block subtitle %}{{ ui.session_state(session) }} <a href="{{ path('cockpit_agent', {name: session.seat.name}) }}">{{ session.seat.name }}</a>{% if session.ticketKey %} on <a class="mono" href="{{ path('cockpit_ticket', {project: session.project.slug, key: session.ticketKey}) }}">{{ session.ticketKey }}</a>{% endif %} · {{ session.project.name }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_agents') }}">Agents</a><a href="{{ path('cockpit_agent', {name: session.seat.name}) }}">{{ session.seat.name }}</a><span>Session {{ session.id }}</span>{% endblock %}
+{% block actions %}
+  {% if session.isOpen %}
+    {% if session.status != 'paused' %}
+      <form method="post" action="{{ path('cockpit_session_command', {id: session.id}) }}"><input type="hidden" name="_token" value="{{ csrf_token('session') }}"><input type="hidden" name="type" value="pause"><button class="btn" type="submit" data-confirm="Pause this session, to work in it by hand?">{{ icons.icon('pause') }} Pause</button></form>
+    {% endif %}
+    <form method="post" action="{{ path('cockpit_session_command', {id: session.id}) }}"><input type="hidden" name="_token" value="{{ csrf_token('session') }}"><input type="hidden" name="type" value="stop"><button class="btn btn--danger" type="submit" data-confirm="Stop this session? It cannot be started again.">Stop</button></form>
+  {% endif %}
+{% endblock %}
+{% block body %}
+  <div class="grid grid--side" id="session" data-refresh="5">
+    <div class="stack">
+      {% for r in open %}{{ ui.request(r, here) }}{% endfor %}
+
+      {% if session.status == 'paused' %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">Paused: it is yours</div></div>
+          <div class="card__body stack">
+            <p>The agent has let go of the session. Work in it by hand on <strong>{{ session.host ?: 'its machine' }}</strong>, with everything it did in front of you:</p>
+            {% if session.breakGlass %}
+              <div class="row"><code class="code mono" id="break-glass">{{ session.breakGlass }}</code> <button class="btn btn--small" type="button" data-copy="#break-glass">Copy</button></div>
+            {% else %}
+              <p class="muted">The supervisor has not said how yet.</p>
+            {% endif %}
+            <p class="field__help">When you are done, leave that session and press <em>Hand it back</em>. Say what you changed, so the agent starts from it.</p>
+            <form class="form" method="post" action="{{ path('cockpit_session_command', {id: session.id}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('session') }}"><input type="hidden" name="type" value="resume">
+              <div class="field"><label class="field__label" for="resume-text">What you changed</label><textarea class="textarea" id="resume-text" name="text" rows="2"></textarea></div>
+              <div class="form__actions"><button class="btn btn--primary" type="submit">Hand it back</button></div>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+
+      {% if session.report %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">Report</div></div>
+          <div class="card__body prose">{{ session.report|md }}</div>
+        </div>
+      {% endif %}
+
+      <div class="card">
+        <div class="card__header"><div class="card__title">Journal</div><div class="card__actions muted">in plain words, newest first</div></div>
+        <div class="card__body">
+          {% if journal %}
+            <div class="timeline">
+              {% for entry in journal %}
+                <div class="timeline__item timeline__item--{{ entry.kind in ['problem', 'needs-you'] ? 'note' : (entry.kind in ['decision', 'done'] ? 'moved' : 'comment') }}">
+                  <div class="timeline__time" title="{{ entry.at|when }}">{{ entry.at|ago }}</div>
+                  <div class="timeline__actor"><span class="badge badge--{{ {problem: 'danger', 'needs-you': 'waiting', workaround: 'warn', decision: 'info', done: 'ok'}[entry.kind] ?? 'muted' }}">{{ entry.kind|replace({'-': ' '}) }}</span></div>
+                  <div class="timeline__body">{{ entry.body }}</div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            {{ ui.empty('Nothing written yet.', session.lastText ? 'The agent last said: ' ~ session.lastText|slice(0, 300) : '') }}
+          {% endif %}
+        </div>
+      </div>
+
+      {% if session.isOpen and session.status != 'paused' %}
+        <form class="card form" method="post" action="{{ path('cockpit_session_command', {id: session.id}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('session') }}"><input type="hidden" name="type" value="message">
+          <div class="card__header"><div class="card__title">Say something to the agent</div></div>
+          <div class="card__body stack">
+            <div class="field"><label class="visually-hidden" for="message">Message</label><textarea class="textarea" id="message" name="text" rows="2" required></textarea><div class="field__help">It reads this at its next turn. To answer what it asked, use the question above.</div></div>
+            <div class="form__actions"><button class="btn" type="submit">Send</button></div>
+          </div>
+        </form>
+      {% endif %}
+
+      <div class="card">
+        <div class="card__header"><div class="card__title">What it did</div><div class="card__actions muted">{{ events|length }} lines, newest first</div></div>
+        <div class="card__body">
+          <details{{ journal ? '' : ' open' }}>
+            <summary class="muted">step by step</summary>
+            <div class="timeline">
+              {% for event in events %}
+                <div class="timeline__item timeline__item--{{ event.kind == 'person' ? 'moved' : 'event' }}">
+                  <div class="timeline__time" title="{{ event.at|when }}">{{ event.at|ago }}</div>
+                  <div class="timeline__actor mono">{{ event.kind == 'person' ? 'a person' : event.kind|replace({'_': ' '}) }}</div>
+                  <div class="timeline__body">{{ event.body }}</div>
+                </div>
+              {% endfor %}
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <aside class="stack">
+      <div class="card">
+        <div class="card__header"><div class="card__title">This session</div></div>
+        <div class="card__body">
+          <dl class="meta">
+            <div class="meta__row"><dt>State</dt><dd>{{ ui.session_state(session) }}</dd></div>
+            <div class="meta__row"><dt>Supervisor</dt><dd title="{{ session.heartbeatAt|when }}">{% if session.isOpen %}synced {{ session.heartbeatAt|ago }}{% else %}ended {{ session.endedAt|ago }}{% endif %}</dd></div>
+            <div class="meta__row"><dt>Machine</dt><dd>{{ session.host ?: '—' }}</dd></div>
+            <div class="meta__row"><dt>Works in</dt><dd class="mono">{{ session.cwd ?: '—' }}</dd></div>
+            <div class="meta__row"><dt>Started</dt><dd title="{{ session.startedAt|when }}">{{ session.startedAt|ago }}</dd></div>
+            <div class="meta__row"><dt>Turns</dt><dd>{{ session.turns }}</dd></div>
+            <div class="meta__row"><dt>Cost</dt><dd>${{ session.costUsd|number_format(2) }}{% if session.narratorCostUsd > 0 %} <span class="muted">+ ${{ session.narratorCostUsd|number_format(3) }} for the journal</span>{% endif %}</dd></div>
+            <div class="meta__row"><dt>A person stepped in</dt><dd>{{ session.interventions }} time{{ session.interventions == 1 ? '' : 's' }}</dd></div>
+          </dl>
+        </div>
+      </div>
+      {% if session.isOpen and session.status != 'paused' %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">How it works</div></div>
+          <div class="card__body stack">
+            <form class="form form--inline" method="post" action="{{ path('cockpit_session_command', {id: session.id}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('session') }}"><input type="hidden" name="type" value="mode">
+              <label for="mode">Approvals</label>
+              <select class="select" id="mode" name="mode">
+                {% for mode, words in {auto: 'auto: asks only for what looks risky', default: 'default: asks for all the project does not allow', acceptEdits: 'accept edits: file changes need no asking'} %}<option value="{{ mode }}"{{ session.permissionMode == mode ? ' selected' }}>{{ words }}</option>{% endfor %}
+              </select>
+              <button class="btn btn--small" type="submit">Set</button>
+            </form>
+            <form class="form form--inline" method="post" action="{{ path('cockpit_session_command', {id: session.id}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('session') }}"><input type="hidden" name="type" value="model">
+              <label for="model">Model</label>
+              <input class="input mono" id="model" name="model" value="{{ session.model }}" size="18">
+              <button class="btn btn--small" type="submit">Set</button>
+            </form>
+            <p class="field__help">No setting lets it skip permissions. What the project's own settings do not allow comes here as an approval.</p>
+          </div>
+        </div>
+      {% endif %}
+      {% if answered %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">Asked and answered</div></div>
+          <div class="card__body stack">
+            {% for r in answered|slice(0, 12) %}
+              <div class="stack">
+                <div>{% if r.kind == 'approval' %}{{ r.title ?: r.tool }}{% if r.summary %} <span class="mono muted">{{ r.summary|slice(0, 80) }}</span>{% endif %}{% else %}{{ (r.questions[0].question ?? '')|split("\n")|first|slice(0, 160) }}{% endif %}</div>
+                <div class="muted">{% if r.status == 'withdrawn' %}withdrawn{% else %}<strong>{{ r.kind == 'approval' ? (r.decision == 'allow' ? 'allowed' : 'denied') : r.answers|join(' / ') }}</strong>{% if r.message %} ({{ r.message }}){% endif %} — {{ r.answeredBy }}{{ r.answeredByPerson ? '' : ' (a seat)' }}, {{ r.takenAt ? 'taken by the agent' : 'not yet taken' }}{% endif %}</div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    </aside>
+  </div>
+{% endblock %}

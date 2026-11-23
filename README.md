@@ -26,7 +26,7 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              29 tools, 4 prompts, the projects' documents         │
+   │  /mcp              34 tools, 4 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
    │                    questions, specs, knowledge, documents, diffs        │
@@ -74,7 +74,8 @@ What the add-on adds to the project:
 | `droost-cockpit-db` | a MySQL 8.4 container with its own volume, `droost-cockpit-db-<project>` |
 | `https://<project>.ddev.site:8787` | the cockpit, through ddev's router (`http://droost-cockpit:8787` from the web container) |
 | `ddev cockpit …` | the cockpit's command |
-| `ddev cockpit-runner …` | optional: starts an agent for each ticket handed to the agent seat (below) |
+| `ddev cockpit-supervisor …` | optional: hosts an agent's session for each ticket handed to the agent seat (below) |
+| `ddev cockpit-runner …` | optional: the plain version, for any command |
 | `.ddev/droost-cockpit/` | the cockpit's code, `extensions/` (yours), and `seat.env` (ignored by git) with the agent seat's token |
 
 The cockpit has a database of its own, and not a schema in the project's
@@ -90,8 +91,8 @@ files out and keeps the database volume.
 | Page | What a person does there |
 |---|---|
 | **Dashboard** | sees every project's queue, the questions waiting, the runs under way, the agents, and what happened lately |
-| **Questions** | answers what agents asked: an option, or their own words. The answer is recorded as a person's |
-| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its runs; makes a seat and gets its token, once |
+| **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs |
+| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop; makes a seat and gets its token, once |
 | **Activity** | reads the two logs: what happened to tickets, and the run events |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, comments, sees its runs, its diff and its history |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record |
@@ -221,6 +222,7 @@ starts.
 | Tickets | `ticket_list`, `ticket_get`, `ticket_mine`, `ticket_diff` | `ticket_create`, `ticket_update`, `ticket_comment`, `ticket_claim`, `ticket_release`, `ticket_move`\*, `ticket_assign`\* |
 | Runs | `run_list`, `run_get` | |
 | Questions | `question_list` | `question_answer`\* |
+| Sessions | `session_list`, `session_get`, `request_list` | `session_command`\*, `request_answer`\* (off unless the cockpit allows a seat to answer) |
 | Specs | `spec_list`, `spec_get` | `spec_save`, `spec_mark`\* |
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
 
@@ -240,7 +242,8 @@ move` is refused ("move tickets in the cockpit"), and every event a run
 writes is posted here.
 
 Eight routes under `/work-items/v1` are this cockpit's own, which `/v1`
-allows a server to add:
+allows a server to add (and four more for the supervisor, in
+[docs/supervisor-api.md](docs/supervisor-api.md)):
 
 | Method | Path | |
 |---|---|---|
@@ -253,39 +256,74 @@ allows a server to add:
 | POST | `/answers/{id}/delivered` | the project took one |
 | PUT | `/documents` | `{"documents": [{"path", "body"}], "prune"}`: the project's own files |
 
-## Start an agent for a ticket (optional)
+## Host an agent's session: the supervisor
 
-A manager hands a ticket to a seat. An agent already in that seat sees it
-(`ticket_mine`). To have one started instead, a person runs the runner in a
-terminal on the machine where the agent's command is, and keeps it open:
+A manager hands a ticket to a seat. To have an agent work it under the
+cockpit's eye, a person runs the supervisor in a terminal on the machine
+where the `claude` command is signed in, and keeps it open:
 
 ```bash
-ddev cockpit-runner --command='claude -p "Build ticket {ticket} with droost."'
+ddev cockpit-supervisor
 ```
 
-It sits in the project's agent seat (run one runner for a seat, not two),
-takes the ready tickets handed to that seat one at a time, and runs the command for each, in the project's
-directory. It says what it is doing each tick, and sends the diff when a
-command ends. It moves nothing: the agent runs droost, and the run moves the
-ticket. A ticket that is still `ready` when its command ends started no
-run, so the runner lets go of it, with why.
+For each ready ticket handed to the project's agent seat it opens a Claude
+Code session in the project's directory, through the Claude Agent SDK, and
+syncs it with the cockpit every second or two. It dials in to the cockpit
+and needs no inbound port, so the same command works against a cockpit on
+another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
+--dir=…`; it needs Node 22 and `npm install --omit=dev` in `supervisor/`).
 
-With `--answer-command` it also passes on the answers people gave on the
-Questions page: it runs that command with the answer as one argument,
-marks the answer taken when the command succeeds, and runs the ticket's
-command again so the agent goes on. Only a person's answers, unless
-`--answers=any`. Under ddev give it as
-`--answer-command='ddev exec --raw -- droost workflow:answer {answer}'`:
-without `--raw`, ddev passes the line through a second shell, which would
-read a person's answer as shell. droost decides what it takes: for a hold that waits on a
-human it refuses an answer from a program today (see
-[What is not built](#what-is-not-built)), and the answer then stays
-waiting.
+- **What the agent asks its human appears on the Questions page.** A
+  question with its options, word for word, or a step that needs approval. A
+  person answers there, and the supervisor hands the answer back as the
+  result of the agent's own question. That is where droost takes a human's
+  answer from, so **a hold in a run is released by a click**, and nothing an
+  agent says is taken for the person's word.
+- **Only a person signed in answers**, unless the cockpit is told a
+  manager's seat may too (`COCKPIT_SEATS_MAY_ANSWER=1`). An agent's seat
+  never may.
+- **What an unattended agent may do** is what the project's own Claude Code
+  settings allow, plus what the mode clears: `auto` (the default) asks for
+  what looks risky, `default` asks for everything else, `acceptEdits` lets
+  file changes through. There is no mode that skips permissions. Whatever is
+  not allowed becomes an approval on the Questions page.
+- **Take it over by hand.** *Pause* on the session's page makes the agent let
+  go. The page then shows the command to work in that very session
+  (`claude --resume …`), and *Hand it back* returns it to the agent with what
+  you changed.
+- **The journal** says what the agent is doing in plain words, two or three
+  sentences at a time, written by a small separate model call
+  (`--no-narrator` turns it off). The session's page also shows each step in
+  a line, what a person did, the cost, and a report when it ends. A tool
+  call's input is never sent to the cockpit, beyond the line that names it.
+- **It will not spend a workflow's attempts on nothing**: a gate run with
+  nothing changed since the last one is refused. `--max-cost=USD` pauses a
+  session that has cost that much.
 
-The command is the person's, and so is what it lets the agent do. The
-runner needs only PHP on that machine
-(`php .ddev/droost-cockpit/bin/cockpit-runner --help` for a cockpit that is
-not under ddev).
+`--once`, `--ticket=ID`, `--mode`, `--model`, `--prompt` and the rest are in
+`--help`. [docs/supervisor-api.md](docs/supervisor-api.md) is the contract
+between it and the cockpit.
+
+### Or run any command for a ticket: the runner
+
+`ddev cockpit-runner --command='…'` is the plain version, for an agent that
+is not Claude Code, or a script. It needs only PHP on that machine.
+
+```bash
+ddev cockpit-runner --command='codex exec "Build ticket {ticket} with droost."'
+```
+
+It sits in the project's agent seat (run one runner or supervisor for a
+seat, not two), takes the ready tickets handed to that seat one at a time,
+and runs the command for each, in the project's directory. It says what it
+is doing each tick and sends the diff when a command ends. It moves nothing:
+the agent runs droost, and the run moves the ticket. A ticket that is still
+`ready` when its command ends started no run, so it lets go of it. It cannot
+relay a question: with `--answer-command` it passes a person's answer to a
+command of yours (under ddev:
+`--answer-command='ddev exec --raw -- droost workflow:answer {answer}'`;
+without `--raw`, ddev would read the answer as shell), and droost refuses
+that for a hold that waits on a human.
 
 ## Run it on its own
 
@@ -341,14 +379,11 @@ The tests empty the `cockpit_test` database and nothing else. Set
 
 ## What is not built
 
-- **Releasing a run's hold from the Questions page.** An answer given
-  there is recorded as a person's and served at `/answers`. droost does not
-  fetch it, and for a hold that waits on a human droost takes the answer
-  only from its own session dialog or the operator's terminal, so today the
-  person still answers there for such a run (the cockpit then shows the
-  question as answered). `docs/design.md` says what change in droost would
-  let it take the cockpit's answer.
-- **A real agent started by the runner** through a whole ticket.
+- **A whole droost run under the supervisor.** One live session was run
+  through it, with a question and an approval answered on the Questions
+  page. A full ticket through droost's phases to review has not been.
+- **Other agents under the supervisor.** It hosts Claude Code. Codex and
+  others go through the runner, which cannot relay a question.
 - **Sign-in for Claude's custom connectors** (OAuth). Bearer tokens only.
 - **More than a name and a password** for people: no single sign-on, no
   password reset by mail, no per-project permissions (a person signed in

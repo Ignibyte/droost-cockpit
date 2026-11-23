@@ -191,4 +191,41 @@ final class WorkItemsController {
     return new JsonResponse(['documents' => count($paths), 'changed' => $changed, 'removed' => $removed]);
   }
 
+  /**
+   * POST /sessions: a supervisor opens an agent's session.
+   */
+  #[Route('/sessions', methods: ['POST'])]
+  public function sessionOpen(Request $request): JsonResponse {
+    $seat = $this->gate->seat($request);
+    return new JsonResponse(['session' => $this->cockpit->sessions->open($seat, Json::object($request->getContent()))], 201);
+  }
+
+  /**
+   * GET /sessions[?status=open]: the seat's own sessions.
+   */
+  #[Route('/sessions', methods: ['GET'])]
+  public function sessions(Request $request): JsonResponse {
+    $seat = $this->gate->seat($request);
+    $sessions = $this->cockpit->sessions->entities($seat->projectId(), $request->query->get('status') === 'open', $seat);
+    return new JsonResponse(['sessions' => array_map($this->cockpit->sessions->shape(...), $sessions)]);
+  }
+
+  /**
+   * POST /sessions/{id}/sync: the supervisor's heartbeat, both ways.
+   */
+  #[Route('/sessions/{id}/sync', methods: ['POST'], requirements: ['id' => '\d+'])]
+  public function sessionSync(Request $request, int $id): JsonResponse {
+    $seat = $this->gate->seat($request);
+    return new JsonResponse($this->cockpit->sessions->sync($seat, $id, Json::object($request->getContent())));
+  }
+
+  /**
+   * POST /sessions/{id}/requests: the session waits on a person.
+   */
+  #[Route('/sessions/{id}/requests', methods: ['POST'], requirements: ['id' => '\d+'])]
+  public function sessionRequest(Request $request, int $id): JsonResponse {
+    $seat = $this->gate->seat($request);
+    return new JsonResponse(['request' => $this->cockpit->sessions->request($seat, $id, Json::object($request->getContent()))], 201);
+  }
+
 }

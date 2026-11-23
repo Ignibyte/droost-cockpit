@@ -150,6 +150,41 @@ written for this markup. Gin is GPL-2.0-or-later, as this is.
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
+## The supervisor
+
+The owner had built the same idea before, for a team: a control plane whose
+supervisor hosts each agent's Claude Code session through the Agent SDK.
+Read on 2026-11-22, it settled what the first two versions here had left
+open, and this takes its design (not its code):
+
+- **An answer reaches a run through the session's own dialog.** The SDK's
+  `canUseTool` fires for the agent's `AskUserQuestion` and for any step the
+  project's settings do not allow. The supervisor raises it, waits, and
+  returns the person's answer as that tool's result. droost already takes a
+  human's answer from the session's dialog, so droost needs no change.
+- **What an unattended agent may do** is the project's own allow rules and a
+  permission mode that still asks; never one that skips permissions.
+- **Break glass**: pause releases the session, a person works in it with
+  `claude --resume`, and resume hands it back.
+- **A journal in plain words**, a report, the cost, and how often a person
+  was needed.
+- **A guard against blind retries** of a gate run.
+
+What is different here, on purpose:
+
+| The earlier control plane | The cockpit |
+|---|---|
+| State in local files; one person's machine | State in the cockpit's database; the supervisor dials in over HTTP, from the same machine or another |
+| Answers and approvals from the command line; the web page may not reach an agent | Answers and approvals on a page, by a person signed in, from anywhere |
+| "Relay, don't decide" is an instruction to the model that relays | Only a person signed in may answer, unless the cockpit is told otherwise: the rule is the code's |
+| A tool call's input is kept in the run's files | Only the one line that names a step leaves the agent's machine |
+| A run over its budget is something a person notices | `--max-cost` pauses the session for a person |
+
+Carried over as ideas and not built yet: a queue with an order and limits, a
+check that a ticket and its checkout are ready before a run starts, noticing
+a run that is stuck, and letting the cockpit itself answer a question whose
+answer is a fact on record.
+
 ## Two moves the Drupal cockpit did not have
 
 `ready` to `backlog`, and `in_progress` to `ready`. Without the second a
@@ -158,21 +193,12 @@ queue.
 
 ## The owner's to decide
 
-1. **How an answer reaches a run.** A person's answer on the Questions page
-   is recorded as a person's and served at `/answers` with `by_person`.
-   droost does not fetch it. And droost, rightly, refuses an answer from a
-   program for a hold that waits on a human (`workflow:answer` takes the
-   human's answer from the session's own dialog or from the operator's
-   terminal: "the agent's own words are never the answer"). So for a run a
-   person leads, an answer given here cannot release the hold today, whoever
-   carries it. What would close it is a third source in droost/workflow
-   beside the dialog and the terminal: droost asks the cockpit itself, with
-   the project's seat token, for the answer to that question, and takes it
-   when the cockpit says a person signed in gave it. Then nothing the agent
-   says is trusted, as now. That changes what droost counts as a person's
-   word, so it is the owner's; it was not made here. The runner's
-   `--answer-command` passes answers on for the runs droost does let a
-   program answer.
+1. **Whether a manager's seat may answer for the person.** How an answer
+   reaches a run is settled (see *The supervisor*, below): through the
+   agent's own session. What is left is who may give it. Here only a person
+   signed in may, by default; `COCKPIT_SEATS_MAY_ANSWER=1` lets a desktop
+   app in a manager's seat relay the person's answer, which then rests on
+   the model doing as it is told.
 2. **Starting agents.** The runner runs whatever command it is given.
    Whether a command should ship as the default, and with which
    permissions, is not decided here.

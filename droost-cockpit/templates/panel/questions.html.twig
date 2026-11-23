@@ -4,8 +4,16 @@
     <div class="card__title">Waiting on you</div>
     <div class="card__actions"><a href="{{ path('cockpit_questions') }}">All questions</a></div>
   </div>
-  {% if questions %}
+  {% if questions or requests %}
     <div class="card__body stack">
+      {% for r in requests|slice(0, 5) %}
+        <div class="row">
+          <span class="badge badge--{{ r.kind == 'approval' ? 'warn' : 'waiting' }}">{{ r.kind }}</span>
+          <a href="{{ path('cockpit_questions') }}#request-{{ r.id }}" class="truncate">{{ r.kind == 'approval' ? (r.title ?: r.tool ~ ' ' ~ r.summary) : (r.questions[0].question ?? '')|split("\n")|first|slice(0, 110) }}</a>
+          <span class="spacer"></span>
+          <span class="muted nowrap">{{ r.session.project.slug }}{% if r.session.ticketKey %} · {{ r.session.ticketKey }}{% endif %} · {{ r.askedAt|ago }}</span>
+        </div>
+      {% endfor %}
       {% for q in questions|slice(0, 5) %}
         {% set ticket = cockpit_ticket_of(q) %}
         <div class="row">

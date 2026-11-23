@@ -123,4 +123,25 @@ final class Args {
     return $object;
   }
 
+  /**
+   * A list of strings, or an empty list when the argument is not given.
+   *
+   * @return list<string>
+   *   The strings.
+   */
+  public function strings(string $name): array {
+    $value = $this->values[$name] ?? [];
+    if (!is_array($value)) {
+      throw CockpitError::invalid(sprintf('%s is a list of strings.', $name));
+    }
+    $strings = [];
+    foreach ($value as $one) {
+      if (!is_string($one)) {
+        throw CockpitError::invalid(sprintf('%s is a list of strings.', $name));
+      }
+      $strings[] = $one;
+    }
+    return $strings;
+  }
+
 }

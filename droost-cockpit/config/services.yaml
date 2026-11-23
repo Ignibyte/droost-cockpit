@@ -3,6 +3,7 @@
 
 parameters:
     env(COCKPIT_PROJECT_DIR): ''
+    env(COCKPIT_SEATS_MAY_ANSWER): '0'
     # A project's checkout, when the cockpit can read one; '' for none.
     cockpit.project_dir: '%env(COCKPIT_PROJECT_DIR)%'
 
@@ -12,6 +13,9 @@ services:
         autoconfigure: true
         bind:
             string $projectDir: '%cockpit.project_dir%'
+            # Whether a manager's seat (a desktop app) may answer what an
+            # agent's session asks its human. Off: only a person signed in.
+            bool $seatsMayAnswer: '%env(bool:COCKPIT_SEATS_MAY_ANSWER)%'
 
     Droost\Cockpit\:
         resource: '../src/'

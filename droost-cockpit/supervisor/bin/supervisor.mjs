@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+// The Droost Cockpit's supervisor: hosts an agent's Claude Code session on
+// this machine and dials in to the cockpit. Run it where the agent works, in
+// a terminal you keep open.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { Cockpit } from '../lib/cockpit.mjs';
+import { MODES, SupervisedSession } from '../lib/session.mjs';
+
+const HELP = `cockpit-supervisor --url=<the cockpit> --token-file=<file> [options]
+
+Sits in an agent's seat. For each ready ticket handed to that seat it opens a
+Claude Code session in the project's directory and works the ticket. What the
+agent asks its human, and each step that needs approval, appears on the
+cockpit's Questions page; the answer given there goes back into the session.
+
+  --url=…             the cockpit, e.g. https://cockpit.example or http://my-site.ddev.site:8786
+  --token-file=…      a file holding DROOST_COCKPIT_TOKEN=<the seat's token>
+  --dir=…             the project's checkout (default: here)
+  --prompt='…'        what the agent is first told; {ticket} and {title} are filled in
+  --ticket=ID         work this one ticket (it has to be handed to the seat)
+  --mode=auto         approvals: auto (asks for what looks risky), default (asks for
+                      everything the project's settings do not allow) or acceptEdits.
+                      There is no mode that skips permissions.
+  --model=…           the agent's model (default: the Claude Code default)
+  --max-cost=USD      pause a session whose work has cost this much
+  --no-narrator       no plain-words journal (it is a small extra model call)
+  --narrator-model=…  default haiku
+  --idle-minutes=240  end a session this long after its last turn
+  --interval=20       seconds between looks for a ticket
+  --once              work one ticket and exit (1 when there was none)
+  --help
+`;
+
+const options = {};
+for (const arg of process.argv.slice(2)) {
+  const match = /^--([a-z][a-z-]*)(?:=([\s\S]*))?$/.exec(arg);
+  if (!match) {
+    console.error(`cockpit-supervisor does not take "${arg}".\n\n${HELP}`);
+    process.exit(2);
+  }
+  options[match[1]] = match[2] ?? '1';
+}
+if (options.help) {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+const fail = (line) => {
+  console.error(`cockpit-supervisor: ${line}`);
+  process.exit(2);
+};
+if (!options.url) fail('name the cockpit: --url=…');
+const mode = options.mode ?? 'auto';
+if (!MODES.includes(mode)) fail(`--mode is ${MODES.join(', ')}. There is no mode that skips permissions.`);
+
+let token = process.env.DROOST_COCKPIT_TOKEN ?? '';
+if (options['token-file']) {
+  let text = '';
+  try {
+    text = fs.readFileSync(options['token-file'], 'utf8');
+  } catch {
+    fail(`could not read ${options['token-file']}. Under ddev, run: ddev cockpit setup`);
+  }
+  token = (/^DROOST_COCKPIT_TOKEN=(.+)$/m.exec(text)?.[1] ?? text).trim();
+}
+if (!token) fail('no token: give --token-file=…, or set DROOST_COCKPIT_TOKEN.');
+
+const cwd = path.resolve(options.dir ?? process.cwd());
+if (!fs.existsSync(cwd)) fail(`${cwd} is not there.`);
+const promptTemplate = options.prompt
+  ?? 'Build ticket {ticket} ("{title}") with droost: run `droost workflow:run --ticket={ticket}` and follow the workflow through its phases. When it needs a decision from a person, ask with AskUserQuestion.';
+const interval = Math.max(2, Number(options.interval ?? 20)) * 1000;
+const say = (line) => process.stdout.write(`${new Date().toTimeString().slice(0, 8)} ${line}\n`);
+
+const which = spawnSync('/bin/sh', ['-lc', 'command -v claude']);
+const claudePath = which.status === 0 ? which.stdout.toString().trim() : undefined;
+if (!claudePath) fail('the claude command is not on this machine\'s PATH. The supervisor runs sessions with it, signed in as you.');
+
+const { query } = await import('@anthropic-ai/claude-agent-sdk').catch(() => fail('the Agent SDK is not installed here: run `npm install --omit=dev` in the supervisor\'s folder.'));
+const cockpit = new Cockpit(options.url, token);
+
+let seat;
+try {
+  seat = await cockpit.seat();
+} catch (err) {
+  fail(err.status === 401 ? 'the cockpit does not know this token.' : err.message);
+}
+if (seat.role !== 'agent') fail(`the seat ${seat.name} is a ${seat.role}'s: a supervisor sits in an agent's seat.`);
+say(`In the seat ${seat.name} at ${options.url}, working in ${cwd}.`);
+
+// A supervisor that restarts finds the sessions its last life left open, and
+// closes them: nothing hosts them any more.
+for (const left of await cockpit.openSessions().catch(() => [])) {
+  const line = { type: 'error', at: new Date().toISOString(), summary: 'Its supervisor was restarted, so the session ended.' };
+  await cockpit.sync(left.id, { status: 'stopped', events: [line] }).catch(() => {});
+}
+
+const about = { host: os.hostname(), supervisor: '0.2.0' };
+let stopping = false;
+let current = null;
+process.on('SIGINT', () => {
+  if (stopping) process.exit(130);
+  stopping = true;
+  say('Stopping: the session is being closed. Press Ctrl-C again to leave at once.');
+  current?.end('stop');
+});
+
+async function next() {
+  const ready = await cockpit.items('ready');
+  const mine = ready.filter((item) => item.assignee === seat.name && (!options.ticket || item.id === options.ticket));
+  return mine[0] ?? null;
+}
+
+for (;;) {
+  if (stopping) break;
+  let ticket = null;
+  try {
+    await cockpit.heartbeat('idle', '', about);
+    ticket = await next();
+  } catch (err) {
+    if ([401, 403].includes(err.status)) fail('the seat has been ended.');
+    say(err.message);
+  }
+  if (!ticket) {
+    if (options.once) process.exit(1);
+    await new Promise((resolve) => setTimeout(resolve, interval));
+    continue;
+  }
+  say(`${ticket.id}: opening a session for "${ticket.title}".`);
+  current = new SupervisedSession({
+    cockpit,
+    queryFn: query,
+    cwd,
+    ticket: ticket.id,
+    title: `${ticket.id} ${ticket.title}`,
+    prompt: promptTemplate.replaceAll('{ticket}', ticket.id).replaceAll('{title}', ticket.title),
+    mode,
+    model: options.model,
+    host: os.hostname(),
+    claudePath,
+    narrator: !options['no-narrator'],
+    narratorModel: options['narrator-model'] ?? 'haiku',
+    idleMs: Math.max(1, Number(options['idle-minutes'] ?? 240)) * 60_000,
+    maxCostUsd: options['max-cost'] ? Number(options['max-cost']) : undefined,
+    log: say,
+  });
+  let ended = { status: 'error' };
+  try {
+    ended = await current.run({ once: Boolean(options.once) });
+  } catch (err) {
+    say(`${ticket.id}: the session failed: ${err.message}`);
+  }
+  current = null;
+  say(`${ticket.id}: the session ended ${ended.status}${ended.headline ? `. ${ended.headline}` : ''}`);
+  // A ticket that is still ready started no run: let go of it, so it is not
+  // started again and again.
+  try {
+    const now = await cockpit.item(ticket.id);
+    if (now.status === 'ready' && now.assignee === seat.name) {
+      await cockpit.release(ticket.id, `the agent's session ended ${ended.status} and no run started`);
+      say(`${ticket.id}: no run started, so the seat let go of it.`);
+    }
+  } catch {
+    // The cockpit will show how it stands.
+  }
+  if (options.once) process.exit(ended.status === 'error' ? 1 : 0);
+}
+process.exit(0);

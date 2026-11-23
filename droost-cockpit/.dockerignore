@@ -11,3 +11,4 @@ phpunit.dist.xml
 phpstan.neon
 phpcs.xml.dist
 seat.env
+supervisor

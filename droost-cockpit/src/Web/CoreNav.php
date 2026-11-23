@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Web;
 
 use Droost\Cockpit\Domain\Runs;
+use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\NavItem;
 use Droost\Cockpit\Extension\NavProviderInterface;
@@ -14,13 +15,16 @@ use Droost\Cockpit\Extension\NavProviderInterface;
  */
 final class CoreNav implements NavProviderInterface {
 
-  public function __construct(private readonly Runs $runs) {}
+  public function __construct(
+    private readonly Runs $runs,
+    private readonly Sessions $sessions,
+  ) {}
 
   /**
    * {@inheritdoc}
    */
   public function items(?Project $project): iterable {
-    $open = count($this->runs->questionEntities(NULL, 'open'));
+    $open = count($this->sessions->waiting()) + count($this->runs->questionEntities(NULL, 'open'));
     yield new NavItem('Dashboard', 'cockpit_dashboard', [], 'dashboard', '', 0);
     yield new NavItem('Questions', 'cockpit_questions', [], 'questions', '', 10, $open > 0 ? $open : NULL, 'cockpit_question');
     yield new NavItem('Agents', 'cockpit_agents', [], 'agents', '', 20, NULL, 'cockpit_agent');

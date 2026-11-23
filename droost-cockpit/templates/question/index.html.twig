@@ -2,14 +2,15 @@
 {% import '_icons.html.twig' as icons %}
 {% import '_ui.html.twig' as ui %}
 {% block title %}Questions{% endblock %}
-{% block subtitle %}What agents have asked a person. Your answer here is recorded as yours.{% endblock %}
+{% block subtitle %}What agents wait on a person for: questions, and steps that need approval. Your answer here is recorded as yours.{% endblock %}
 {% block crumbs %}<span>Questions</span>{% endblock %}
 {% block body %}
   <div class="stack" id="questions">
+    {% for r in requests %}{{ ui.request(r, path('cockpit_questions')) }}{% endfor %}
     {% if open %}
       {% for q in open %}{{ ui.question(q, path('cockpit_questions')) }}{% endfor %}
     {% else %}
-      <div class="card"><div class="card__body">{{ ui.empty('No agent is waiting on an answer.') }}</div></div>
+      {% if not requests %}<div class="card"><div class="card__body">{{ ui.empty('No agent is waiting on an answer.') }}</div></div>{% endif %}
     {% endif %}
     {% if answered %}
       <div class="card card--flush">

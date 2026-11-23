@@ -54,6 +54,8 @@ something that was then undone.
 | `KnowledgeAdded` | an entry was written down | `entry` |
 | `SpecSaved` | a spec got a revision, or its state changed | `spec`, `revision`, `actor` |
 | `SeatReported` | a seat said what it is doing | `seat` |
+| `SessionRequested` | an agent's session waits on a person: a question, or a step that needs approval | `request` |
+| `SessionRequestAnswered` | that was answered | `request`, `actor` |
 
 `actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
 signed in, or the operator at the cockpit's own command. `isPerson()` tells

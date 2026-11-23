@@ -605,6 +605,105 @@ final class CoreTools implements ToolProviderInterface {
       },
     ];
 
+    $tools['session_list'] = [
+      'title' => 'List agent sessions',
+      'description' => 'The agent sessions a supervisor hosts: the seat, the ticket, whether each is running, waiting on a person, idle, paused or ended, what the agent last said, and what it has cost. A session that is waiting has a request a person must answer (request_list).',
+      'properties' => [
+        'project' => array_merge($project, ['description' => 'One project\'s sessions. A manager bound to no project leaves it out for every project\'s.']),
+        'open' => ['type' => 'boolean', 'description' => 'Only the ones that have not ended. Default true.'],
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $slug = $a->optionalString('project');
+        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+        return ['sessions' => array_map($c->sessions->shape(...), $c->sessions->entities($id, $a->bool('open', TRUE), NULL, NULL, 50))];
+      },
+    ];
+
+    $tools['session_get'] = [
+      'title' => 'Read an agent session',
+      'description' => 'One agent session: how it stands, its journal in plain words (the latest entries), what it waits on, and what was asked and answered before. Tell the person about a session from its journal, in two or three plain sentences.',
+      'properties' => ['session' => ['type' => 'integer', 'description' => 'The session\'s id, from session_list.']],
+      'required' => ['session'],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $session = $c->sessions->entity($a->int('session'));
+        if (!$s->mayUse($session->project->id)) {
+          throw CockpitError::notFound(sprintf('no session %d.', $a->int('session')));
+        }
+        $journal = [];
+        foreach (array_slice($c->sessions->entries($session, 'journal', 200), -20) as $entry) {
+          $journal[] = ['at' => $entry->at, 'kind' => $entry->kind, 'plain' => $entry->body];
+        }
+        return $c->sessions->shape($session) + [
+          'journal' => $journal,
+          'requests' => array_map($c->sessions->requestShape(...), $c->sessions->requests($session, 20)),
+        ];
+      },
+    ];
+
+    $tools['request_list'] = [
+      'title' => 'What sessions wait on',
+      'description' => 'What agent sessions are waiting on a person for: a question the agent asked its human, with its options, or a step that needs approval. Show each to the person word for word. On this cockpit a person answers these on its Questions page unless you are told request_answer is open to you.',
+      'properties' => ['project' => array_merge($project, ['description' => 'One project\'s. A manager bound to no project leaves it out for every project\'s.'])],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $slug = $a->optionalString('project');
+        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+        return ['requests' => array_map($c->sessions->requestShape(...), $c->sessions->waiting($id))];
+      },
+    ];
+
+    $tools['request_answer'] = [
+      'title' => 'Answer what a session waits on',
+      'description' => 'Records the person\'s answer to a session\'s request: for a question, one answer for each of its questions (an option\'s label as written, or their own words); for an approval, allow or deny. The answer goes into the agent\'s session as the human\'s, so give only what THEY said, never your own choice. Most cockpits take this only from a person on the Questions page and refuse it from a seat.',
+      'properties' => [
+        'request' => ['type' => 'integer', 'description' => 'The request\'s id, from request_list.'],
+        'answers' => [
+          'type' => 'array',
+          'items' => ['type' => 'string'],
+          'description' => 'For a question: one answer for each of its questions, in their order.',
+        ],
+        'decision' => ['type' => 'string', 'enum' => ['allow', 'deny'], 'description' => 'For an approval.'],
+        'message' => ['type' => 'string', 'description' => 'For an approval: a word to the agent.'],
+      ],
+      'required' => ['request'],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'run' => static fn (Args $a, Seat $s): array => $c->sessions->answer($a->int('request'), [
+        'answers' => $a->strings('answers'),
+        'decision' => $a->optionalString('decision') ?? '',
+        'message' => $a->optionalString('message') ?? '',
+      ], $s),
+    ];
+
+    $tools['session_command'] = [
+      'title' => 'Steer an agent session',
+      'description' => 'Asks something of an agent session, on the person\'s word: message (text the agent reads at its next turn), pause (the agent lets go, so the person can work in the session by hand; session_get then shows how), resume (hands a paused session back; text says what the person changed), stop, mode (default, acceptEdits or auto: none skips permissions) or model.',
+      'properties' => [
+        'session' => ['type' => 'integer'],
+        'type' => ['type' => 'string', 'enum' => ['message', 'pause', 'resume', 'stop', 'mode', 'model']],
+        'text' => ['type' => 'string', 'description' => 'For message and resume.'],
+        'reason' => ['type' => 'string', 'description' => 'For pause.'],
+        'mode' => ['type' => 'string', 'enum' => ['default', 'acceptEdits', 'auto']],
+        'model' => ['type' => 'string'],
+      ],
+      'required' => ['session', 'type'],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'run' => static fn (Args $a, Seat $s): array => $c->sessions->command($a->int('session'), $a->string('type'), array_filter([
+        'text' => $a->optionalString('text'),
+        'reason' => $a->optionalString('reason'),
+        'mode' => $a->optionalString('mode'),
+        'model' => $a->optionalString('model'),
+      ], static fn (?string $v): bool => $v !== NULL), $s),
+    ];
+
     return $tools;
   }
 

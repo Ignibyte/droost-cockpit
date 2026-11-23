@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#ddev-generated
+## Description: Host an agent's Claude Code session for each ticket handed to this project's agent seat
+## Usage: cockpit-supervisor [--once] [--ticket=ID] [--mode=auto|default|acceptEdits] [--model=…] [--max-cost=USD] [--prompt='…']
+## Example: "ddev cockpit-supervisor", "ddev cockpit-supervisor --ticket=TICKET-3 --once --max-cost=5"
+
+# Runs on the host, where the claude command is signed in, with the host's
+# Node. It sits in the project's agent seat (the token `ddev cockpit setup`
+# wrote) and reaches the cockpit on its plain-HTTP port, which needs no CA.
+# What the agent asks its human appears on the cockpit's Questions page.
+
+set -eu
+supervisor="${DDEV_APPROOT}/.ddev/droost-cockpit/supervisor"
+if ! command -v node >/dev/null 2>&1; then
+  echo "cockpit-supervisor needs Node 22 or later on this machine: it runs here, beside the claude command, and not in the container." >&2
+  exit 1
+fi
+if ! command -v claude >/dev/null 2>&1; then
+  echo "cockpit-supervisor runs sessions with the claude command, signed in as you, and it is not on this machine's PATH." >&2
+  exit 1
+fi
+if [ ! -d "${supervisor}/node_modules/@anthropic-ai/claude-agent-sdk" ]; then
+  echo "Installing the supervisor's one package (the Claude Agent SDK), this once."
+  (cd "${supervisor}" && npm install --omit=dev --no-audit --no-fund)
+fi
+exec node "${supervisor}/bin/supervisor.mjs" \
+  --dir="${DDEV_APPROOT}" \
+  --url="http://${DDEV_HOSTNAME%%,*}:8786" \
+  --token-file="${DDEV_APPROOT}/.ddev/droost-cockpit/seat.env" \
+  "$@"

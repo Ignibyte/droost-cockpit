@@ -63,6 +63,7 @@ final class AgentController extends WebController {
     return $this->render('agent/show.html.twig', [
       'seat' => $seat,
       'holding' => $this->cockpit->seats->holding($seat),
+      'sessions' => $this->cockpit->sessions->entities($seat->projectId(), FALSE, $seat, NULL, 15),
       'runs' => array_values(array_filter($this->cockpit->runs->entities($seat->projectId(), NULL, NULL, 200), static fn ($run): bool => $run->seat?->id === $seat->id)),
       'activity' => $this->cockpit->tickets->activity($seat->projectId(), 40, $seat),
     ]);

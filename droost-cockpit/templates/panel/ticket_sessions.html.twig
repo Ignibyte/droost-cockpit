@@ -1,0 +1,12 @@
+{% import '_ui.html.twig' as ui %}
+<div class="card">
+  <div class="card__header"><div class="card__title">Agent sessions</div></div>
+  <div class="card__body stack">
+    {% for s in sessions %}
+      <div class="stack">
+        <div class="row">{{ ui.session_state(s) }} <a href="{{ path('cockpit_session', {id: s.id}) }}">{{ s.seat.name }}</a> <span class="spacer"></span> <span class="muted">{{ s.isOpen ? s.heartbeatAt|ago : s.endedAt|ago }}</span></div>
+        {% if s.headline %}<div class="muted">{{ s.headline }}</div>{% elseif s.lastText %}<div class="muted">{{ s.lastText|slice(0, 160) }}</div>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</div>

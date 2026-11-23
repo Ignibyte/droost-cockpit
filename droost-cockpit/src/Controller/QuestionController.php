@@ -20,6 +20,7 @@ final class QuestionController extends WebController {
   public function index(): Response {
     $answered = $this->cockpit->runs->questionEntities(NULL, 'answered');
     return $this->render('question/index.html.twig', [
+      'requests' => $this->cockpit->sessions->waiting(),
       'open' => $this->cockpit->runs->questionEntities(NULL, 'open'),
       'answered' => array_slice(array_reverse($answered), 0, 30),
     ]);

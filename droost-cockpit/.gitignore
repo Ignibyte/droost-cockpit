@@ -12,3 +12,4 @@
 # The agent seat's token, written by `ddev cockpit setup`.
 seat.env
 /public/_shots/
+/supervisor/node_modules/

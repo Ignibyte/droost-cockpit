@@ -33,6 +33,8 @@ final class ExtensionController extends WebController {
     'KnowledgeAdded',
     'SpecSaved',
     'SeatReported',
+    'SessionRequested',
+    'SessionRequestAnswered',
   ];
 
   /**

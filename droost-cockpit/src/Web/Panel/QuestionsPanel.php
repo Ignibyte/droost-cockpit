@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Web\Panel;
 
 use Droost\Cockpit\Domain\Runs;
+use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
 use Twig\Environment;
@@ -17,6 +18,7 @@ final class QuestionsPanel implements DashboardPanelInterface {
   public function __construct(
     private readonly Environment $twig,
     private readonly Runs $runs,
+    private readonly Sessions $sessions,
   ) {}
 
   /**
@@ -44,7 +46,10 @@ final class QuestionsPanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function render(?Project $project): string {
-    return $this->twig->render('panel/questions.html.twig', ['questions' => $this->runs->questionEntities($project?->id, 'open')]);
+    return $this->twig->render('panel/questions.html.twig', [
+      'requests' => $this->sessions->waiting($project?->id),
+      'questions' => $this->runs->questionEntities($project?->id, 'open'),
+    ]);
   }
 
 }

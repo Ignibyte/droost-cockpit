@@ -1,0 +1,14 @@
+{
+  "name": "droost-cockpit-supervisor",
+  "version": "0.2.0",
+  "description": "Hosts an agent's Claude Code session and dials in to the Droost Cockpit: questions and approvals go to a person there, and their answers come back into the session.",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "type": "module",
+  "bin": { "cockpit-supervisor": "bin/supervisor.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/" },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.314"
+  }
+}

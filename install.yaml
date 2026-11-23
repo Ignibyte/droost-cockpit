@@ -21,7 +21,7 @@ pre_install_actions:
     # brings is removed here and copied fresh below. seat.env (the agent
     # seat's token) and extensions/ (the project's own) are not touched.
     if [ -n "${DDEV_APPROOT:-}" ] && [ -d "${DDEV_APPROOT}/.ddev/droost-cockpit" ]; then
-      for part in bin config docker migrations public src templates; do
+      for part in bin config docker migrations public src templates supervisor/bin supervisor/lib; do
         rm -rf "${DDEV_APPROOT}/.ddev/droost-cockpit/${part}"
       done
       for file in Dockerfile .dockerignore .env composer.json composer.lock symfony.lock; do
@@ -35,6 +35,7 @@ project_files:
   - docker-compose.droost-cockpit.yaml
   - commands/host/cockpit
   - commands/host/cockpit-runner
+  - commands/host/cockpit-supervisor
   - droost-cockpit/.gitignore
   - droost-cockpit/.dockerignore
   - droost-cockpit/.env
@@ -49,6 +50,10 @@ project_files:
   - droost-cockpit/migrations
   - droost-cockpit/public
   - droost-cockpit/src
+  - droost-cockpit/supervisor/package.json
+  - droost-cockpit/supervisor/package-lock.json
+  - droost-cockpit/supervisor/bin
+  - droost-cockpit/supervisor/lib
   - droost-cockpit/templates
 
 post_install_actions:
@@ -59,6 +64,7 @@ post_install_actions:
     echo "  ddev cockpit setup      # the project, a sign-in for you, a manager's seat and an agent's seat"
     echo "  ddev cockpit open       # the cockpit's pages"
     echo "  ddev cockpit connect    # what to paste into Claude Desktop and Codex"
+    echo "  ddev cockpit-supervisor # optional: host an agent's session for each ticket handed to the agent seat"
 
 removal_actions:
   - |
@@ -68,7 +74,7 @@ removal_actions:
   - |
     #ddev-description:Remove the cockpit's code and the agent seat's token
     if [ -n "${DDEV_APPROOT:-}" ] && [ -d "${DDEV_APPROOT}/.ddev/droost-cockpit" ]; then
-      for part in bin config docker migrations public src templates; do
+      for part in bin config docker migrations public src templates supervisor; do
         rm -rf "${DDEV_APPROOT}/.ddev/droost-cockpit/${part}"
       done
       for file in Dockerfile .dockerignore .env composer.json composer.lock symfony.lock seat.env .gitignore; do

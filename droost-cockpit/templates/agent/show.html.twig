@@ -28,6 +28,19 @@
           <div class="card__body">{{ ui.empty('It holds no ticket.') }}</div>
         {% endif %}
       </div>
+      {% if sessions %}
+        <div class="card card--flush">
+          <div class="card__header"><div class="card__title">Its sessions</div></div>
+          <table class="table">
+            <thead><tr><th>Session</th><th>Ticket</th><th>State</th><th>Last said</th><th class="table__num">Cost</th><th class="table__num">Synced</th></tr></thead>
+            <tbody>
+            {% for s in sessions %}
+              <tr><td class="nowrap"><a href="{{ path('cockpit_session', {id: s.id}) }}">Session {{ s.id }}</a></td><td class="mono">{{ s.ticketKey }}</td><td>{{ ui.session_state(s) }}</td><td class="muted">{{ (s.headline ?: s.lastText)|slice(0, 90) }}</td><td class="table__num">${{ s.costUsd|number_format(2) }}</td><td class="table__num muted nowrap">{{ (s.isOpen ? s.heartbeatAt : s.endedAt)|ago }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
       <div class="card card--flush">
         <div class="card__header"><div class="card__title">Its runs</div></div>
         {% if runs %}
