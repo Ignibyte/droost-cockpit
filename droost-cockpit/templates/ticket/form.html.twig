@@ -33,6 +33,11 @@
         </div>
       </div>
       <div class="field">
+        <label class="field__label" for="waits_on">Waits on</label>
+        <input class="input mono" id="waits_on" name="waits_on" value="{{ values.waits_on }}" placeholder="{{ project.ticketPrefix }}-1, {{ project.ticketPrefix }}-2">
+        <div class="field__help">The tickets that have to be done before an agent starts this one. Leave empty for none.</div>
+      </div>
+      <div class="field">
         <label class="field__label" for="body">Text</label>
         <textarea class="textarea textarea--code" id="body" name="body" rows="16">{{ values.body }}</textarea>
         <div class="field__help">Markdown. Write it for the agent that will build it: what is wanted and why, what done looks like, what is out of scope.</div>

@@ -192,6 +192,16 @@ final class WorkItemsController {
   }
 
   /**
+   * POST /queue/next: an agent's seat asks the queue for the ticket to start.
+   */
+  #[Route('/queue/next', methods: ['POST'])]
+  public function queueNext(Request $request): JsonResponse {
+    $seat = $this->gate->seat($request);
+    $body = trim($request->getContent());
+    return new JsonResponse($this->cockpit->queue->next($seat, $body === '' ? [] : Json::object($body)));
+  }
+
+  /**
    * POST /sessions: a supervisor opens an agent's session.
    */
   #[Route('/sessions', methods: ['POST'])]

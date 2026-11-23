@@ -103,6 +103,27 @@ final class Args {
   }
 
   /**
+   * Whether an argument was given at all, null included.
+   */
+  public function has(string $name): bool {
+    return array_key_exists($name, $this->values);
+  }
+
+  /**
+   * A number, or NULL when it is not given or given as null.
+   */
+  public function optionalNumber(string $name): ?float {
+    $value = $this->values[$name] ?? NULL;
+    if ($value === NULL || $value === '') {
+      return NULL;
+    }
+    if (is_int($value) || is_float($value) || (is_string($value) && is_numeric(trim($value)))) {
+      return (float) (is_string($value) ? trim($value) : $value);
+    }
+    throw CockpitError::invalid(sprintf('"%s" is a number.', $name));
+  }
+
+  /**
    * An object, or NULL when it is not given.
    *
    * @return array<string, mixed>|null

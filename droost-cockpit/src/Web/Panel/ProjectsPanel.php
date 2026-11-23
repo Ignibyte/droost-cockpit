@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Web\Panel;
 
 use Droost\Cockpit\Domain\Projects;
+use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
 use Twig\Environment;
@@ -17,6 +18,7 @@ final class ProjectsPanel implements DashboardPanelInterface {
   public function __construct(
     private readonly Environment $twig,
     private readonly Projects $projects,
+    private readonly Queue $queue,
   ) {}
 
   /**
@@ -46,7 +48,7 @@ final class ProjectsPanel implements DashboardPanelInterface {
   public function render(?Project $project): string {
     $rows = [];
     foreach ($project === NULL ? $this->projects->all() : [$project] as $one) {
-      $rows[] = ['project' => $one, 'counts' => $this->projects->counts($one)];
+      $rows[] = ['project' => $one, 'counts' => $this->projects->counts($one), 'queue' => $this->queue->look($one)];
     }
     return $this->twig->render('panel/projects.html.twig', ['rows' => $rows]);
   }

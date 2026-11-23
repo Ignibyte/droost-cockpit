@@ -205,7 +205,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['ticket_update'] = [
       'title' => 'Edit a ticket',
-      'description' => 'Changes a ticket\'s title, type, text or extra fields. A manager also sets its priority (higher is sooner). An agent edits a ticket only while it is in backlog or ready; after that it comments.',
+      'description' => 'Changes a ticket\'s title, type, text or extra fields. A manager also sets its priority (higher is sooner) and what it waits on. An agent edits a ticket only while it is in backlog or ready; after that it comments.',
       'properties' => [
         'project' => $project,
         'ticket' => $ticket,
@@ -213,6 +213,11 @@ final class CoreTools implements ToolProviderInterface {
         'type' => ['type' => 'string'],
         'body' => ['type' => 'string', 'description' => 'The whole new text.'],
         'priority' => ['type' => 'integer'],
+        'waits_on' => [
+          'type' => 'array',
+          'items' => ['type' => 'string'],
+          'description' => 'The ids of the tickets that have to be done before an agent starts this one; an empty list for none. A manager\'s to set.',
+        ],
         'extra' => [
           'type' => 'object',
           'description' => 'Keys to set; null removes one.',
@@ -234,6 +239,7 @@ final class CoreTools implements ToolProviderInterface {
           'type' => $a->optionalString('type'),
           'body' => $a->optionalString('body'),
           'priority' => $a->optionalInt('priority'),
+          'waits_on' => $a->has('waits_on') ? $a->strings('waits_on') : NULL,
           'extra' => $a->optionalObject('extra'),
         ], static fn (mixed $v): bool => $v !== NULL);
         $spec = $a->optionalString('spec');
@@ -607,7 +613,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['session_list'] = [
       'title' => 'List agent sessions',
-      'description' => 'The agent sessions a supervisor hosts: the seat, the ticket, whether each is running, waiting on a person, idle, paused or ended, what the agent last said, and what it has cost. A session that is waiting has a request a person must answer (request_list).',
+      'description' => 'The agent sessions a supervisor hosts: the seat, the ticket, whether each is running, waiting on a person, idle, paused or ended, what the agent last said, and what it has cost. A session that is waiting has a request a person must answer (request_list). One the cockpit thinks is stuck says how under `stuck`: silent (its supervisor stopped), quiet (no step for a long while) or repeating (one step over and over; the cockpit paused it). Tell the person.',
       'properties' => [
         'project' => array_merge($project, ['description' => 'One project\'s sessions. A manager bound to no project leaves it out for every project\'s.']),
         'open' => ['type' => 'boolean', 'description' => 'Only the ones that have not ended. Default true.'],
@@ -647,7 +653,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['request_list'] = [
       'title' => 'What sessions wait on',
-      'description' => 'What agent sessions are waiting on a person for: a question the agent asked its human, with its options, or a step that needs approval. Show each to the person word for word. On this cockpit a person answers these on its Questions page unless you are told request_answer is open to you.',
+      'description' => 'What agent sessions are waiting on a person for: a question the agent asked its human, with its options, or a step that needs approval. Show each to the person word for word, and give their answer with request_answer; they may also answer on the cockpit\'s Questions page.',
       'properties' => ['project' => array_merge($project, ['description' => 'One project\'s. A manager bound to no project leaves it out for every project\'s.'])],
       'required' => [],
       'reads' => TRUE,
@@ -661,13 +667,17 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['request_answer'] = [
       'title' => 'Answer what a session waits on',
-      'description' => 'Records the person\'s answer to a session\'s request: for a question, one answer for each of its questions (an option\'s label as written, or their own words); for an approval, allow or deny. The answer goes into the agent\'s session as the human\'s, so give only what THEY said, never your own choice. Most cockpits take this only from a person on the Questions page and refuse it from a seat.',
+      'description' => 'Records the person\'s answer to a session\'s request: for a question, one answer for each of its questions (an option\'s label as written, or their own words); for an approval, allow or deny. The answer goes into the agent\'s session as the human\'s, so show the person the request word for word and give only what THEY said, never your own choice. The cockpit records that it came through a seat.',
       'properties' => [
         'request' => ['type' => 'integer', 'description' => 'The request\'s id, from request_list.'],
         'answers' => [
           'type' => 'array',
           'items' => ['type' => 'string'],
           'description' => 'For a question: one answer for each of its questions, in their order.',
+        ],
+        'remember' => [
+          'type' => 'boolean',
+          'description' => 'For a question, when the person says to keep the answer: puts it on record, so the same question in this project is answered with it from then on. Never for a question the workflow asks.',
         ],
         'decision' => ['type' => 'string', 'enum' => ['allow', 'deny'], 'description' => 'For an approval.'],
         'message' => ['type' => 'string', 'description' => 'For an approval: a word to the agent.'],
@@ -677,9 +687,105 @@ final class CoreTools implements ToolProviderInterface {
       'manager' => TRUE,
       'run' => static fn (Args $a, Seat $s): array => $c->sessions->answer($a->int('request'), [
         'answers' => $a->strings('answers'),
+        'remember' => $a->bool('remember'),
         'decision' => $a->optionalString('decision') ?? '',
         'message' => $a->optionalString('message') ?? '',
       ], $s),
+    ];
+
+    $tools['queue_get'] = [
+      'title' => 'Read the queue',
+      'description' => 'A project\'s queue: in one line what starts next and why, or why nothing does; its limits (held, how many at once, what a day and one session may cost) and what today has cost; who is at work; and the ready tickets in order, each with whether it may start and what it is missing. Read this to answer "what is running, what is next, why is nothing happening".',
+      'properties' => ['project' => $project],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static fn (Args $a, Seat $s): array => $c->queue->shape($c->projects->entity($pid($a, $s))),
+    ];
+
+    $tools['queue_place'] = [
+      'title' => 'Arrange the queue',
+      'description' => 'Places a ready ticket in the queue, on the person\'s word: top, up, down or bottom, or before another ready ticket (give its id). Answers the queue\'s new order. Agents start tickets in this order, passing over one that is missing something.',
+      'properties' => [
+        'project' => $project,
+        'ticket' => ['type' => 'string', 'description' => 'The ready ticket to place.'],
+        'where' => [
+          'type' => 'string',
+          'description' => 'top, up, down, bottom, or the id of the ready ticket to put it before.',
+        ],
+      ],
+      'required' => ['ticket', 'where'],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'run' => static fn (Args $a, Seat $s): array => ['queue' => $c->tickets->place($pid($a, $s), $a->string('ticket'), $a->string('where'), $s)],
+    ];
+
+    $tools['queue_limits'] = [
+      'title' => 'Hold the queue or set its limits',
+      'description' => 'On the person\'s word: holds the queue (nothing new starts; what is being worked goes on) or releases it, and sets how many tickets agents work at once (0: one each agent, no other limit), what a day\'s sessions may cost and what one session may cost, in US dollars (0 or null: no limit). A session that reaches its limit is paused for the person, never ended.',
+      'properties' => [
+        'project' => $project,
+        'held' => ['type' => 'boolean'],
+        'at_once' => ['type' => 'integer'],
+        'day_budget_usd' => ['type' => ['number', 'null']],
+        'run_budget_usd' => ['type' => ['number', 'null']],
+      ],
+      'required' => [],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $changes = [];
+        if ($a->has('held')) {
+          $changes['held'] = $a->bool('held');
+        }
+        if ($a->has('at_once')) {
+          $changes['at_once'] = $a->int('at_once');
+        }
+        foreach (['day_budget_usd', 'run_budget_usd'] as $name) {
+          if ($a->has($name)) {
+            $changes[$name] = $a->optionalNumber($name);
+          }
+        }
+        return $c->queue->setLimits($c->projects->entity($pid($a, $s)), $changes, $s);
+      },
+    ];
+
+    $tools['record_list'] = [
+      'title' => 'Answers on record',
+      'description' => 'The answers a person put on record: when an agent\'s session asks the same question in the same project, the cockpit answers with it instead of asking the person again. Each says who recorded it, how often it was given and how often a person overruled it.',
+      'properties' => [
+        'project' => array_merge($project, ['description' => 'One project\'s. A manager bound to no project leaves it out for every project\'s.']),
+        'retired' => ['type' => 'boolean', 'description' => 'The retired ones too. Default false.'],
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $slug = $a->optionalString('project');
+        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+        return ['answers' => array_map($c->answers->shape(...), $c->answers->entities($id, $a->bool('retired')))];
+      },
+    ];
+
+    $tools['record_save'] = [
+      'title' => 'Put an answer on record',
+      'description' => 'Puts an answer on record, on the person\'s word: the question as an agent asks it, word for word, and the person\'s answer (where the agent offers options, one of them). Only what THEY said. A question the workflow asks (a hold, a sign-off, an approval) is refused: those are a person\'s each time. With retire, takes one off the record instead (give its id).',
+      'properties' => [
+        'project' => $project,
+        'question' => ['type' => 'string'],
+        'answer' => ['type' => 'string'],
+        'retire' => ['type' => 'integer', 'description' => 'The id of an answer on record to retire, from record_list.'],
+      ],
+      'required' => [],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $retire = $a->optionalInt('retire');
+        if ($retire !== NULL) {
+          return $c->answers->shape($c->answers->retire($retire, $s));
+        }
+        return $c->answers->shape($c->answers->save($c->projects->entity($pid($a, $s)), $a->string('question'), $a->string('answer'), $s));
+      },
     ];
 
     $tools['session_command'] = [

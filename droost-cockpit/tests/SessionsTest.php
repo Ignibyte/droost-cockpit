@@ -95,6 +95,7 @@ final class SessionsTest extends CockpitTestCase {
       'answers' => ['Everywhere, and "pad" the content $(now)'],
       'by' => 'Chad',
       'by_person' => TRUE,
+      'from_record' => FALSE,
     ],
     ], $synced['answers']);
 
@@ -109,9 +110,9 @@ final class SessionsTest extends CockpitTestCase {
   }
 
   /**
-   * By default only a person answers; a seat may only when the cockpit says.
+   * Told to, the cockpit takes an answer from a person signed in alone.
    */
-  public function testOnlyPersonAnswersByDefault(): void {
+  public function testOnlyPersonAnswersWhenCockpitSaysSo(): void {
     $scene = $this->scene();
     $token = $scene['token'];
     [, $opened] = $this->api($token, 'POST', '/sessions', ['ticket' => 'TICKET-1']);
@@ -122,10 +123,11 @@ final class SessionsTest extends CockpitTestCase {
       'summary' => 'ddev drush updatedb -y',
     ]);
     $request = self::whole(self::dig($raised, 'request', 'id'));
+    $strict = new Sessions($this->cockpit->unit, $this->cockpit->answers, TRUE, 20);
 
     foreach ([$scene['desk'], $scene['agent']] as $seat) {
       try {
-        $this->cockpit->sessions->answer($request, ['decision' => 'allow'], $seat);
+        $strict->answer($request, ['decision' => 'allow'], $seat);
         self::fail('a seat does not answer for the human');
       }
       catch (CockpitError $refused) {
@@ -134,7 +136,7 @@ final class SessionsTest extends CockpitTestCase {
     }
     self::assertSame('open', $this->cockpit->sessions->requestEntity($request)->status);
 
-    $answered = $this->cockpit->sessions->answer($request, [
+    $answered = $strict->answer($request, [
       'decision' => 'deny',
       'message' => 'Not on the shared database.',
     ], $this->person());
@@ -159,7 +161,7 @@ final class SessionsTest extends CockpitTestCase {
   }
 
   /**
-   * Allowed to, a manager's seat may answer; an agent's seat never may.
+   * A person's desktop app gives their answer; an agent's seat never does.
    */
   public function testAgentsSeatNeverAnswers(): void {
     $scene = $this->scene();
@@ -170,7 +172,7 @@ final class SessionsTest extends CockpitTestCase {
       'tool' => 'Bash',
     ]);
     $request = self::whole(self::dig($raised, 'request', 'id'));
-    $open = new Sessions($this->cockpit->unit, TRUE);
+    $open = $this->cockpit->sessions;
 
     try {
       $open->answer($request, ['decision' => 'allow'], $scene['agent']);

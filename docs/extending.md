@@ -55,7 +55,8 @@ something that was then undone.
 | `SpecSaved` | a spec got a revision, or its state changed | `spec`, `revision`, `actor` |
 | `SeatReported` | a seat said what it is doing | `seat` |
 | `SessionRequested` | an agent's session waits on a person: a question, or a step that needs approval | `request` |
-| `SessionRequestAnswered` | that was answered | `request`, `actor` |
+| `SessionRequestAnswered` | that was answered | `request`, `actor` (`Droost\Cockpit\Domain\TheRecord` when the cockpit answered from what a person put on record) |
+| `SessionStuck` | the cockpit noticed a session is stuck; sent once | `session`, `kind` (`silent`, `quiet`, `repeating`), `detail`, `paused` |
 
 `actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
 signed in, or the operator at the cockpit's own command. `isPerson()` tells
@@ -109,6 +110,40 @@ public function onMoving(TicketMoving $event): void {
 A run's own move that a listener refuses is written to the ticket's log, and
 the run's events are still kept.
 
+### Add a check before a ticket starts
+
+The queue gives an agent a ready ticket only when every readiness check
+passes it. A class that implements
+`Droost\Cockpit\Extension\ReadinessCheckInterface` is one more check:
+
+```php
+<?php
+
+namespace CockpitExtension\Release;
+
+use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Extension\ReadinessCheckInterface;
+use Droost\Cockpit\Extension\ReadinessFinding;
+
+/**
+ * Nothing but a bug fix starts during a release freeze.
+ */
+final class FreezeCheck implements ReadinessCheckInterface {
+
+  public function check(Ticket $ticket): ?ReadinessFinding {
+    if ($ticket->type === 'bug' || !is_file('/app/var/state/freeze')) {
+      return NULL;
+    }
+    return ReadinessFinding::fail('The release is frozen.', 'It starts by itself when the freeze is lifted.');
+  }
+
+}
+```
+
+`NULL` says the check has nothing to say of this ticket. A ticket that fails
+stays in the queue and is passed over; the Queue page and `queue_get` show
+the finding's line and what to do about it.
+
 ## Add MCP tools
 
 Implement `Droost\Cockpit\Extension\ToolProviderInterface`. Each tool says whether it
@@ -151,6 +186,7 @@ final class ReleaseTools implements ToolProviderInterface {
 | `DashboardPanelInterface` | a panel on the dashboard: `id()`, `weight()`, `width()` (`full`, `half`, `third`), `render(?Project)` |
 | `TicketPanelInterface` | a panel beside a ticket: `weight()`, `render(Ticket)`; `NULL` to show nothing for that ticket |
 | `HealthCheckInterface` | one more thing looked at to say how an agent is: `check(Seat)` answers a `HealthFinding` (ok, warn or danger, and a line), or `NULL` |
+| `ReadinessCheckInterface` | one more thing looked at before a ticket starts: `check(Ticket)` answers a `ReadinessFinding` (passes or not, a line, and what to do), or `NULL` |
 | `NavProviderInterface` | links in the sidebar: `items(?Project)` yields `NavItem`s |
 
 A panel's `render()` answers HTML. Use Twig for it (ask for
@@ -179,6 +215,9 @@ Ask for the cockpit's services in a constructor, by class:
 | `Knowledge` | entries and the projects' documents |
 | `Seats`, `Projects` | the seats and the projects |
 | `Health` | how a seat is |
+| `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
+| `Sessions` | agent sessions, what they wait on, and how one is stuck |
+| `Answers` | the answers on record |
 
 Change things through these services and not by writing to the entities:
 the rules (who may move a ticket, that a ticket's log is never rewritten,
@@ -192,7 +231,9 @@ Doctrine migrations; they may refer to the cockpit's entities. A class in
 
 ## What is not a socket
 
-The cockpit's rules themselves: an agent's seat never moves a ticket, `done`
-is never a run's, a seat sees only its project. An extension adds rules
+The cockpit's rules themselves: an agent's seat never moves a ticket, never
+answers for a person and never puts an answer on record; `done` is never a
+run's; a question the workflow asks is never answered from the record; a
+seat sees only its project. An extension adds rules
 (`TicketMoving`) and cannot take these away, short of replacing a service,
 which is then no longer this cockpit.

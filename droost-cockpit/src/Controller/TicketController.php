@@ -79,6 +79,7 @@ final class TicketController extends WebController {
       'body' => '',
       'priority' => '0',
       'spec' => (string) $request->query->get('spec'),
+      'waits_on' => '',
     ];
     if ($request->isMethod('POST')) {
       $this->fromOurForm($request, 'ticket');
@@ -92,6 +93,9 @@ final class TicketController extends WebController {
         $key = is_string($ticket['id']) ? $ticket['id'] : '';
         if ($spec !== NULL) {
           $this->cockpit->tickets->linkSpec($in->id, $key, $spec, $this->person());
+        }
+        if (self::keys($values['waits_on']) !== []) {
+          $this->cockpit->tickets->update($in->id, $key, ['waits_on' => self::keys($values['waits_on'])], $this->person());
         }
       });
       if ($filed && is_string($key)) {
@@ -153,6 +157,7 @@ final class TicketController extends WebController {
       'body' => $ticket->body,
       'priority' => (string) $ticket->priority,
       'spec' => $ticket->spec === NULL ? '' : $ticket->spec->slug,
+      'waits_on' => implode(', ', $ticket->waitsOn),
     ];
     if ($request->isMethod('POST')) {
       $this->fromOurForm($request, 'ticket');
@@ -166,6 +171,7 @@ final class TicketController extends WebController {
           'type' => $values['type'],
           'body' => $values['body'],
           'priority' => (int) $values['priority'],
+          'waits_on' => self::keys($values['waits_on']),
         ], $this->person());
         if ($spec?->id !== $ticket->spec?->id) {
           $this->cockpit->tickets->linkSpec($in->id, $ticket->key, $spec, $this->person());
@@ -240,6 +246,17 @@ final class TicketController extends WebController {
       $this->cockpit->tickets->putDiff($in->id, $key, $read['diff'], $base, $read['head'], $this->person());
     }, sprintf('Read the checkout against %s.', $base));
     return $this->redirectToRoute('cockpit_ticket', ['project' => $in->slug, 'key' => $key, 'tab' => 'diff'], Response::HTTP_SEE_OTHER);
+  }
+
+  /**
+   * The ticket ids a person typed, apart: by commas or spaces.
+   *
+   * @return list<string>
+   *   The ids.
+   */
+  private static function keys(string $typed): array {
+    $keys = preg_split('/[\s,]+/', trim($typed), -1, PREG_SPLIT_NO_EMPTY);
+    return $keys === FALSE ? [] : $keys;
   }
 
 }

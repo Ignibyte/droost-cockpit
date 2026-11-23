@@ -149,7 +149,11 @@ final class ExtensionTest extends CockpitTestCase {
     $this->cockpit->tickets->create($project, 'The footer overlaps', 'bug');
     $this->cockpit->tickets->create($project, 'A feature', 'feature');
     $slow = $this->cockpit->seats->create('slow-one', Seat::AGENT, $project, 'old-laptop')['seat'];
-    $this->browser->loginUser($this->person());
+    $person = $this->person();
+    $this->cockpit->tickets->create($project, 'The new logo [embargo]', 'feature', 'Swap the logo in the header and the footer.');
+    $this->cockpit->tickets->move($project, 'TICKET-3', 'ready', $person);
+    self::assertNull($this->cockpit->queue->next($slow, [])['ticket'], 'an extension\'s check keeps a ticket out of an agent\'s hands');
+    $this->browser->loginUser($person);
 
     $this->browser->request('GET', '/');
     self::assertSelectorTextContains('#panel-release-note', 'The next release is on 1 December.');
@@ -164,7 +168,18 @@ final class ExtensionTest extends CockpitTestCase {
     self::assertSame('warn', $health['level']);
     self::assertContains('It runs on the old laptop, which is slow.', array_map(static fn ($finding): string => $finding->text, $health['findings']));
 
+    // The Queue page says why the extension's check keeps the ticket back;
+    // with the embargo lifted, the agent is given it.
+    $this->browser->request('GET', '/p/demo/queue');
+    self::assertSelectorTextContains('#queue-TICKET-3', 'It is under embargo until the announcement.');
+    $this->cockpit->tickets->update($project, 'TICKET-3', ['title' => 'The new logo'], $this->manager('desk'));
+    $again = $this->cockpit->seats->byName('slow-one');
+    self::assertNotNull($again);
+    self::assertSame('TICKET-3', self::dig($this->cockpit->queue->next($again, []), 'ticket', 'id'));
+
     $this->browser->request('GET', '/extensions');
+    self::assertSelectorTextContains('.page-body', 'Droost\Cockpit\Tests\Extension\EmbargoCheck');
+    self::assertSelectorTextContains('.page-body', 'Droost\Cockpit\Tests\Extension\StuckListener::onStuck');
     self::assertSelectorTextContains('.page-body', 'Droost\Cockpit\Tests\Extension\HelloTools');
     self::assertSelectorTextContains('.page-body', 'Droost\Cockpit\Tests\Extension\FreezeListener::onMoving');
     self::assertSelectorTextContains('.page-body', 'release_calendar');

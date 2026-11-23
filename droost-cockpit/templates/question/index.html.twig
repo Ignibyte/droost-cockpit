@@ -4,6 +4,7 @@
 {% block title %}Questions{% endblock %}
 {% block subtitle %}What agents wait on a person for: questions, and steps that need approval. Your answer here is recorded as yours.{% endblock %}
 {% block crumbs %}<span>Questions</span>{% endblock %}
+{% block actions %}<a class="btn" href="{{ path('cockpit_question_record') }}">Answers on record{% if recorded %} <span class="badge badge--muted">{{ recorded }}</span>{% endif %}</a>{% endblock %}
 {% block body %}
   <div class="stack" id="questions">
     {% for r in requests %}{{ ui.request(r, path('cockpit_questions')) }}{% endfor %}

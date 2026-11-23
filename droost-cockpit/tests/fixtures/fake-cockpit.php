@@ -26,11 +26,11 @@ if (is_string($log) && $log !== '') {
 
 $answers = [
   'GET /work-items/v1/seat' => ['seat' => ['name' => 'agent', 'role' => 'agent', 'project' => 'demo']],
-  'GET /work-items/v1/items?status=ready' => [
-    'items' => [
-      ['id' => 'TICKET-1', 'title' => 'Mine', 'status' => 'ready', 'assignee' => 'agent'],
-      ['id' => 'TICKET-2', 'title' => 'Nobody\'s', 'status' => 'ready', 'assignee' => NULL],
-    ],
+  'POST /work-items/v1/queue/next' => [
+    'ticket' => ['id' => 'TICKET-1', 'title' => 'Mine', 'status' => 'ready', 'assignee' => 'agent'],
+    'why' => '',
+    'session' => NULL,
+    'run_budget_usd' => NULL,
   ],
   'GET /work-items/v1/items/TICKET-1' => ['item' => ['id' => 'TICKET-1', 'status' => 'in_progress']],
   'POST /work-items/v1/items/TICKET-1/comments' => ['ok' => TRUE],

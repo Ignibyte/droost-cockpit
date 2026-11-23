@@ -7,14 +7,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Cockpit } from '../lib/cockpit.mjs';
+import { budget, checkout, look } from '../lib/dispatch.mjs';
 import { MODES, SupervisedSession } from '../lib/session.mjs';
 
 const HELP = `cockpit-supervisor --url=<the cockpit> --token-file=<file> [options]
 
-Sits in an agent's seat. For each ready ticket handed to that seat it opens a
-Claude Code session in the project's directory and works the ticket. What the
-agent asks its human, and each step that needs approval, appears on the
-cockpit's Questions page; the answer given there goes back into the session.
+Sits in an agent's seat and asks the cockpit's queue for work. The queue gives
+it the next ready ticket that may start, as the project's limits allow; the
+supervisor opens a Claude Code session in the project's directory and works
+it. What the agent asks its human, and each step that needs approval, appears
+on the cockpit's Questions page; the answer given there goes back into the
+session.
 
   --url=…             the cockpit, e.g. https://cockpit.example or http://my-site.ddev.site:8786
   --token-file=…      a file holding DROOST_COCKPIT_TOKEN=<the seat's token>
@@ -25,7 +28,11 @@ cockpit's Questions page; the answer given there goes back into the session.
                       everything the project's settings do not allow) or acceptEdits.
                       There is no mode that skips permissions.
   --model=…           the agent's model (default: the Claude Code default)
-  --max-cost=USD      pause a session whose work has cost this much
+  --max-cost=USD      pause a session whose work has cost this much (the
+                      project's own limit, set on the Queue page, also holds)
+  --allow-dirty       start a ticket though the checkout has uncommitted changes
+  --preflight='…'     a command of your own that has to succeed in the checkout
+                      before a ticket starts (the site is up, the branch is right)
   --no-narrator       no plain-words journal (it is a small extra model call)
   --narrator-model=…  default haiku
   --idle-minutes=240  end a session this long after its last turn
@@ -97,7 +104,7 @@ for (const left of await cockpit.openSessions().catch(() => [])) {
   await cockpit.sync(left.id, { status: 'stopped', events: [line] }).catch(() => {});
 }
 
-const about = { host: os.hostname(), supervisor: '0.2.0' };
+const about = { host: os.hostname(), supervisor: '0.3.0' };
 let stopping = false;
 let current = null;
 process.on('SIGINT', () => {
@@ -107,28 +114,38 @@ process.on('SIGINT', () => {
   current?.end('stop');
 });
 
-async function next() {
-  const ready = await cockpit.items('ready');
-  const mine = ready.filter((item) => item.assignee === seat.name && (!options.ticket || item.id === options.ticket));
-  return mine[0] ?? null;
-}
+const fit = () => checkout(cwd, { allowDirty: Boolean(options['allow-dirty']), command: options.preflight ?? '' });
+let lastWhy = '';
 
 for (;;) {
   if (stopping) break;
-  let ticket = null;
+  let given = { ticket: null, why: '' };
   try {
-    await cockpit.heartbeat('idle', '', about);
-    ticket = await next();
+    // The queue opens the session with the ticket, in one step, so the
+    // project's limit on how many are worked at once holds.
+    given = await look({
+      cockpit,
+      fit,
+      wanted: options.ticket,
+      session: { cwd, host: os.hostname(), model: options.model, permission_mode: mode },
+      about,
+    });
   } catch (err) {
     if ([401, 403].includes(err.status)) fail('the seat has been ended.');
-    say(err.message);
+    given = { ticket: null, why: err.message };
   }
+  const ticket = given.ticket;
   if (!ticket) {
+    // Why there is no work is said once, not every time it is looked for.
+    if (given.why !== lastWhy) say(`No ticket to start: ${given.why}`);
+    lastWhy = given.why;
     if (options.once) process.exit(1);
     await new Promise((resolve) => setTimeout(resolve, interval));
     continue;
   }
-  say(`${ticket.id}: opening a session for "${ticket.title}".`);
+  lastWhy = '';
+  const maxCostUsd = budget(options['max-cost'] ? Number(options['max-cost']) : undefined, given.run_budget_usd);
+  say(`${ticket.id}: opening a session for "${ticket.title}"${maxCostUsd ? `, to cost $${maxCostUsd.toFixed(2)} at most before it is paused` : ''}.`);
   current = new SupervisedSession({
     cockpit,
     queryFn: query,
@@ -143,7 +160,8 @@ for (;;) {
     narrator: !options['no-narrator'],
     narratorModel: options['narrator-model'] ?? 'haiku',
     idleMs: Math.max(1, Number(options['idle-minutes'] ?? 240)) * 60_000,
-    maxCostUsd: options['max-cost'] ? Number(options['max-cost']) : undefined,
+    maxCostUsd,
+    opened: given.session,
     log: say,
   });
   let ended = { status: 'error' };

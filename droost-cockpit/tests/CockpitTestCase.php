@@ -205,6 +205,14 @@ abstract class CockpitTestCase extends WebTestCase {
   }
 
   /**
+   * A value asserted to be text.
+   */
+  protected static function words(mixed $value): string {
+    self::assertIsString($value);
+    return $value;
+  }
+
+  /**
    * A value asserted to be a whole number.
    */
   protected static function whole(mixed $value): int {

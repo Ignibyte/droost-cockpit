@@ -1,0 +1,134 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% set limits = look.limits %}
+{% block title %}Queue{% endblock %}
+{% block subtitle %}The ready tickets in the order agents start them, and what keeps one from starting.{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Queue</span>{% endblock %}
+{% block actions %}
+  <form method="post" action="{{ path('cockpit_queue_limits', {project: project.slug}) }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('queue') }}">
+    {% if limits.held %}
+      <input type="hidden" name="hold" value="0"><button class="btn btn--primary" type="submit">{{ icons.icon('play') }} Release the queue</button>
+    {% else %}
+      <input type="hidden" name="hold" value="1"><button class="btn" type="submit">{{ icons.icon('pause') }} Hold the queue</button>
+    {% endif %}
+  </form>
+{% endblock %}
+{% block body %}
+  <div class="stack" id="queue">
+    <div class="card" id="queue-now" data-refresh="15">
+      <div class="card__body stack">
+        <p id="queue-verdict"><span class="badge badge--{{ limits.held ? 'warn' : (look.next ? 'ready' : 'muted') }}">{{ limits.held ? 'held' : (look.next ? 'next' : 'waiting') }}</span> <strong>{{ look.verdict }}</strong></p>
+        <div class="grid grid--4">
+          <div class="stat"><div class="stat__value">{{ look.queue|length }}</div><div class="stat__label">ready</div></div>
+          <div class="stat"><div class="stat__value">{{ look.queue|filter(row => not row.passes)|length }}</div><div class="stat__label">missing something</div></div>
+          <div class="stat"><div class="stat__value">{{ look.working|length }}{% if limits.at_once %} <span class="muted">of {{ limits.at_once }}</span>{% endif %}</div><div class="stat__label">being worked</div></div>
+          <div class="stat{{ limits.day_budget_usd and look.spent_today >= limits.day_budget_usd ? ' stat--warn' }}"><div class="stat__value">${{ look.spent_today|number_format(2) }}{% if limits.day_budget_usd %} <span class="muted">of ${{ limits.day_budget_usd|number_format(2) }}</span>{% endif %}</div><div class="stat__label">spent today (UTC)</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid--side">
+      <div class="stack" id="queue-list" data-refresh="15">
+        <div class="card card--flush">
+          <div class="card__header"><div class="card__title">Being worked</div></div>
+          {% if look.working %}
+            <div class="table-scroll">
+            <table class="table">
+              <thead><tr><th>Agent</th><th>Ticket</th><th>Session</th><th>How it stands</th></tr></thead>
+              <tbody>
+              {% for at in look.working %}
+                {% set s = at.session %}
+                {% set st = s ? stuck[s.id] : null %}
+                <tr>
+                  <td><a href="{{ path('cockpit_agent', {name: at.seat.name}) }}">{{ at.seat.name }}</a></td>
+                  <td>{% if at.ticket %}<a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: at.ticket}) }}">{{ at.ticket }}</a>{% else %}<span class="muted">none</span>{% endif %}</td>
+                  <td>{% if s %}<a href="{{ path('cockpit_session', {id: s.id}) }}">{{ ui.session_state(s) }}</a>{% else %}<span class="badge badge--warn">no session</span>{% endif %}</td>
+                  <td>{% if st %}{{ st.detail }}{% elseif s %}<span class="muted">{{ s.lastText ? s.lastText|slice(0, 140) : 'Working.' }}</span>{% else %}In progress with no session on it. Move it on, or put it back in the queue: until then {{ at.seat.name }} takes no other ticket.{% endif %}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            </div>
+          {% else %}
+            <div class="card__body">{{ ui.empty('No agent is at work.') }}</div>
+          {% endif %}
+        </div>
+
+        <div class="card card--flush">
+          <div class="card__header"><div class="card__title">Ready, in order</div><div class="card__actions muted">a ticket that is missing something is passed over, not waited for</div></div>
+          {% if look.queue %}
+            <div class="table-scroll">
+            <table class="table">
+              <thead><tr><th class="table__num">#</th><th>Ticket</th><th>May it start?</th><th>Held by</th><th>Place</th></tr></thead>
+              <tbody>
+              {% for row in look.queue %}
+                {% set t = row.ticket %}
+                <tr id="queue-{{ t.key }}">
+                  <td class="table__num">{{ row.place }}</td>
+                  <td><a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: t.key}) }}">{{ t.key }}</a> {{ t.title }}{% if t.priority %} <span class="badge badge--muted">priority {{ t.priority }}</span>{% endif %}</td>
+                  <td>
+                    {% if row.passes %}<span class="badge badge--ok">yes</span>{% if look.next == t.key %} <span class="badge badge--ready">next</span>{% endif %}{% else %}<span class="badge badge--warn">not yet</span>{% endif %}
+                    {% set missing = row.findings|filter(f => not f.passes) %}
+                    {% if missing %}
+                      <ul class="health">
+                        {% for f in missing %}<li class="health__check"><span class="dot dot--warn" aria-hidden="true"></span><span>{{ f.text }} <span class="muted">{{ f.fix }}</span></span></li>{% endfor %}
+                      </ul>
+                    {% endif %}
+                  </td>
+                  <td>{% if t.assignee %}<a href="{{ path('cockpit_agent', {name: t.assignee.name}) }}">{{ t.assignee.name }}</a>{% else %}<span class="muted">nobody: the first free agent takes it</span>{% endif %}</td>
+                  <td class="nowrap">
+                    <form class="btn-group" method="post" action="{{ path('cockpit_queue_place', {project: project.slug}) }}">
+                      <input type="hidden" name="_token" value="{{ csrf_token('queue') }}"><input type="hidden" name="ticket" value="{{ t.key }}">
+                      <button class="btn btn--icon btn--small" type="submit" name="where" value="top" title="To the top" aria-label="{{ t.key }} to the top"{{ loop.first ? ' disabled' }}>{{ icons.icon('top') }}</button>
+                      <button class="btn btn--icon btn--small" type="submit" name="where" value="up" title="Up" aria-label="{{ t.key }} up"{{ loop.first ? ' disabled' }}>{{ icons.icon('up') }}</button>
+                      <button class="btn btn--icon btn--small" type="submit" name="where" value="down" title="Down" aria-label="{{ t.key }} down"{{ loop.last ? ' disabled' }}>{{ icons.icon('down') }}</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            </div>
+          {% else %}
+            <div class="card__body">{{ ui.empty('Nothing is ready.', 'A ticket you move to ready joins the queue. Moving it there is your word that an agent may build it.') }}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <aside class="stack">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Limits</div></div>
+          <form class="card__body stack" method="post" action="{{ path('cockpit_queue_limits', {project: project.slug}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('queue') }}">
+            <div class="field">
+              <label class="field__label" for="at_once">Tickets at once</label>
+              <input class="input" id="at_once" name="at_once" type="number" min="0" max="50" value="{{ limits.at_once }}">
+              <div class="field__help">0 is one for each agent and no other limit. An agent never works two at once.</div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="day_budget_usd">A day may cost (US dollars)</label>
+              <input class="input" id="day_budget_usd" name="day_budget_usd" inputmode="decimal" value="{{ limits.day_budget_usd }}" placeholder="no limit">
+              <div class="field__help">When today's sessions have cost this much, nothing new starts until tomorrow. What is being worked goes on.</div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="run_budget_usd">One session may cost (US dollars)</label>
+              <input class="input" id="run_budget_usd" name="run_budget_usd" inputmode="decimal" value="{{ limits.run_budget_usd }}" placeholder="no limit">
+              <div class="field__help">A session that reaches it is paused for you to decide, never ended.</div>
+            </div>
+            <div class="form__actions"><button class="btn btn--primary" type="submit">Save limits</button></div>
+            {% if limits.changed_by %}<p class="field__help">Last changed by {{ limits.changed_by }}, {{ project.queueChangedAt|ago }}.</p>{% endif %}
+          </form>
+        </div>
+        <div class="card">
+          <div class="card__header"><div class="card__title">How it works</div></div>
+          <div class="card__body stack">
+            <p class="field__help">An agent's supervisor asks the queue for work. It is given the first ready ticket that may start: one it holds, or one nobody holds. What it costs is known for a supervised Claude session; a run started another way is not counted.</p>
+            <p class="field__help">Before it asks, the supervisor looks at its own checkout. When that is not fit to start in, the agent shows as blocked under <a href="{{ path('cockpit_agents') }}">Agents</a>, with the reason.</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+{% endblock %}

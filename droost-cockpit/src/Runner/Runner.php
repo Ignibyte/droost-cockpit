@@ -11,15 +11,14 @@ use Droost\Cockpit\Cockpit;
  *
  * The runner sits beside a project, on the machine where the agent's
  * command runs. It sits in the project's agent seat and speaks only
- * `/work-items/v1`: it asks who it is, takes the ready tickets handed to
- * that seat one at a time, and runs the command the person gave it for
- * each. It moves nothing. The agent the command starts runs droost, and
+ * `/work-items/v1`: it asks who it is, asks the cockpit's queue for the
+ * ticket to start, one at a time, and runs the command the person gave it
+ * for each. It moves nothing. The agent the command starts runs droost, and
  * the run's events move the ticket.
  *
  * A ticket that is still ready after its command ended started no run. The
- * runner lets go of it, with why, so it is in the queue with nobody holding
- * it and no runner starts it again until a person hands it over again: a
- * command that fails is not run in a loop.
+ * runner lets go of it, with why, and the queue then keeps it back until a
+ * person has looked: a command that fails is not run in a loop.
  *
  * Two things it tells the cockpit as it goes. Each look, it says what the
  * seat is doing: idle, or working on a ticket. And when a ticket's command
@@ -42,11 +41,9 @@ final class Runner {
   public const DIFF_BYTES = 1048576;
 
   /**
-   * The tickets this runner has started.
-   *
-   * @var array<string, true>
+   * Why the queue last gave no ticket, so it is said once and not over.
    */
-  private array $started = [];
+  private string $lastWhy = '';
 
   /**
    * The answers this runner has handed to the answer command, by id.
@@ -161,7 +158,6 @@ final class Runner {
       }
     }
     foreach (array_keys($tickets) as $ticket) {
-      $this->started[$ticket] = TRUE;
       $item = ($this->http)('GET', '/items/' . rawurlencode($ticket), NULL);
       $title = is_array($item['body']['item'] ?? NULL) ? self::text($item['body']['item'], 'title') : '';
       ($this->log)(sprintf('%s: its answer is in; starting "%s" again.', $ticket, $title));
@@ -186,20 +182,23 @@ final class Runner {
    *   The ticket it started, or NULL when none was waiting.
    */
   public function tick(string $command): ?string {
-    $me = $this->seat();
-    $list = ($this->http)('GET', '/items?status=ready', NULL);
-    if ($list['status'] !== 200) {
-      throw new \RuntimeException(sprintf('the cockpit answered %d to the list of ready tickets.', $list['status']));
+    // The queue decides: its order, the project's limits, and whether a
+    // ticket may start. It answers one ticket, held by this seat, or none
+    // and why.
+    $next = ($this->http)('POST', '/queue/next', []);
+    if ($next['status'] !== 200) {
+      throw new \RuntimeException(sprintf('the cockpit answered %d when asked for the next ticket.', $next['status']));
     }
-    foreach (is_array($list['body']['items'] ?? NULL) ? $list['body']['items'] : [] as $item) {
-      if (!is_array($item) || ($item['assignee'] ?? NULL) !== $me) {
-        continue;
-      }
+    $why = is_string($next['body']['why'] ?? NULL) ? $next['body']['why'] : '';
+    if (!is_array($next['body']['ticket'] ?? NULL) && $why !== '' && $why !== $this->lastWhy) {
+      ($this->log)('No ticket to start: ' . $why);
+    }
+    $this->lastWhy = $why;
+    foreach (is_array($next['body']['ticket'] ?? NULL) ? [$next['body']['ticket']] : [] as $item) {
       $id = $item['id'] ?? NULL;
-      if (!is_string($id) || isset($this->started[$id])) {
+      if (!is_string($id)) {
         continue;
       }
-      $this->started[$id] = TRUE;
       $title = self::text($item, 'title');
       ($this->log)(sprintf('%s: starting "%s".', $id, $title));
       $exit = $this->run($id, $title, $command, 'The runner started an agent for this ticket.');

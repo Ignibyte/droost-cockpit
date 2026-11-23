@@ -115,7 +115,7 @@ final class RunnerTest extends CockpitTestCase {
     $project = $this->project();
     $desk = $this->manager();
     $token = $this->token('agent', Seat::AGENT, $project);
-    $this->cockpit->tickets->create($project, 'Mine', 'feature');
+    $this->cockpit->tickets->create($project, 'Mine', 'feature', 'Say in the footer who built the site.');
     $this->cockpit->runs->ingest($project, $this->seat('agent'), [
       self::event(1, 'run.started'),
       self::event(2, 'question.asked', ['question_id' => 'q-1', 'question' => ['question' => 'Carry on or stop?']]),
@@ -135,7 +135,7 @@ final class RunnerTest extends CockpitTestCase {
     $project = $this->project();
     $desk = $this->manager();
     $token = $this->token('agent', Seat::AGENT, $project);
-    $this->cockpit->tickets->create($project, 'Mine', 'feature');
+    $this->cockpit->tickets->create($project, 'Mine', 'feature', 'Say in the footer who built the site.');
     $this->cockpit->tickets->move($project, 'TICKET-1', 'ready', $desk);
     $this->cockpit->tickets->assign($project, 'TICKET-1', $this->seat('agent'), $desk);
     return ['project' => $project, 'token' => $token];
@@ -179,7 +179,7 @@ final class RunnerTest extends CockpitTestCase {
     $second = $runner->tick('agent --ticket={ticket}');
 
     self::assertSame('TICKET-1', $first);
-    self::assertNull($second, 'TICKET-2 is nobody\'s and TICKET-3 is not ready');
+    self::assertNull($second, 'the seat is at work on TICKET-1, TICKET-2 says nothing of what is wanted and TICKET-3 is not ready');
     self::assertSame([['command' => "agent --ticket='TICKET-1'", 'ticket' => 'TICKET-1']], $this->ran);
     self::assertSame('in_progress', $this->cockpit->tickets->get($project, 'TICKET-1')['status']);
     self::assertStringContainsString('the ticket is in_progress', $this->said[1]);
@@ -238,7 +238,7 @@ final class RunnerTest extends CockpitTestCase {
     self::assertSame(['idle', ''], [$waiting->state, $waiting->stateNote], 'a look that finds nothing says the seat is idle');
     self::assertSame(['host' => gethostname(), 'runner' => Cockpit::VERSION], $waiting->about);
 
-    $this->cockpit->tickets->create($project, 'Mine', 'feature');
+    $this->cockpit->tickets->create($project, 'Mine', 'feature', 'Say in the footer who built the site.');
     $this->cockpit->tickets->move($project, 'TICKET-1', 'ready', $this->seat('desk'));
     $this->cockpit->tickets->assign($project, 'TICKET-1', $waiting, $this->seat('desk'));
     self::assertSame('TICKET-1', $runner->tick('agent {ticket}'));

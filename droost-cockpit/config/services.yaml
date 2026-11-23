@@ -3,7 +3,8 @@
 
 parameters:
     env(COCKPIT_PROJECT_DIR): ''
-    env(COCKPIT_SEATS_MAY_ANSWER): '0'
+    env(COCKPIT_PERSON_ONLY_ANSWERS): '0'
+    env(COCKPIT_QUIET_MINUTES): '20'
     # A project's checkout, when the cockpit can read one; '' for none.
     cockpit.project_dir: '%env(COCKPIT_PROJECT_DIR)%'
 
@@ -13,9 +14,13 @@ services:
         autoconfigure: true
         bind:
             string $projectDir: '%cockpit.project_dir%'
-            # Whether a manager's seat (a desktop app) may answer what an
-            # agent's session asks its human. Off: only a person signed in.
-            bool $seatsMayAnswer: '%env(bool:COCKPIT_SEATS_MAY_ANSWER)%'
+            # A manager answers what an agent's session asks its human: a
+            # person signed in, or the person through their desktop app. On:
+            # only a person signed in does.
+            bool $personOnlyAnswers: '%env(bool:COCKPIT_PERSON_ONLY_ANSWERS)%'
+            # How long an agent may be in a turn without a step before the
+            # cockpit calls its session quiet.
+            int $quietMinutes: '%env(int:COCKPIT_QUIET_MINUTES)%'
 
     Droost\Cockpit\:
         resource: '../src/'

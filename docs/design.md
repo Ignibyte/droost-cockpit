@@ -176,14 +176,50 @@ What is different here, on purpose:
 |---|---|
 | State in local files; one person's machine | State in the cockpit's database; the supervisor dials in over HTTP, from the same machine or another |
 | Answers and approvals from the command line; the web page may not reach an agent | Answers and approvals on a page, by a person signed in, from anywhere |
-| "Relay, don't decide" is an instruction to the model that relays | Only a person signed in may answer, unless the cockpit is told otherwise: the rule is the code's |
+| "Relay, don't decide" is an instruction to the model that relays | An agent's seat never answers, and the cockpit keeps whether a person signed in or their desktop app gave the answer: the rule is the code's |
 | A tool call's input is kept in the run's files | Only the one line that names a step leaves the agent's machine |
 | A run over its budget is something a person notices | `--max-cost` pauses the session for a person |
 
-Carried over as ideas and not built yet: a queue with an order and limits, a
-check that a ticket and its checkout are ready before a run starts, noticing
-a run that is stuck, and letting the cockpit itself answer a question whose
-answer is a fact on record.
+### The queue, readiness, a stuck session, answers on record
+
+Four more ideas came from that control plane's plan for a team, where they
+were written down and not yet built. They are built here (2026-11-23), each
+as the smallest thing that keeps a person in charge:
+
+- **A queue.** `ready` already was the person's approval, so the queue is
+  the ready tickets in an order a person arranges. The cockpit, not the
+  supervisor, decides what starts: `POST /queue/next` gives a seat one
+  ticket and opens its session in the same step, under a lock on the
+  project, so the limits hold when two ask at once. The limits are few: hold
+  the queue, how many at once, what a day and one session may cost. Why
+  nothing starts is always a sentence a person can read.
+- **Readiness.** Two halves, because two parties can see different things.
+  The cockpit checks the ticket (it says what is wanted, its spec is
+  approved, what it waits on is done, no agent gave it up). The supervisor
+  checks its checkout (git, no uncommitted work, a command of the person's
+  own). A ticket that fails is passed over and says what it is missing; it
+  does not hold up the ones behind it. `ReadinessCheckInterface` lets an
+  extension add a check.
+- **A stuck session.** Three signs, and only one acts: a session going round
+  in a circle is paused, because a pause loses nothing and a circle spends
+  money. A quiet session is only flagged: a long test run looks the same as
+  a command that hangs, and stopping the first would be worse than leaving
+  the second. One command over and over is counted for Bash alone: one file
+  is rightly edited many times.
+- **Answers on record.** The earlier plan had the manager model class a
+  question as a fact, a choice or a hard-to-undo step, and answer the facts
+  itself. Here no model classes anything. A person puts an answer on record
+  by ticking a box as they give it, and the cockpit gives it to the same
+  words only. The class that must stay a person's is found from data the
+  cockpit already has: a question the workflow asked arrives with the run's
+  events, and is never answered or recorded this way. A wrong answer is
+  overruled on the session's page, counted, and taken off the record; that
+  count is what says whether the record can be trusted with more.
+
+One thing changed on the way: a ready ticket nobody holds is now given to
+the first agent that asks. Before, the supervisor took only tickets handed
+to its seat. Handing a ticket to a seat still works, and still means that
+seat and no other.
 
 ## Two moves the Drupal cockpit did not have
 
@@ -193,12 +229,11 @@ queue.
 
 ## The owner's to decide
 
-1. **Whether a manager's seat may answer for the person.** How an answer
-   reaches a run is settled (see *The supervisor*, below): through the
-   agent's own session. What is left is who may give it. Here only a person
-   signed in may, by default; `COCKPIT_SEATS_MAY_ANSWER=1` lets a desktop
-   app in a manager's seat relay the person's answer, which then rests on
-   the model doing as it is told.
+1. ~~Whether a manager's seat may answer for the person.~~ Decided on
+   2026-11-23: yes, it is how the cockpit works. A person's desktop app
+   gives their answer, and the cockpit keeps that it came through a seat.
+   That rests on the model relaying what the person said and nothing else;
+   `COCKPIT_PERSON_ONLY_ANSWERS=1` is there for whoever will not rest on it.
 2. **Starting agents.** The runner runs whatever command it is given.
    Whether a command should ship as the default, and with which
    permissions, is not decided here.

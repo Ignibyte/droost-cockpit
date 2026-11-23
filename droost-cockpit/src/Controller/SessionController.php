@@ -50,8 +50,11 @@ final class SessionController extends WebController {
         $picked = $chosen[$i] ?? '';
         $answers[] = $own !== '' ? $own : (is_array($picked) ? implode(', ', array_filter($picked, is_string(...))) : (is_string($picked) ? $picked : ''));
       }
-      $answer = ['answers' => $answers];
-      $done = 'Answered. It goes to the agent as your answer.';
+      $remember = self::field($request, 'remember') === '1';
+      $answer = ['answers' => $answers, 'remember' => $remember];
+      $done = $remember
+        ? 'Answered, and put on record: the same question in this project is answered with it from now on.'
+        : 'Answered. It goes to the agent as your answer.';
     }
     else {
       $answer = ['decision' => self::field($request, 'decision'), 'message' => self::field($request, 'message')];
@@ -59,6 +62,21 @@ final class SessionController extends WebController {
     }
     $this->attempt(fn () => $this->cockpit->sessions->answer($id, $answer, $this->person()), $done);
     return $this->back($request, 'cockpit_questions');
+  }
+
+  /**
+   * Says the record's answer to a request was wrong.
+   */
+  #[Route('/requests/{id}/overrule', name: 'cockpit_request_overrule', methods: ['POST'], requirements: ['id' => '\d+'])]
+  public function overrule(Request $request, int $id): Response {
+    $this->fromOurForm($request, 'request');
+    $asked = $this->found(fn () => $this->cockpit->sessions->requestEntity($id));
+    $right = trim(self::field($request, 'right'));
+    $this->attempt(
+      fn () => $this->cockpit->sessions->overrule($id, $right, self::field($request, 'record') === '1', $this->person()),
+      'Overruled. That answer is off the record' . ($asked->session->isOpen() ? ', and the agent is told.' : '.'),
+    );
+    return $this->redirectToRoute('cockpit_session', ['id' => $asked->session->id], Response::HTTP_SEE_OTHER);
   }
 
   /**

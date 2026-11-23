@@ -39,6 +39,23 @@ class Ticket {
   public int $priority = 0;
 
   /**
+   * Its place in the queue as a person arranged it: higher is sooner.
+   *
+   * 0 for a ticket nobody placed, which comes after the placed ones, by
+   * priority and then number.
+   */
+  #[ORM\Column]
+  public int $queueRank = 0;
+
+  /**
+   * The tickets this one waits on, by their ids: it starts when each is done.
+   *
+   * @var list<string>
+   */
+  #[ORM\Column(type: JsonTextType::NAME)]
+  public array $waitsOn = [];
+
+  /**
    * Its text, Markdown.
    */
   #[ORM\Column(type: Types::TEXT, length: 16777215)]

@@ -178,7 +178,10 @@ final class Tickets {
   }
 
   /**
-   * A project's tickets, the queue's order: priority, then number.
+   * A project's tickets, the queue's order.
+   *
+   * The ones a person placed come first, as placed; then by priority, then
+   * by number.
    *
    * @param int $projectId
    *   The project.
@@ -225,7 +228,8 @@ final class Tickets {
       ->leftJoin('t.assignee', 's')
       ->where('t.project = :project')
       ->setParameter('project', $projectId)
-      ->orderBy('t.priority', 'DESC')
+      ->orderBy('t.queueRank', 'DESC')
+      ->addOrderBy('t.priority', 'DESC')
       ->addOrderBy('t.number', 'ASC')
       ->setMaxResults(max(1, min(1000, $limit)));
     if ($status !== NULL) {
@@ -312,7 +316,8 @@ final class Tickets {
    * @param string $key
    *   The ticket.
    * @param array<string, mixed> $changes
-   *   Any of title, type, body, priority, extra (merged; null removes).
+   *   Any of title, type, body, priority, extra (merged; null removes) and
+   *   waits_on (the ids of the tickets it waits on; [] for none).
    * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who edits.
    *
@@ -327,6 +332,12 @@ final class Tickets {
     if (is_int($changes['priority'] ?? NULL) && !$by->isManager()) {
       throw CockpitError::forbidden('the order of the queue is a manager\'s: an agent\'s seat does not set a priority.');
     }
+    if (is_array($changes['waits_on'] ?? NULL) && !$by->isManager()) {
+      throw CockpitError::forbidden('what a ticket waits on decides when it starts, and that is a manager\'s: an agent\'s seat does not set it.');
+    }
+    // Looked up before anything is changed: a ticket it cannot wait on
+    // refuses the whole edit.
+    $waitsOn = is_array($changes['waits_on'] ?? NULL) ? $this->others($ticket, $changes['waits_on']) : NULL;
     $changed = [];
     if (is_string($changes['title'] ?? NULL) && trim($changes['title']) !== '') {
       $ticket->title = mb_substr(trim($changes['title']), 0, 255);
@@ -357,8 +368,12 @@ final class Tickets {
       $ticket->extra = $extra;
       $changed[] = 'extra';
     }
+    if ($waitsOn !== NULL && $waitsOn !== $ticket->waitsOn) {
+      $ticket->waitsOn = $waitsOn;
+      $changed[] = 'what it waits on';
+    }
     if ($changed === []) {
-      throw CockpitError::invalid('nothing to change: give a title, type, body, priority or extra.');
+      throw CockpitError::invalid('nothing to change: give a title, type, body, priority, extra or waits_on.');
     }
     $ticket->updatedAt = Time::now();
     $this->unit->atomic(function () use ($ticket, $by, $changed): void {
@@ -443,6 +458,70 @@ final class Tickets {
       return $ticket;
     });
     return $claimed === NULL ? NULL : $this->shape($claimed);
+  }
+
+  /**
+   * Places a ready ticket in the queue, on a manager's word.
+   *
+   * @param int $projectId
+   *   The project.
+   * @param string $key
+   *   The ticket.
+   * @param string $where
+   *   One of top, up, down, bottom; or the id of the ticket to put it before.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who arranges.
+   *
+   * @return list<string>
+   *   The queue as it now stands: the ready tickets' ids, the next first.
+   */
+  public function place(int $projectId, string $key, string $where, ActorInterface $by): array {
+    if (!$by->isManager()) {
+      throw CockpitError::forbidden('the order of the queue is a manager\'s: an agent\'s seat does not arrange it.');
+    }
+    $ticket = $this->entity($projectId, $key);
+    if ($ticket->status !== 'ready') {
+      throw CockpitError::conflict(sprintf('%s is %s: the queue holds the ready tickets.', $key, $ticket->status));
+    }
+    $queue = array_values(array_filter($this->entities($projectId, 'ready', NULL, NULL, 1000), static fn (Ticket $t): bool => $t->id !== $ticket->id));
+    $at = array_search($ticket->id, array_map(static fn (Ticket $t): int => $t->id, $this->entities($projectId, 'ready', NULL, NULL, 1000)), TRUE);
+    $at = is_int($at) ? $at : 0;
+    $where = trim($where);
+    if ($where === 'top') {
+      $to = 0;
+    }
+    elseif ($where === 'bottom') {
+      $to = count($queue);
+    }
+    elseif ($where === 'up') {
+      $to = max(0, $at - 1);
+    }
+    elseif ($where === 'down') {
+      $to = min(count($queue), $at + 1);
+    }
+    else {
+      $to = NULL;
+      foreach ($queue as $i => $other) {
+        if ($other->key === $where) {
+          $to = $i;
+        }
+      }
+      if ($to === NULL) {
+        throw CockpitError::invalid(sprintf('place it top, up, down or bottom, or before a ready ticket: "%s" is none of those.', $where));
+      }
+    }
+    array_splice($queue, $to, 0, [$ticket]);
+    // Every ready ticket gets its place, so the order holds as it is shown.
+    $rank = count($queue);
+    foreach ($queue as $placed) {
+      $placed->queueRank = $rank--;
+    }
+    $ticket->updatedAt = Time::now();
+    $this->unit->atomic(function () use ($ticket, $by, $to): void {
+      $this->log($ticket, $by, 'edited', NULL, NULL, sprintf('place in the queue: %d', $to + 1));
+      $this->unit->raise(new TicketChanged($ticket, $by, 'edited', 'place in the queue'));
+    });
+    return array_map(static fn (Ticket $t): string => $t->key, $queue);
   }
 
   /**
@@ -676,9 +755,46 @@ final class Tickets {
       'priority' => $ticket->priority,
       'assignee' => $ticket->assignee?->name,
       'spec' => $ticket->spec?->slug,
+      'waits_on' => $ticket->waitsOn,
       'created_at' => Time::text($ticket->createdAt),
       'updated_at' => Time::text($ticket->updatedAt),
     ];
+  }
+
+  /**
+   * The tickets one waits on, as given: each one there, and not itself.
+   *
+   * @param \Droost\Cockpit\Entity\Ticket $ticket
+   *   The ticket that waits.
+   * @param array<mixed> $given
+   *   The ids.
+   *
+   * @return list<string>
+   *   The ids, each once.
+   */
+  private function others(Ticket $ticket, array $given): array {
+    $keys = [];
+    foreach ($given as $one) {
+      $key = is_string($one) ? trim($one) : '';
+      if ($key === '' || in_array($key, $keys, TRUE)) {
+        continue;
+      }
+      $other = $this->lookup($ticket->project->id, $key);
+      if ($other === NULL) {
+        throw CockpitError::invalid(sprintf('no ticket %s to wait on.', $key));
+      }
+      if ($other->id === $ticket->id) {
+        throw CockpitError::invalid('a ticket does not wait on itself.');
+      }
+      if (in_array($ticket->key, $other->waitsOn, TRUE)) {
+        throw CockpitError::invalid(sprintf('%s waits on %s already: the two would wait on each other.', $other->key, $ticket->key));
+      }
+      $keys[] = $other->key;
+    }
+    if (count($keys) > 20) {
+      throw CockpitError::invalid('a ticket waits on 20 others at most.');
+    }
+    return $keys;
   }
 
   /**
@@ -697,7 +813,7 @@ final class Tickets {
    *   Its values.
    */
   private function locked(string $where, array $params): ?Ticket {
-    $query = $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . ' t WHERE ' . $where . ' ORDER BY t.priority DESC, t.number ASC')
+    $query = $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . ' t WHERE ' . $where . ' ORDER BY t.queueRank DESC, t.priority DESC, t.number ASC')
       ->setMaxResults(1)
       ->setLockMode(LockMode::PESSIMISTIC_WRITE)
       ->setHint(Query::HINT_REFRESH, TRUE);
@@ -736,6 +852,7 @@ final class Tickets {
       if ($to === 'done' || $to === 'backlog') {
         $ticket->assignee = NULL;
         $ticket->claimedAt = NULL;
+        $ticket->queueRank = 0;
       }
       $this->log($ticket, $by, 'moved', $from, $to, $reason, $actor);
       $this->unit->raise(new TicketMoved($ticket, $by, $from, $to, $reason, $byRun));

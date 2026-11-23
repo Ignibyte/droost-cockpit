@@ -16,7 +16,7 @@ run's events to it.
 
 It is a Symfony application (Symfony 7.4, Doctrine ORM, Twig) on MySQL. It
 runs beside one project as a ddev add-on, or on its own for many projects
-and agents. This is version 0.2.0: see [What is not built](#what-is-not-built)
+and agents. This is version 0.3.0: see [What is not built](#what-is-not-built)
 before relying on it.
 
 ```
@@ -91,10 +91,11 @@ files out and keeps the database volume.
 | Page | What a person does there |
 |---|---|
 | **Dashboard** | sees every project's queue, the questions waiting, the runs under way, the agents, and what happened lately |
-| **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs |
-| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop; makes a seat and gets its token, once |
+| **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, and retires one |
+| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave; makes a seat and gets its token, once |
 | **Activity** | reads the two logs: what happened to tickets, and the run events |
-| **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, comments, sees its runs, its diff and its history |
+| **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history |
+| **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record |
 | **Specs** | writes and edits specs; every change is a revision; compares revisions; approves |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
@@ -222,7 +223,9 @@ starts.
 | Tickets | `ticket_list`, `ticket_get`, `ticket_mine`, `ticket_diff` | `ticket_create`, `ticket_update`, `ticket_comment`, `ticket_claim`, `ticket_release`, `ticket_move`\*, `ticket_assign`\* |
 | Runs | `run_list`, `run_get` | |
 | Questions | `question_list` | `question_answer`\* |
-| Sessions | `session_list`, `session_get`, `request_list` | `session_command`\*, `request_answer`\* (off unless the cockpit allows a seat to answer) |
+| Queue | `queue_get` | `queue_place`\*, `queue_limits`\* |
+| Sessions | `session_list`, `session_get`, `request_list` | `session_command`\*, `request_answer`\* |
+| Answers on record | `record_list` | `record_save`\* |
 | Specs | `spec_list`, `spec_get` | `spec_save`, `spec_mark`\* |
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
 
@@ -258,16 +261,18 @@ allows a server to add (and four more for the supervisor, in
 
 ## Host an agent's session: the supervisor
 
-A manager hands a ticket to a seat. To have an agent work it under the
-cockpit's eye, a person runs the supervisor in a terminal on the machine
-where the `claude` command is signed in, and keeps it open:
+A manager moves tickets to ready; that is their word that an agent may
+build them. To have an agent work them under the cockpit's eye, a person
+runs the supervisor in a terminal on the machine where the `claude` command
+is signed in, and keeps it open:
 
 ```bash
 ddev cockpit-supervisor
 ```
 
-For each ready ticket handed to the project's agent seat it opens a Claude
-Code session in the project's directory, through the Claude Agent SDK, and
+It asks the cockpit's queue for work (see *The queue*, below). For the
+ticket it is given it opens a Claude Code session in the project's
+directory, through the Claude Agent SDK, and
 syncs it with the cockpit every second or two. It dials in to the cockpit
 and needs no inbound port, so the same command works against a cockpit on
 another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
@@ -279,9 +284,17 @@ another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
   result of the agent's own question. That is where droost takes a human's
   answer from, so **a hold in a run is released by a click**, and nothing an
   agent says is taken for the person's word.
-- **Only a person signed in answers**, unless the cockpit is told a
-  manager's seat may too (`COCKPIT_SEATS_MAY_ANSWER=1`). An agent's seat
-  never may.
+- **A manager answers**: a person signed in, on the page, or the person
+  through their desktop app (`request_answer`), and the cockpit keeps which
+  it was. An agent's seat never may. `COCKPIT_PERSON_ONLY_ANSWERS=1` leaves
+  it to a person signed in alone.
+- **You are not asked the same thing twice.** Tick *Put my answer on record*
+  and the cockpit gives that answer when the same question is asked again in
+  that project, and says so in the session's events. What the workflow asks
+  (a hold, a sign-off, an approval of an operator step) and a step that
+  needs approval are yours each time. The words are compared, never guessed
+  at. *That answer was wrong*, on the session's page, takes it off the record
+  and tells the agent the right one.
 - **What an unattended agent may do** is what the project's own Claude Code
   settings allow, plus what the mode clears: `auto` (the default) asks for
   what looks risky, `default` asks for everything else, `acceptEdits` lets
@@ -297,12 +310,57 @@ another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
   a line, what a person did, the cost, and a report when it ends. A tool
   call's input is never sent to the cockpit, beyond the line that names it.
 - **It will not spend a workflow's attempts on nothing**: a gate run with
-  nothing changed since the last one is refused. `--max-cost=USD` pauses a
-  session that has cost that much.
+  nothing changed since the last one is refused. A session that has cost
+  what it may (`--max-cost=USD`, or the project's own limit) is paused for
+  you; handed back, it may cost the same amount again.
+- **The cockpit notices a session that is stuck** and says so on its page,
+  on the Queue page and in the agent's health. One whose supervisor stopped
+  syncing is *silent*. One in a turn with no step for 20 minutes is *quiet*:
+  it may be a long command, so it is left to you. One that runs the same
+  command five times in a row, or fails three times in a row with the same
+  words, is *repeating*, and the cockpit pauses it, which costs nothing and
+  loses nothing: hand it back with a word on what to do otherwise.
 
-`--once`, `--ticket=ID`, `--mode`, `--model`, `--prompt` and the rest are in
-`--help`. [docs/supervisor-api.md](docs/supervisor-api.md) is the contract
+`--once`, `--ticket=ID`, `--mode`, `--model`, `--prompt`, `--allow-dirty`,
+`--preflight` and the rest are in `--help`. [docs/supervisor-api.md](docs/supervisor-api.md) is the contract
 between it and the cockpit.
+
+### The queue
+
+The ready tickets are the queue. Their order is yours: arrange them on the
+**Queue** page (or `queue_place`); a ticket nobody placed comes after the
+placed ones, by priority and then number. When a supervisor or a runner asks
+for work, the cockpit gives it the first ready ticket that its seat holds or
+nobody holds, and that may start:
+
+- **The ticket says what is wanted**: it has text, or builds a spec.
+- **Its spec is approved**, not a draft.
+- **What it waits on is done.** A ticket's form takes the ids of the tickets
+  that come first.
+- **No agent took it and let go of it** without a run. Such a ticket waits
+  until you have looked: hand it to an agent or place it again.
+
+A ticket that is missing something is passed over, not waited for, and the
+page says what it is missing and what to do. An extension adds a check of
+its own ([docs/extending.md](docs/extending.md)).
+
+The supervisor looks at its own checkout first, since only it can: the
+folder is a git checkout with no uncommitted changes to tracked files, and a
+command of yours succeeds (`--preflight='ddev drush status'`). When the
+checkout is not fit, the agent shows as **blocked** under Agents with the
+reason, and nothing is taken from the queue.
+
+Limits, per project, on the Queue page (or `queue_limits`):
+
+| Limit | What it does |
+|---|---|
+| Hold the queue | nothing new starts; what is being worked goes on |
+| Tickets at once | how many agents work at the same time. An agent never works two; one that left a ticket in progress with no session takes no other until you move that ticket on |
+| A day may cost | when today's sessions have cost this much, nothing new starts until tomorrow (UTC) |
+| One session may cost | a session that reaches it is paused for you |
+
+Cost is known for a supervised Claude session. A run started by the runner
+is not counted.
 
 ### Or run any command for a ticket: the runner
 
@@ -314,11 +372,12 @@ ddev cockpit-runner --command='codex exec "Build ticket {ticket} with droost."'
 ```
 
 It sits in the project's agent seat (run one runner or supervisor for a
-seat, not two), takes the ready tickets handed to that seat one at a time,
-and runs the command for each, in the project's directory. It says what it
+seat, not two), asks the queue for a ticket, one at a time, and runs the
+command for each, in the project's directory. It says what it
 is doing each tick and sends the diff when a command ends. It moves nothing:
 the agent runs droost, and the run moves the ticket. A ticket that is still
-`ready` when its command ends started no run, so it lets go of it. It cannot
+`ready` when its command ends started no run, so it lets go of it, and the
+queue keeps that ticket back until you have looked. It cannot
 relay a question: with `--answer-command` it passes a person's answer to a
 command of yours (under ddev:
 `--answer-command='ddev exec --raw -- droost workflow:answer {answer}'`;
@@ -381,7 +440,12 @@ The tests empty the `cockpit_test` database and nothing else. Set
 
 - **A whole droost run under the supervisor.** One live session was run
   through it, with a question and an approval answered on the Questions
-  page. A full ticket through droost's phases to review has not been.
+  page. A full ticket through droost's phases to review has not been, and
+  the queue, the answers on record and the stuck-session watch have run
+  under tests and on pages, not yet with a live agent.
+- **Judging what a question means.** An answer on record is given to the
+  same words only. A question worded otherwise comes to a person.
+- **A plan across projects.** Each project has its own queue and limits.
 - **Other agents under the supervisor.** It hosts Claude Code. Codex and
   others go through the runner, which cannot relay a question.
 - **Sign-in for Claude's custom connectors** (OAuth). Bearer tokens only.

@@ -31,6 +31,15 @@ class AgentSession {
   public const ENDED = ['done', 'stopped', 'error'];
 
   /**
+   * The ways a session is stuck.
+   *
+   * Silent: its supervisor stopped syncing. Quiet: the agent is in a turn
+   * and has done nothing for a long while. Repeating: it does one step over
+   * and over.
+   */
+  public const STUCK = ['silent', 'quiet', 'repeating'];
+
+  /**
    * The row's id.
    */
   #[ORM\Id]
@@ -127,6 +136,42 @@ class AgentSession {
    */
   #[ORM\Column(nullable: TRUE)]
   public ?\DateTimeImmutable $endedAt = NULL;
+
+  /**
+   * When the agent last did something: when a sync last brought a step.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $activityAt = NULL;
+
+  /**
+   * Why the cockpit thinks it is stuck: '' or one of STUCK.
+   */
+  #[ORM\Column(length: 16)]
+  public string $stuck = '';
+
+  /**
+   * What the cockpit saw, in one line.
+   */
+  #[ORM\Column(length: 500)]
+  public string $stuckDetail = '';
+
+  /**
+   * When the cockpit noticed.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $stuckAt = NULL;
+
+  /**
+   * The event after which the cockpit looks for a step done over and over.
+   */
+  #[ORM\Column]
+  public int $watchFrom = 0;
+
+  /**
+   * What the session may cost in US dollars, as the queue gave it; or NULL.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?float $budgetUsd = NULL;
 
   public function __construct(
     /**

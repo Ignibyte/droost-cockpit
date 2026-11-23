@@ -1,6 +1,6 @@
 {
   "name": "droost-cockpit-supervisor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Hosts an agent's Claude Code session and dials in to the Droost Cockpit: questions and approvals go to a person there, and their answers come back into the session.",
   "license": "GPL-2.0-or-later",
   "private": true,

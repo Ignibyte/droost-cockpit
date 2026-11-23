@@ -46,6 +46,7 @@ export class Cockpit {
   item(id) { return this.call('GET', `/items/${encodeURIComponent(id)}`).then((b) => b.item); }
   release(id, reason) { return this.call('POST', `/items/${encodeURIComponent(id)}/release`, { reason }); }
   putDiff(id, diff, base, head) { return this.call('PUT', `/items/${encodeURIComponent(id)}/diff`, { diff, base, head }); }
+  queueNext(data = {}) { return this.call('POST', '/queue/next', data); }
   openSession(data) { return this.call('POST', '/sessions', data).then((b) => b.session); }
   openSessions() { return this.call('GET', '/sessions?status=open').then((b) => b.sessions || []); }
   sync(id, data) { return this.call('POST', `/sessions/${id}/sync`, data); }

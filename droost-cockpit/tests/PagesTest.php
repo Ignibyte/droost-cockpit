@@ -90,6 +90,8 @@ final class PagesTest extends CockpitTestCase {
       '/p/harbour/tickets/TICKET-1?tab=diff' => 'harbour_news.routing.yml',
       '/p/harbour/tickets/TICKET-1?tab=history' => 'Build it.',
       '/p/harbour/tickets/TICKET-1/edit' => 'Save',
+      '/p/harbour/queue' => 'Ready, in order',
+      '/questions/record' => 'What is never answered from the record',
       '/p/harbour/runs' => 'phpunit',
       '/p/harbour/runs?status=waiting' => 'TICKET-2',
       '/p/harbour/runs/run-7f3a9c21d4e8' => 'NewsListingTest::testPagerShowsTwelve',

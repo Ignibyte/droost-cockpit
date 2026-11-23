@@ -14,6 +14,7 @@
           </a>
         {% endfor %}
       </div>
+      <p class="muted"><a href="{{ path('cockpit_queue', {project: row.project.slug}) }}">Queue</a>: {{ row.queue.verdict }}</p>
     </div>
   </div>
 {% endfor %}

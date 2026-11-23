@@ -122,6 +122,22 @@ class SessionRequest {
   #[ORM\Column(nullable: TRUE)]
   public ?\DateTimeImmutable $takenAt = NULL;
 
+  /**
+   * The answers on record it was answered from, by their ids.
+   *
+   * Empty when a person answered it.
+   *
+   * @var list<int>
+   */
+  #[ORM\Column(type: JsonTextType::NAME)]
+  public array $fromRecord = [];
+
+  /**
+   * When a person said the record's answer was wrong.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $overruledAt = NULL;
+
   public function __construct(
     /**
      * The session that waits.

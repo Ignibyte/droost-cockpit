@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit;
 
+use Droost\Cockpit\Domain\Answers;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Projects;
+use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Sessions;
@@ -23,7 +25,7 @@ use Droost\Cockpit\Support\Json;
  */
 final class Cockpit {
 
-  public const VERSION = '0.2.0';
+  public const VERSION = '0.3.0';
 
   public function __construct(
     public readonly Unit $unit,
@@ -34,6 +36,8 @@ final class Cockpit {
     public readonly Knowledge $knowledge,
     public readonly Specs $specs,
     public readonly Sessions $sessions,
+    public readonly Queue $queue,
+    public readonly Answers $answers,
   ) {}
 
   /**

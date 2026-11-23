@@ -16,6 +16,20 @@
 {% block body %}
   <div class="grid grid--side" id="session" data-refresh="5">
     <div class="stack">
+      {% set stuck = cockpit_stuck(session) %}
+      {% if stuck %}
+        <div class="card" id="stuck">
+          <div class="card__header"><div class="card__title">{{ icons.icon('alert') }} It looks stuck <span class="badge badge--danger">{{ stuck.kind }}</span></div>{% if stuck.since %}<div class="card__actions muted">noticed {{ stuck.since|ago }}</div>{% endif %}</div>
+          <div class="card__body stack">
+            <p>{{ stuck.detail }}</p>
+            <p class="field__help">
+              {% if stuck.kind == 'silent' %}Nothing hosts this session while its supervisor is gone. Start the supervisor again on {{ session.host ?: 'its machine' }}; it closes what it left open and takes the ticket up again when you put it back in the queue. Stop the session here to free the agent's place.
+              {% elseif stuck.kind == 'repeating' %}{{ session.status == 'paused' ? 'The cockpit paused it' : 'The cockpit has told it to pause' }}, so it costs nothing while you look. Work in it by hand, or hand it back with a word on what to do otherwise.
+              {% else %}A long command looks the same as one that hangs. Pause it to look, or leave it.{% endif %}
+            </p>
+          </div>
+        </div>
+      {% endif %}
       {% for r in open %}{{ ui.request(r, here) }}{% endfor %}
 
       {% if session.status == 'paused' %}
@@ -82,9 +96,9 @@
             <summary class="muted">step by step</summary>
             <div class="timeline">
               {% for event in events %}
-                <div class="timeline__item timeline__item--{{ event.kind == 'person' ? 'moved' : 'event' }}">
+                <div class="timeline__item timeline__item--{{ event.kind == 'person' ? 'moved' : (event.kind == 'cockpit' ? 'note' : 'event') }}">
                   <div class="timeline__time" title="{{ event.at|when }}">{{ event.at|ago }}</div>
-                  <div class="timeline__actor mono">{{ event.kind == 'person' ? 'a person' : event.kind|replace({'_': ' '}) }}</div>
+                  <div class="timeline__actor mono">{{ event.kind == 'person' ? 'a person' : (event.kind == 'cockpit' ? 'the cockpit' : event.kind|replace({'_': ' '})) }}</div>
                   <div class="timeline__body">{{ event.body }}</div>
                 </div>
               {% endfor %}
@@ -105,7 +119,7 @@
             <div class="meta__row"><dt>Works in</dt><dd class="mono">{{ session.cwd ?: '—' }}</dd></div>
             <div class="meta__row"><dt>Started</dt><dd title="{{ session.startedAt|when }}">{{ session.startedAt|ago }}</dd></div>
             <div class="meta__row"><dt>Turns</dt><dd>{{ session.turns }}</dd></div>
-            <div class="meta__row"><dt>Cost</dt><dd>${{ session.costUsd|number_format(2) }}{% if session.narratorCostUsd > 0 %} <span class="muted">+ ${{ session.narratorCostUsd|number_format(3) }} for the journal</span>{% endif %}</dd></div>
+            <div class="meta__row"><dt>Cost</dt><dd>${{ session.costUsd|number_format(2) }}{% if session.budgetUsd %} <span class="muted">of ${{ session.budgetUsd|number_format(2) }}</span>{% endif %}{% if session.narratorCostUsd > 0 %} <span class="muted">+ ${{ session.narratorCostUsd|number_format(3) }} for the journal</span>{% endif %}</dd></div>
             <div class="meta__row"><dt>A person stepped in</dt><dd>{{ session.interventions }} time{{ session.interventions == 1 ? '' : 's' }}</dd></div>
           </dl>
         </div>
@@ -139,7 +153,20 @@
             {% for r in answered|slice(0, 12) %}
               <div class="stack">
                 <div>{% if r.kind == 'approval' %}{{ r.title ?: r.tool }}{% if r.summary %} <span class="mono muted">{{ r.summary|slice(0, 80) }}</span>{% endif %}{% else %}{{ (r.questions[0].question ?? '')|split("\n")|first|slice(0, 160) }}{% endif %}</div>
-                <div class="muted">{% if r.status == 'withdrawn' %}withdrawn{% else %}<strong>{{ r.kind == 'approval' ? (r.decision == 'allow' ? 'allowed' : 'denied') : r.answers|join(' / ') }}</strong>{% if r.message %} ({{ r.message }}){% endif %} — {{ r.answeredBy }}{{ r.answeredByPerson ? '' : ' (a seat)' }}, {{ r.takenAt ? 'taken by the agent' : 'not yet taken' }}{% endif %}</div>
+                <div class="muted">{% if r.status == 'withdrawn' %}withdrawn{% else %}<strong>{{ r.kind == 'approval' ? (r.decision == 'allow' ? 'allowed' : 'denied') : r.answers|join(' / ') }}</strong>{% if r.message %} ({{ r.message }}){% endif %} — {% if r.fromRecord %}<span class="badge badge--info">from the record</span>{% else %}{{ r.answeredBy }}{{ r.answeredByPerson ? '' : ' (a seat)' }}{% endif %}, {{ r.takenAt ? 'taken by the agent' : 'not yet taken' }}{% endif %}</div>
+                {% if r.fromRecord and r.overruledAt %}
+                  <div class="muted"><span class="badge badge--warn">overruled</span> {{ r.overruledAt|ago }}</div>
+                {% elseif r.fromRecord %}
+                  <details>
+                    <summary class="muted">That answer was wrong</summary>
+                    <form class="form" method="post" action="{{ path('cockpit_request_overrule', {id: r.id}) }}">
+                      <input type="hidden" name="_token" value="{{ csrf_token('request') }}">
+                      <div class="field"><label class="field__label" for="right-{{ r.id }}">The right answer</label><input class="input" id="right-{{ r.id }}" name="right"><div class="field__help">The wrong one comes off the record{{ session.isOpen ? ', and the agent is told' : '' }}.</div></div>
+                      {% if r.questions|length == 1 %}<label class="checkbox"><input type="checkbox" name="record" value="1"> <span>Put the right answer on record</span></label>{% endif %}
+                      <div class="form__actions"><button class="btn btn--small" type="submit">Overrule</button></div>
+                    </form>
+                  </details>
+                {% endif %}
               </div>
             {% endfor %}
           </div>

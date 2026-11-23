@@ -1022,6 +1022,8 @@ a.stat:focus-visible { border-radius: var(--ck-radius-l); }
 .form--inline .form__actions { flex: none; }
 /* The short form: labels, controls, a button and a hint as direct children, on one wrapping row. */
 .form--inline:not(:has(> .field)) { align-items: center; }
+/* A long option does not push a short form wider than its card. */
+.form--inline > .select, .form--inline > .input { min-width: 0; max-width: 100%; }
 .form--inline > label { color: var(--ck-title); font-size: var(--ck-font-size-s); font-weight: var(--ck-weight-semibold); }
 .form--inline > .input { flex: 1 1 12rem; width: auto; max-width: 24rem; }
 .form--inline > .select, .form--inline > .input[size] { flex: 0 1 auto; width: auto; }

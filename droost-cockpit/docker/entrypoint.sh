@@ -31,4 +31,12 @@ until php bin/console cockpit:migrate --no-interaction; do
   sleep 2
 done
 
+# A session whose supervisor stopped cannot say so itself: once a minute the
+# cockpit looks over the open ones.
+(
+  while sleep 60; do
+    php bin/console cockpit:watch --no-interaction >/dev/null 2>&1 || true
+  done
+) &
+
 exec "$@"

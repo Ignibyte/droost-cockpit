@@ -46,13 +46,15 @@ export class SupervisedSession {
   constructor({
     cockpit, queryFn, cwd, ticket = null, title = '', prompt, mode = 'auto', model, host = '',
     narrator = true, narratorModel = 'haiku', narratorEvery = 60_000, idleMs = 240 * 60_000, syncMs = 1500,
-    claudePath, maxCostUsd, log = () => {}, guard, git = gitIn, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    claudePath, maxCostUsd, log = () => {}, guard, git = gitIn, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), opened = null,
   }) {
     if (!MODES.includes(mode)) throw new Error(`a session runs in ${MODES.join(', ')}, not "${mode}": none of them skips permissions.`);
     Object.assign(this, { cockpit, queryFn, cwd, ticket, title, prompt, mode, model, host, narratorModel, narratorEvery, idleMs, syncMs, claudePath, maxCostUsd, log, git, sleep });
     this.narratorOn = narrator;
+    this.budgetStep = maxCostUsd; // what one allotment is, when a person hands back a session over its cost
+    this.overBudget = false;
     this.guard = guard ?? new GateGuard(cwd);
-    this.id = null; // the cockpit's id for this session
+    this.id = opened?.id ?? null; // the cockpit's id for this session; set when the queue opened it with the ticket
     this.status = 'starting';
     this.sessionId = null; // the agent session's own id
     this.lastText = '';
@@ -177,7 +179,12 @@ export class SupervisedSession {
       // The answer is a person's words, handed on as data and nothing else.
       const answers = {};
       questions.forEach((q, i) => { answers[q.question] = String(answer.answers[i] ?? ''); });
-      this.people.push(`${answer.by || 'A person'} answered "${clip(questions.map((q) => q.question).join(' / '), 160)}" with "${clip(answer.answers.join(' / '), 160)}"`);
+      const asked = clip(questions.map((q) => q.question).join(' / '), 160);
+      // An answer from the record is one a person gave before and asked the
+      // cockpit to keep: nobody stepped in this time, and the report says so.
+      this.people.push(answer.from_record
+        ? `The cockpit answered "${asked}" from the record with "${clip(answer.answers.join(' / '), 160)}"`
+        : `${answer.by || 'A person'} answered "${asked}" with "${clip(answer.answers.join(' / '), 160)}"`);
       this.toNarrate.push({ type: 'answered', at: now(), summary: clip(answer.answers.join(' / '), 300) });
       this.guard.note('AskUserQuestion', {});
       return { behavior: 'allow', updatedInput: { ...input, answers } };
@@ -254,7 +261,10 @@ export class SupervisedSession {
       this.event('message_in', command.text);
       if (this.status !== 'paused') this.push(command.text);
     } else if (command.type === 'pause') {
-      this.people.push('A person paused the session, to work in it by hand');
+      // The cockpit pauses a session it finds going round in a circle.
+      this.people.push(command.by === 'the cockpit'
+        ? `The cockpit paused the session: ${clip(command.reason || 'it looked stuck', 200)}`
+        : 'A person paused the session, to work in it by hand');
       await this.end('pause');
     } else if (command.type === 'stop') {
       this.people.push('A person stopped the session');
@@ -323,6 +333,7 @@ export class SupervisedSession {
         // Over what a person said it may cost: paused for them, never left
         // running and never quietly ended.
         this.event('error', `the work has cost $${this.costUsd.toFixed(2)}, over the $${this.maxCostUsd.toFixed(2)} it was given: paused for a person to decide`);
+        this.overBudget = true;
         this.end('pause');
       }
       return true;
@@ -417,10 +428,12 @@ export class SupervisedSession {
   // to a person and back as often as they ask, and closed with a report.
   async run({ once = false } = {}) {
     this.once = once;
-    const opened = await this.cockpit.openSession({
-      ticket: this.ticket ?? undefined, title: this.title, cwd: this.cwd, host: this.host, model: this.model, permission_mode: this.mode,
-    });
-    this.id = opened.id;
+    if (this.id === null) {
+      const opened = await this.cockpit.openSession({
+        ticket: this.ticket ?? undefined, title: this.title, cwd: this.cwd, host: this.host, model: this.model, permission_mode: this.mode,
+      });
+      this.id = opened.id;
+    }
     let alive = true;
     const syncing = (async () => {
       while (alive) {
@@ -450,6 +463,14 @@ export class SupervisedSession {
       }
       this.people.push(`A person handed the session back${this.resumeText ? `: ${clip(this.resumeText, 160)}` : ''}`);
       this.breakGlass = '';
+      if (this.overBudget) {
+        // Handing back a session that was over its cost is the person's word
+        // that it may go on: it gets the same amount again, not a pause at
+        // the end of every turn.
+        this.overBudget = false;
+        this.maxCostUsd = this.costUsd + this.budgetStep;
+        this.event('result', `handed back over its cost: it may now cost $${this.maxCostUsd.toFixed(2)} in all`);
+      }
       prompt = this.resumeText
         || 'You are resumed after a pause. A person may have worked in this session by hand. Look at how things stand now (git status, the ticket, where the workflow is) and go on from there.';
     }

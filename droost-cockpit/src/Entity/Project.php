@@ -57,6 +57,42 @@ class Project {
   public array $facts = [];
 
   /**
+   * Whether its queue is held: no agent is given a ticket to start.
+   */
+  #[ORM\Column]
+  public bool $queueHeld = FALSE;
+
+  /**
+   * How many tickets agents may work at once; 0 for one each seat, no more.
+   */
+  #[ORM\Column]
+  public int $atOnce = 0;
+
+  /**
+   * What a day's sessions may cost in US dollars, or NULL for no limit.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?float $dayBudgetUsd = NULL;
+
+  /**
+   * What one session may cost in US dollars, or NULL for no limit.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?float $runBudgetUsd = NULL;
+
+  /**
+   * Who last held or released the queue, or changed its limits.
+   */
+  #[ORM\Column(length: 190)]
+  public string $queueChangedBy = '';
+
+  /**
+   * When they did.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $queueChangedAt = NULL;
+
+  /**
    * When it was added.
    */
   #[ORM\Column]

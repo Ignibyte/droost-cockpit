@@ -1,0 +1,266 @@
+// What a supervisor does between sessions: its look at its own checkout,
+// what it asks of the queue, and what a session it starts knows of both.
+// Nothing here calls a real model, runs git or opens a socket.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { budget, checkout, look } from '../lib/dispatch.mjs';
+import { SupervisedSession } from '../lib/session.mjs';
+import { GateGuard } from '../lib/guard.mjs';
+
+// A git that answers what a test says the checkout is like.
+const gitThat = ({ inside = 'true\n', status = '' } = {}) => (cwd, ...args) => {
+  if (args[0] === 'rev-parse') return inside;
+  if (args[0] === 'status') return status;
+  return null;
+};
+
+test('a checkout with work in it that is not committed starts no ticket, and says what to do', () => {
+  const dirty = checkout('/work/site', { git: gitThat({ status: ' M web/themes/site/footer.css\n M composer.lock\nA  notes.md\n M a.php\n' }) });
+  assert.equal(dirty.ok, false);
+  assert.match(dirty.reason, /4 files with changes that are not committed \(web\/themes\/site\/footer\.css, composer\.lock, notes\.md, …\)/);
+  assert.match(dirty.reason, /Commit or stash them/);
+
+  assert.deepEqual(checkout('/work/site', { git: gitThat() }), { ok: true, reason: '' });
+  assert.equal(checkout('/work/site', { allowDirty: true, git: gitThat({ status: ' M a.php\n' }) }).ok, true, 'unless the person said a dirty checkout is fine');
+});
+
+test('a folder that is no git checkout starts no ticket', () => {
+  const none = checkout('/tmp/elsewhere', { git: () => null });
+  assert.equal(none.ok, false);
+  assert.match(none.reason, /is not a git checkout/);
+  assert.equal(checkout('/tmp/elsewhere', { allowDirty: true, git: () => null }).ok, false, 'whatever else is allowed');
+});
+
+test('the person\'s own check has to succeed, and its last line is the reason when it does not', () => {
+  const ran = [];
+  const shell = (status, output, timedOut = false) => (cwd, command) => {
+    ran.push([cwd, command]);
+    return { status, output, timedOut };
+  };
+  const failed = checkout('/work/site', { git: gitThat(), command: 'ddev drush status', shell: shell(1, 'Starting…\n\n  Drupal is not installed.  \n') });
+  assert.deepEqual(ran, [['/work/site', 'ddev drush status']]);
+  assert.deepEqual(failed, { ok: false, reason: 'The supervisor\'s own check failed (ddev drush status): Drupal is not installed.' });
+
+  assert.equal(checkout('/work/site', { git: gitThat(), command: 'true', shell: shell(0, '') }).ok, true);
+  assert.match(checkout('/work/site', { git: gitThat(), command: 'sleep 999', shell: shell(null, '', true) }).reason, /did not end in two minutes/);
+  ran.length = 0;
+  checkout('/work/site', { git: gitThat({ status: ' M a.php\n' }), command: 'true', shell: shell(0, '') });
+  assert.deepEqual(ran, [], 'it is not run in a checkout that is already unfit');
+});
+
+// A cockpit that keeps what it was asked and answers what a test set.
+class FakeDesk {
+  constructor(given) {
+    this.given = given;
+    this.asked = [];
+    this.beats = [];
+  }
+
+  async queueNext(data) {
+    this.asked.push(data);
+    return this.given;
+  }
+
+  async heartbeat(state, note) {
+    this.beats.push([state, note]);
+  }
+}
+
+test('an unfit checkout is said at the cockpit, and the queue is not asked', async () => {
+  const desk = new FakeDesk({ ticket: { id: 'TICKET-1' } });
+  const found = await look({ cockpit: desk, fit: () => ({ ok: false, reason: 'The checkout has 1 file with changes.' }) });
+
+  assert.deepEqual(found, { ticket: null, why: 'The checkout has 1 file with changes.', blocked: true });
+  assert.deepEqual(desk.beats, [['blocked', 'The checkout has 1 file with changes.']]);
+  assert.deepEqual(desk.asked, [], 'a ticket it could not start is not taken from the queue');
+});
+
+test('the queue is asked for the ticket and the session in one step, and why there is none is said', async () => {
+  const session = { cwd: '/work/site', host: 'studio.local', permission_mode: 'auto' };
+  const given = { ticket: { id: 'TICKET-4', title: 'News page' }, why: '', session: { id: 31 }, run_budget_usd: 3 };
+  const desk = new FakeDesk(given);
+  assert.equal(await look({ cockpit: desk, fit: () => ({ ok: true, reason: '' }), wanted: 'TICKET-4', session }), given);
+  assert.deepEqual(desk.asked, [{ ticket: 'TICKET-4', session }]);
+  assert.deepEqual(desk.beats, [], 'the session it starts says the rest');
+
+  const held = new FakeDesk({ ticket: null, why: 'the queue is held by Chad: nothing starts until it is released.' });
+  const none = await look({ cockpit: held, fit: () => ({ ok: true, reason: '' }), session });
+  assert.deepEqual(none, { ticket: null, why: 'the queue is held by Chad: nothing starts until it is released.', blocked: false });
+  assert.deepEqual(held.beats, [['idle', 'the queue is held by Chad: nothing starts until it is released.']]);
+  assert.deepEqual(held.asked, [{ ticket: undefined, session }]);
+});
+
+test('a session may cost the smaller of what the person and the project say', () => {
+  assert.equal(budget(5, 3), 3);
+  assert.equal(budget(2, 3), 2);
+  assert.equal(budget(undefined, 3), 3);
+  assert.equal(budget(4, null), 4);
+  assert.equal(budget(undefined, null), undefined);
+  assert.equal(budget(0, Number.NaN), undefined, 'nothing that is no amount is a limit');
+});
+
+// The session's own stand-ins, as in session.test.mjs.
+class FakeCockpit {
+  constructor() {
+    this.syncs = [];
+    this.requests = [];
+    this.opened = 0;
+    this.toAnswer = [];
+    this.toCommand = [];
+    this.acked = { commands: new Set(), answers: new Set() };
+  }
+
+  async openSession() {
+    this.opened++;
+    return { id: 7 };
+  }
+
+  async request(id, payload) {
+    this.requests.push({ id, payload });
+    return { id: 100 + this.requests.length };
+  }
+
+  async sync(id, body) {
+    this.syncs.push({ id, ...body });
+    for (const taken of body.ack_commands || []) this.acked.commands.add(taken);
+    for (const taken of body.ack_answers || []) this.acked.answers.add(taken);
+    return {
+      session: { id },
+      commands: this.toCommand.filter((c) => !this.acked.commands.has(c.id)),
+      answers: this.toAnswer.filter((a) => !this.acked.answers.has(a.request)),
+    };
+  }
+
+  async putDiff() {}
+
+  last() {
+    return this.syncs.at(-1);
+  }
+}
+
+function fakeQuery(script) {
+  return ({ prompt, options }) => {
+    const run = script({ prompt, options });
+    return {
+      [Symbol.asyncIterator]: () => run,
+      interrupt: async () => {},
+      setPermissionMode: async () => {},
+      setModel: async () => {},
+      close: () => {},
+    };
+  };
+}
+
+const init = { type: 'system', subtype: 'init', session_id: 'sess-1', model: 'model-x' };
+const result = (cost) => ({ type: 'result', subtype: 'success', num_turns: 2, total_cost_usd: cost, result: 'done' });
+
+function session(cockpit, script, extra = {}) {
+  return new SupervisedSession({
+    cockpit,
+    queryFn: fakeQuery(script),
+    cwd: '/work/site',
+    ticket: 'TICKET-1',
+    title: 'TICKET-1 Fix the footer',
+    prompt: 'Build TICKET-1.',
+    narrator: false,
+    syncMs: 5,
+    idleMs: 60_000,
+    git: () => null,
+    guard: new GateGuard('/work/site', { fingerprint: () => 'tree-a' }),
+    ...extra,
+  });
+}
+
+test('a session the queue opened is not opened a second time', async () => {
+  const cockpit = new FakeCockpit();
+  const supervised = session(cockpit, async function* () {
+    yield init;
+    yield result(0.1);
+  }, { opened: { id: 31 } });
+
+  await supervised.run({ once: true });
+
+  assert.equal(cockpit.opened, 0);
+  assert.ok(cockpit.syncs.length > 0 && cockpit.syncs.every((s) => s.id === 31), 'it syncs the one the queue opened');
+});
+
+test('an answer from the record is told as the record\'s, not as a person stepping in', async () => {
+  const cockpit = new FakeCockpit();
+  let got;
+  const supervised = session(cockpit, async function* ({ options }) {
+    yield init;
+    cockpit.toAnswer.push({ request: 101, kind: 'question', answers: ['The site\'s own'], by: 'the record', by_person: false, from_record: true });
+    got = await options.canUseTool('AskUserQuestion', { questions: [{ question: 'Which theme?', options: [{ label: 'Olivero' }, { label: 'The site\'s own' }] }] }, {});
+    yield result(0.1);
+  });
+
+  await supervised.run({ once: true });
+
+  assert.deepEqual(got.updatedInput.answers, { 'Which theme?': 'The site\'s own' }, 'the agent gets it as any answer');
+  assert.match(cockpit.last().report.markdown, /The cockpit answered "Which theme\?" from the record with "The site's own"/);
+  assert.doesNotMatch(cockpit.last().report.markdown, /the record answered/);
+});
+
+test('a pause by the cockpit says so, with why', async () => {
+  const cockpit = new FakeCockpit();
+  let stretches = 0;
+  const supervised = session(cockpit, async function* () {
+    stretches++;
+    if (stretches === 1) {
+      yield init;
+      cockpit.toCommand.push({ id: 1, type: 'pause', by: 'the cockpit', reason: 'It ran one command 5 times in a row: ddev drush cr' });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return;
+    }
+    yield result(0.2);
+  });
+  const handBack = setInterval(() => {
+    if (cockpit.last()?.status === 'paused' && !cockpit.toCommand.some((c) => c.id === 2)) {
+      cockpit.toCommand.push({ id: 2, type: 'resume', text: 'Clear the cache once.' });
+    }
+  }, 5);
+
+  await supervised.run({ once: true });
+  clearInterval(handBack);
+
+  assert.match(cockpit.last().report.markdown, /The cockpit paused the session: It ran one command 5 times in a row: ddev drush cr/);
+  assert.doesNotMatch(cockpit.last().report.markdown, /A person paused/);
+});
+
+test('handed back over its cost, a session goes on with the same amount again, not a pause each turn', async () => {
+  const cockpit = new FakeCockpit();
+  let stretches = 0;
+  const supervised = session(cockpit, async function* () {
+    stretches++;
+    if (stretches === 1) {
+      yield init;
+      yield result(2.4);
+      return;
+    }
+    // Handed back: two more turns in the session that was resumed.
+    yield result(3.1);
+    yield result(4.6);
+  }, { maxCostUsd: 2 });
+  // Counted by what the session says of itself: two pauses can fall between
+  // two syncs, and the status alone would show one.
+  const pauses = () => cockpit.syncs.flatMap((s) => s.events || []).filter((e) => e.summary === 'paused: released to a person').length;
+  let handed = 0;
+  const handBack = setInterval(() => {
+    if (cockpit.last()?.status === 'paused' && handed < pauses()) {
+      handed++;
+      cockpit.toCommand.push(handed === 1 ? { id: handed, type: 'resume', text: 'Go on.' } : { id: handed, type: 'stop' });
+    }
+  }, 5);
+
+  const ended = await supervised.run();
+  clearInterval(handBack);
+
+  // $2.40 is over $2: paused. Handed back, it may cost $4.40: $3.10 goes on,
+  // $4.60 pauses it again.
+  const over = cockpit.syncs.flatMap((s) => s.events || []).filter((e) => e.type === 'error').map((e) => e.summary.slice(0, 27));
+  assert.deepEqual(over, ['the work has cost $2.40, ov', 'the work has cost $4.60, ov'], 'the turn that cost $3.10 did not pause it');
+  assert.equal(stretches, 2);
+  assert.equal(pauses(), 2);
+  assert.ok(cockpit.syncs.flatMap((s) => s.events || []).some((e) => e.summary.includes('it may now cost $4.40 in all')));
+  assert.equal(ended.status, 'stopped');
+});

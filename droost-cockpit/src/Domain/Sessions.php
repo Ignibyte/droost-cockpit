@@ -13,6 +13,7 @@ use Droost\Cockpit\Entity\SessionRequest;
 use Droost\Cockpit\Entity\Ticket;
 use Droost\Cockpit\Event\SessionRequestAnswered;
 use Droost\Cockpit\Event\SessionRequested;
+use Droost\Cockpit\Event\SessionStuck;
 use Droost\Cockpit\Support\Json;
 use Droost\Cockpit\Support\Time;
 
@@ -22,8 +23,14 @@ use Droost\Cockpit\Support\Time;
  * A supervisor opens a session and syncs it every second or two. A question
  * the agent asks its human, and a step that needs approval, are raised here
  * as requests. The answer goes back into the agent's own session as the
- * human's, so by default only a person signed in may give it: a manager's
- * seat may when the cockpit is told so, and an agent's seat never.
+ * human's, so a manager gives it: a person signed in, or the person through
+ * their desktop app. An agent's seat never does. A question a person put
+ * the answer to on record is answered from the record, and the session's
+ * events say so.
+ *
+ * The cockpit also watches each open session, and notices one that is
+ * stuck: its supervisor went silent, the agent has done nothing for a long
+ * while, or it does one step over and over.
  */
 final class Sessions {
 
@@ -37,9 +44,40 @@ final class Sessions {
    */
   public const MAX_EVENTS = 2000;
 
+  /**
+   * A supervisor that has not synced for this many seconds went silent.
+   */
+  public const SILENT = 120;
+
+  /**
+   * One command run this many times in a row, with nothing between, repeats.
+   */
+  public const REPEATS = 5;
+
+  /**
+   * The same failure this many times in a row repeats.
+   */
+  public const FAILURES = 3;
+
+  /**
+   * Constructs the service.
+   *
+   * @param \Droost\Cockpit\Domain\Unit $unit
+   *   The unit of work.
+   * @param \Droost\Cockpit\Domain\Answers $answers
+   *   The answers on record.
+   * @param bool $personOnlyAnswers
+   *   Whether only a person signed in answers a request, and a manager's
+   *   seat (a desktop app) does not.
+   * @param int $quietMinutes
+   *   How long an agent may be in a turn without a step before the cockpit
+   *   calls it quiet.
+   */
   public function __construct(
     private readonly Unit $unit,
-    private readonly bool $seatsMayAnswer,
+    private readonly Answers $answers,
+    private readonly bool $personOnlyAnswers,
+    private readonly int $quietMinutes,
   ) {}
 
   /**
@@ -50,11 +88,13 @@ final class Sessions {
    * @param array<string, mixed> $given
    *   What the supervisor says of it: ticket, title, cwd, host, model,
    *   permission_mode.
+   * @param float|null $budgetUsd
+   *   What the session may cost, when the queue that gave the ticket says.
    *
    * @return array<string, mixed>
    *   The session.
    */
-  public function open(Seat $seat, array $given): array {
+  public function open(Seat $seat, array $given, ?float $budgetUsd = NULL): array {
     if ($seat->project === NULL) {
       throw CockpitError::forbidden('a session is opened from a seat bound to a project.');
     }
@@ -83,6 +123,7 @@ final class Sessions {
     );
     $session->model = mb_substr(Json::string($given, 'model'), 0, 100);
     $session->permissionMode = $mode;
+    $session->budgetUsd = $budgetUsd;
     $this->unit->atomic(fn () => $this->unit->em->persist($session));
     return $this->shape($session);
   }
@@ -142,8 +183,12 @@ final class Sessions {
         $session->headline = mb_substr(Json::string($report, 'headline'), 0, 500);
         $session->report = mb_strcut(Json::string($report, 'markdown'), 0, 1048576);
       }
-      $this->record($session, SessionEntry::EVENT, SessionEntry::EVENT_KINDS, $given['events'] ?? NULL, 'type', 'summary', 500);
+      $steps = $this->record($session, SessionEntry::EVENT, SessionEntry::EVENT_KINDS, $given['events'] ?? NULL, 'type', 'summary', 500);
       $this->record($session, SessionEntry::JOURNAL, SessionEntry::JOURNAL_KINDS, $given['journal'] ?? NULL, 'kind', 'plain', 2000);
+      if ($steps > 0) {
+        $session->activityAt = $now;
+      }
+      $this->watch($session);
 
       foreach (self::ids($given['ack_commands'] ?? NULL) as $taken) {
         $command = $this->unit->em->find(SessionCommand::class, $taken);
@@ -166,7 +211,7 @@ final class Sessions {
 
       $commands = [];
       foreach ($this->unit->em->getRepository(SessionCommand::class)->findBy(['session' => $session, 'takenAt' => NULL], ['id' => 'ASC']) as $command) {
-        $commands[] = ['id' => $command->id, 'type' => $command->type] + $command->payload;
+        $commands[] = ['id' => $command->id, 'type' => $command->type, 'by' => $command->askedBy] + $command->payload;
       }
       $answers = [];
       $waiting = $this->unit->em->getRepository(SessionRequest::class)->findBy([
@@ -180,7 +225,11 @@ final class Sessions {
             'decision' => $request->decision,
             'message' => $request->message,
           ])
-          + ['by' => $request->answeredBy, 'by_person' => $request->answeredByPerson];
+          + [
+            'by' => $request->answeredBy,
+            'by_person' => $request->answeredByPerson,
+            'from_record' => $request->fromRecord !== [],
+          ];
       }
       return ['session' => $this->shape($session), 'commands' => $commands, 'answers' => $answers];
     });
@@ -224,8 +273,30 @@ final class Sessions {
         throw CockpitError::invalid('an approval names its tool.');
       }
     }
-    $session->status = 'waiting';
     $session->heartbeatAt = Time::now();
+    $recorded = $kind === SessionRequest::QUESTION ? $this->onRecord($session, $request->questions) : [];
+    if ($recorded !== []) {
+      // Every question it asks has an answer a person put on record: the
+      // session does not wait, and its events say where the answer is from.
+      $request->status = 'answered';
+      $request->answeredBy = 'the record';
+      $request->answeredAt = Time::now();
+      $said = [];
+      foreach ($recorded as $i => $one) {
+        $request->answers[] = $one->answer;
+        $request->fromRecord[] = $one->id;
+        $one->uses++;
+        $one->lastUsedAt = $request->answeredAt;
+        $said[] = sprintf('"%s": "%s" (%s said so)', mb_substr(Json::string($request->questions[$i], 'question'), 0, 120), mb_substr($one->answer, 0, 120), $one->recordedBy);
+      }
+      $this->unit->atomic(function () use ($request, $said): void {
+        $this->unit->em->persist($request);
+        $this->say($request->session, 'Answered from the record. ' . implode('; ', $said));
+        $this->unit->raise(new SessionRequestAnswered($request, new TheRecord()));
+      });
+      return $this->requestShape($request);
+    }
+    $session->status = 'waiting';
     $this->unit->atomic(function () use ($request): void {
       $this->unit->em->persist($request);
       $this->unit->raise(new SessionRequested($request));
@@ -239,8 +310,10 @@ final class Sessions {
    * @param int $id
    *   The request.
    * @param array<string, mixed> $answer
-   *   For a question, `answers`: one string for each of its questions. For
-   *   an approval, `decision` (allow or deny) and an optional `message`.
+   *   For a question, `answers`: one string for each of its questions; and
+   *   `remember` (true) to put each answer on record, so the same question
+   *   is answered from the record from then on. For an approval, `decision`
+   *   (allow or deny) and an optional `message`.
    * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who answers.
    *
@@ -260,6 +333,18 @@ final class Sessions {
       }
       if (count($answers) !== count($request->questions) || in_array('', $answers, TRUE)) {
         throw CockpitError::invalid(sprintf('it asks %d question(s): give an answer to each.', count($request->questions)));
+      }
+      if (($answer['remember'] ?? FALSE) === TRUE) {
+        // Each is looked at before any is kept: all go on record, or none.
+        foreach ($request->questions as $i => $asked) {
+          if (($asked['multiSelect'] ?? FALSE) === TRUE) {
+            throw CockpitError::invalid('a question that takes several answers is not put on record: answer it without remembering.');
+          }
+          $this->answers->check($request->session->project, Json::string($asked, 'question'), $answers[$i], $by);
+        }
+        foreach ($request->questions as $i => $asked) {
+          $this->answers->save($request->session->project, Json::string($asked, 'question'), $answers[$i], $by);
+        }
       }
       $request->answers = $answers;
     }
@@ -344,6 +429,14 @@ final class Sessions {
       $kept['text'] = mb_substr(trim($payload['text'] ?? ''), 0, 4000);
     }
     $session->interventions++;
+    if ($session->stuck !== '') {
+      // A person has looked: what the cockpit noticed is theirs now, and it
+      // looks for a repeat only in what the agent does from here on.
+      $session->stuck = '';
+      $session->stuckDetail = '';
+      $session->stuckAt = NULL;
+      $session->watchFrom = $this->lastEntry($session);
+    }
     if ($type === 'stop') {
       // The supervisor may be gone. The session is stopped here and now, and
       // a supervisor that syncs again is told so.
@@ -474,9 +567,144 @@ final class Sessions {
     if (!$by->isManager() || !$by->mayUse($session->project->id)) {
       throw CockpitError::forbidden('an answer is a person\'s: an agent\'s seat does not answer a request.');
     }
-    if (!$by->isPerson() && !$this->seatsMayAnswer) {
+    if (!$by->isPerson() && $this->personOnlyAnswers) {
       throw CockpitError::forbidden('here only a person signed in answers a session\'s request, since the answer goes into the agent\'s session as the human\'s. Show the person the request and point them to the cockpit\'s Questions page.');
     }
+  }
+
+  /**
+   * Whether a request's answer can be put on record.
+   *
+   * A question can, unless it takes several answers or is one the workflow
+   * asks. A step that needs approval never can.
+   */
+  public function recordable(SessionRequest $request): bool {
+    if ($request->kind !== SessionRequest::QUESTION) {
+      return FALSE;
+    }
+    foreach ($request->questions as $asked) {
+      if (($asked['multiSelect'] ?? FALSE) === TRUE || $this->answers->isWorkflows($request->session->project, Json::string($asked, 'question'))) {
+        return FALSE;
+      }
+    }
+    return TRUE;
+  }
+
+  /**
+   * Says the record's answer to a request was wrong.
+   *
+   * The answers on record it came from are retired, and the agent is told,
+   * with the right answer when one is given.
+   *
+   * @param int $id
+   *   The request.
+   * @param string $right
+   *   The right answer, or '' to only retire what was on record.
+   * @param bool $record
+   *   Whether to put the right answer on record in its place.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who overrules.
+   *
+   * @return array<string, mixed>
+   *   The request as it now stands.
+   */
+  public function overrule(int $id, string $right, bool $record, ActorInterface $by): array {
+    $request = $this->requestEntity($id);
+    $session = $request->session;
+    $this->mayAnswer($by, $session);
+    if ($request->fromRecord === []) {
+      throw CockpitError::conflict('that request was not answered from the record.');
+    }
+    if ($request->overruledAt !== NULL) {
+      throw CockpitError::conflict('that answer was overruled already.');
+    }
+    $right = trim($right);
+    if ($record && ($right === '' || count($request->questions) !== 1)) {
+      throw CockpitError::invalid('to put the right answer on record, give it; and a request that asked several questions is answered again one by one.');
+    }
+    if ($record) {
+      $this->answers->check($session->project, Json::string($request->questions[0], 'question'), $right, $by);
+    }
+    $now = Time::now();
+    $asked = [];
+    foreach ($request->questions as $one) {
+      $asked[] = mb_substr(Json::string($one, 'question'), 0, 300);
+    }
+    foreach ($request->fromRecord as $recordedId) {
+      $recorded = $this->answers->entity($recordedId);
+      $recorded->overruled++;
+      if ($recorded->retiredAt === NULL) {
+        $recorded->retiredAt = $now;
+        $recorded->retiredBy = mb_substr($by->actorName(), 0, 190);
+      }
+    }
+    $request->overruledAt = $now;
+    $session->interventions++;
+    $told = $session->isOpen() && $session->status !== 'paused';
+    $this->unit->atomic(function () use ($request, $session, $right, $record, $by, $asked, $told): void {
+      if ($record) {
+        // The wrong answer is written as retired first, so the right one is
+        // kept beside it and not over it.
+        $this->unit->em->flush();
+        $this->answers->save($session->project, Json::string($request->questions[0], 'question'), $right, $by);
+      }
+      if ($told) {
+        $text = sprintf(
+          'A person says the answer you were given from the record was wrong. The question was: %s. %s Go back over what you did on the strength of the wrong answer.',
+          implode(' / ', $asked),
+          $right !== '' ? 'The right answer is: ' . $right . '.' : 'Ask it again when you need the answer.',
+        );
+        $this->unit->em->persist(new SessionCommand($session, 'message', ['text' => $text], mb_substr($by->actorName(), 0, 190)));
+      }
+      $this->note($session, $by, 'said the record\'s answer was wrong' . ($right !== '' ? ': it is ' . $right : ''));
+    });
+    return $this->requestShape($request);
+  }
+
+  /**
+   * How a session is stuck, as far as the cockpit can tell; NULL when not.
+   *
+   * @return array{kind: string, detail: string, since: string|null}|null
+   *   The kind (one of AgentSession::STUCK), what was seen, and since when.
+   */
+  public function stuck(AgentSession $session): ?array {
+    if (!$session->isOpen()) {
+      return NULL;
+    }
+    $silent = Time::ago($session->heartbeatAt) ?? 0;
+    if ($silent > self::SILENT && $session->stuck !== 'silent') {
+      return [
+        'kind' => 'silent',
+        'detail' => sprintf('Its supervisor last synced %s ago: it has stopped, or lost the network.', self::span($silent)),
+        'since' => Time::text($session->heartbeatAt),
+      ];
+    }
+    return $session->stuck === '' ? NULL : [
+      'kind' => $session->stuck,
+      'detail' => $session->stuckDetail,
+      'since' => Time::text($session->stuckAt),
+    ];
+  }
+
+  /**
+   * Looks over every open session for one whose supervisor went silent.
+   *
+   * A silent session cannot say so itself, so something has to look: the
+   * `cockpit:watch` command does, every minute.
+   *
+   * @return int
+   *   How many were newly noticed.
+   */
+  public function lookForSilence(): int {
+    $noticed = 0;
+    foreach ($this->entities(NULL, TRUE, NULL, NULL, 500) as $session) {
+      $silent = Time::ago($session->heartbeatAt) ?? 0;
+      if ($silent > self::SILENT && $session->stuck !== 'silent') {
+        $this->unit->atomic(fn () => $this->flag($session, 'silent', sprintf('Its supervisor last synced %s ago: it has stopped, or lost the network.', self::span($silent)), FALSE));
+        $noticed++;
+      }
+    }
+    return $noticed;
   }
 
   /**
@@ -501,6 +729,8 @@ final class Sessions {
       'last_text' => $session->lastText,
       'headline' => $session->headline,
       'cost_usd' => $session->costUsd,
+      'budget_usd' => $session->budgetUsd,
+      'stuck' => $this->stuck($session),
       'turns' => $session->turns,
       'interventions' => $session->interventions,
       'started_at' => Time::text($session->startedAt),
@@ -538,6 +768,8 @@ final class Sessions {
       + [
         'answered_by' => $request->answeredBy === '' ? NULL : $request->answeredBy,
         'by_person' => $request->answeredByPerson,
+        'from_record' => $request->fromRecord !== [],
+        'overruled' => $request->overruledAt !== NULL,
       ];
   }
 
@@ -550,6 +782,150 @@ final class Sessions {
       throw CockpitError::notFound(sprintf('no session %d.', $id));
     }
     return $session;
+  }
+
+  /**
+   * The answers on record for every question of a request, or none.
+   *
+   * @param \Droost\Cockpit\Entity\AgentSession $session
+   *   The session that asks.
+   * @param list<array<string, mixed>> $questions
+   *   What it asks.
+   *
+   * @return list<\Droost\Cockpit\Entity\RecordedAnswer>
+   *   One for each question, in their order; empty when any has none.
+   */
+  private function onRecord(AgentSession $session, array $questions): array {
+    $recorded = [];
+    foreach ($questions as $asked) {
+      $one = $this->answers->match($session->project, $asked);
+      if ($one === NULL) {
+        return [];
+      }
+      $recorded[] = $one;
+    }
+    return $recorded;
+  }
+
+  /**
+   * Looks at a session that just synced: is it quiet, or repeating itself?
+   */
+  private function watch(AgentSession $session): void {
+    if ($session->stuck === 'silent') {
+      // It synced: its supervisor is back.
+      $session->stuck = '';
+      $session->stuckDetail = '';
+      $session->stuckAt = NULL;
+    }
+    if (!$session->isOpen() || $session->status === 'paused') {
+      return;
+    }
+    if ($session->stuck !== 'repeating') {
+      $repeat = $this->repeat($session);
+      if ($repeat !== NULL) {
+        // Paused for a person: an agent that goes round in a circle spends
+        // money and gets nowhere, and a pause loses nothing.
+        $this->unit->em->persist(new SessionCommand($session, 'pause', ['reason' => $repeat], 'the cockpit'));
+        $this->flag($session, 'repeating', $repeat, TRUE);
+        return;
+      }
+    }
+    $quiet = in_array($session->status, ['starting', 'running'], TRUE)
+      ? (Time::ago($session->activityAt ?? $session->startedAt) ?? 0)
+      : 0;
+    if ($quiet > $this->quietMinutes * 60) {
+      if ($session->stuck === '') {
+        $last = $this->unit->em->getRepository(SessionEntry::class)->findOneBy([
+          'session' => $session,
+          'stream' => SessionEntry::EVENT,
+          'kind' => 'tool',
+        ], ['id' => 'DESC']);
+        $this->flag($session, 'quiet', sprintf(
+          'In a turn, and no step for %s.%s It may be a long command, or it may hang.',
+          self::span($quiet),
+          $last === NULL ? '' : ' The last was: ' . mb_substr($last->body, 0, 200) . '.',
+        ), FALSE);
+      }
+    }
+    elseif ($session->stuck === 'quiet') {
+      $session->stuck = '';
+      $session->stuckDetail = '';
+      $session->stuckAt = NULL;
+    }
+  }
+
+  /**
+   * What a session does over and over, in one line; NULL when nothing.
+   */
+  private function repeat(AgentSession $session): ?string {
+    // A command, not an edit: one file is rightly changed many times over.
+    $command = $this->same($session, 'tool', self::REPEATS);
+    if ($command !== NULL && str_starts_with($command, 'Bash ')) {
+      return sprintf('It ran one command %d times in a row, with no other step between: %s', self::REPEATS, mb_substr($command, 5, 300));
+    }
+    $failure = $this->same($session, 'tool_error', self::FAILURES);
+    if ($failure !== NULL) {
+      return sprintf('The same step failed %d times in a row with the same words: %s', self::FAILURES, mb_substr($failure, 0, 300));
+    }
+    return NULL;
+  }
+
+  /**
+   * The words a session's latest events of one kind all share, or NULL.
+   *
+   * @param \Droost\Cockpit\Entity\AgentSession $session
+   *   The session.
+   * @param string $kind
+   *   The kind of event.
+   * @param int $count
+   *   How many of the latest have to be the same.
+   */
+  private function same(AgentSession $session, string $kind, int $count): ?string {
+    /** @var list<\Droost\Cockpit\Entity\SessionEntry> $entries */
+    $entries = $this->unit->em->createQuery('SELECT e FROM ' . SessionEntry::class . ' e WHERE e.session = :session AND e.stream = :stream AND e.kind = :kind AND e.id > :from ORDER BY e.id DESC')
+      ->setParameter('session', $session)
+      ->setParameter('stream', SessionEntry::EVENT)
+      ->setParameter('kind', $kind)
+      ->setParameter('from', $session->watchFrom)
+      ->setMaxResults($count)
+      ->getResult();
+    $bodies = array_values(array_unique(array_map(static fn (SessionEntry $e): string => $e->body, $entries)));
+    return count($entries) === $count && count($bodies) === 1 ? $bodies[0] : NULL;
+  }
+
+  /**
+   * Notes that a session is stuck, in its events and to whoever listens.
+   */
+  private function flag(AgentSession $session, string $kind, string $detail, bool $paused): void {
+    $session->stuck = $kind;
+    $session->stuckDetail = mb_substr($detail, 0, 500);
+    $session->stuckAt = Time::now();
+    $this->say($session, ($paused ? 'Paused it for a person. ' : 'Noticed: ') . $detail);
+    $this->unit->raise(new SessionStuck($session, $kind, $session->stuckDetail, $paused));
+  }
+
+  /**
+   * Writes what the cockpit itself did to a session's events.
+   */
+  private function say(AgentSession $session, string $what): void {
+    $this->unit->em->persist(new SessionEntry($session, SessionEntry::EVENT, 'cockpit', mb_substr($what, 0, 500), gmdate('Y-m-d\TH:i:s\Z')));
+  }
+
+  /**
+   * The id of a session's latest event, or 0.
+   */
+  private function lastEntry(AgentSession $session): int {
+    $id = $this->unit->em->createQuery('SELECT MAX(e.id) FROM ' . SessionEntry::class . ' e WHERE e.session = :session')
+      ->setParameter('session', $session)
+      ->getSingleScalarResult();
+    return is_numeric($id) ? (int) $id : 0;
+  }
+
+  /**
+   * A span of seconds in words: 3 min, 2 h.
+   */
+  private static function span(int $seconds): string {
+    return $seconds < 5400 ? sprintf('%d min', max(1, intdiv($seconds, 60))) : sprintf('%d h', (int) round($seconds / 3600));
   }
 
   /**
@@ -586,16 +962,22 @@ final class Sessions {
    *   Where a line has its words.
    * @param int $most
    *   The most characters of a line's words.
+   *
+   * @return int
+   *   How many lines were kept.
    */
-  private function record(AgentSession $session, string $stream, array $kinds, mixed $lines, string $kindKey, string $bodyKey, int $most): void {
+  private function record(AgentSession $session, string $stream, array $kinds, mixed $lines, string $kindKey, string $bodyKey, int $most): int {
     $count = 0;
     foreach (is_array($lines) ? $lines : [] as $line) {
       $line = Json::record($line);
       $kind = Json::string($line, $kindKey);
       $body = trim(Json::string($line, $bodyKey));
-      if (!in_array($kind, $kinds, TRUE) || $kind === 'person' || $body === '' || ++$count > 200) {
+      // What a person did and what the cockpit did are written here, never
+      // taken from a supervisor.
+      if (!in_array($kind, $kinds, TRUE) || in_array($kind, ['person', 'cockpit'], TRUE) || $body === '' || $count >= 200) {
         continue;
       }
+      $count++;
       $this->unit->em->persist(new SessionEntry($session, $stream, $kind, mb_substr($body, 0, $most), mb_substr(Json::string($line, 'at'), 0, 40)));
     }
     if ($count > 0 && $stream === SessionEntry::EVENT) {
@@ -612,6 +994,7 @@ final class Sessions {
         ]);
       }
     }
+    return $count;
   }
 
   /**

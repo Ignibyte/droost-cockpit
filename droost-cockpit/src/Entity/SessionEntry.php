@@ -42,6 +42,7 @@ class SessionEntry {
     'model',
     'error',
     'person',
+    'cockpit',
   ];
 
   /**

@@ -32,6 +32,7 @@ final class CoreNav implements NavProviderInterface {
     if ($project !== NULL) {
       $in = ['project' => $project->slug];
       yield new NavItem('Tickets', 'cockpit_tickets', $in, 'tickets', $project->name, 0, NULL, 'cockpit_ticket');
+      yield new NavItem('Queue', 'cockpit_queue', $in, 'queue', $project->name, 5, NULL, 'cockpit_queue');
       yield new NavItem('Runs', 'cockpit_runs', $in, 'runs', $project->name, 10, NULL, 'cockpit_run');
       yield new NavItem('Specs', 'cockpit_specs', $in, 'specs', $project->name, 20, NULL, 'cockpit_spec');
       yield new NavItem('Knowledge', 'cockpit_knowledge', $in, 'knowledge', $project->name, 30, NULL, 'cockpit_knowledge');

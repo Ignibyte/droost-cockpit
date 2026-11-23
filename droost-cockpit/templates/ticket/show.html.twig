@@ -114,6 +114,8 @@
         <div class="card__body">
           <dl class="meta">
             <div class="meta__row"><dt>Priority</dt><dd>{{ ticket.priority }}</dd></div>
+            {% if ticket.waitsOn %}<div class="meta__row"><dt>Waits on</dt><dd>{% for key in ticket.waitsOn %}<a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: key}) }}">{{ key }}</a>{{ not loop.last ? ', ' }}{% endfor %}</dd></div>{% endif %}
+            {% if ticket.status == 'ready' %}<div class="meta__row"><dt>Queue</dt><dd><a href="{{ path('cockpit_queue', {project: project.slug}) }}">where it stands</a></dd></div>{% endif %}
             <div class="meta__row"><dt>Filed</dt><dd title="{{ ticket.createdAt|when }}">{{ ticket.createdAt|ago }} by {{ ticket.createdBy }}</dd></div>
             <div class="meta__row"><dt>Changed</dt><dd title="{{ ticket.updatedAt|when }}">{{ ticket.updatedAt|ago }}</dd></div>
             {% for name, value in ticket.extra %}<div class="meta__row"><dt>{{ name }}</dt><dd>{{ value is iterable ? value|json_encode : value }}</dd></div>{% endfor %}

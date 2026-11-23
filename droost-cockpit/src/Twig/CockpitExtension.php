@@ -66,6 +66,8 @@ final class CockpitExtension extends AbstractExtension {
       new TwigFunction('cockpit_holding', $this->cockpit->seats->holding(...)),
       new TwigFunction('cockpit_event_line', $this->cockpit->runs->line(...)),
       new TwigFunction('cockpit_ticket_of', $this->cockpit->runs->ticketOf(...)),
+      new TwigFunction('cockpit_stuck', $this->cockpit->sessions->stuck(...)),
+      new TwigFunction('cockpit_recordable', $this->cockpit->sessions->recordable(...)),
       new TwigFunction('cockpit_diff_files', Diff::files(...)),
       new TwigFunction('cockpit_inline', PageHeaders::script(...), ['is_safe' => ['html']]),
     ];

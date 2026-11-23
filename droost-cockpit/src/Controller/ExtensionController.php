@@ -35,6 +35,7 @@ final class ExtensionController extends WebController {
     'SeatReported',
     'SessionRequested',
     'SessionRequestAnswered',
+    'SessionStuck',
   ];
 
   /**
@@ -56,6 +57,8 @@ final class ExtensionController extends WebController {
    *   The panels beside a ticket.
    * @param iterable<object> $checks
    *   The health checks.
+   * @param iterable<object> $readiness
+   *   What is looked at before a ticket starts.
    * @param iterable<object> $nav
    *   Whoever gives sidebar links.
    */
@@ -73,6 +76,8 @@ final class ExtensionController extends WebController {
     private readonly iterable $ticketPanels,
     #[AutowireIterator('cockpit.health_check')]
     private readonly iterable $checks,
+    #[AutowireIterator('cockpit.readiness_check')]
+    private readonly iterable $readiness,
     #[AutowireIterator('cockpit.nav_provider')]
     private readonly iterable $nav,
   ) {
@@ -99,6 +104,7 @@ final class ExtensionController extends WebController {
         'Dashboard panels' => self::classes($this->panels),
         'Ticket panels' => self::classes($this->ticketPanels),
         'Agent health checks' => self::classes($this->checks),
+        'Checks before a ticket starts' => self::classes($this->readiness),
         'Sidebar link providers' => self::classes($this->nav),
       ],
       'tools' => $this->tools->catalog(),

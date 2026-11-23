@@ -160,6 +160,9 @@
             </div>
           </div>
         {% endfor %}
+        {% if cockpit_recordable(r) %}
+          <label class="checkbox"><input type="checkbox" name="remember" value="1"> <span>Put my answer on record <span class="muted">— the same question in this project is then answered with it, and you are not asked again.</span></span></label>
+        {% endif %}
         <div class="form__actions"><button class="btn btn--primary" type="submit">Answer</button></div>
       {% endif %}
       <p class="field__help">Your answer goes into the agent's session as yours. droost takes it as the human's.</p>
@@ -168,5 +171,5 @@
 {% endmacro %}
 
 {# A session's state, as a badge. #}
-{% macro session_state(s) %}<span class="badge badge--{{ {starting: 'running', done: 'completed', stopped: 'reset', error: 'danger'}[s.status] ?? s.status }}">{{ s.status|label }}</span>{% endmacro %}
+{% macro session_state(s) %}<span class="badge badge--{{ {starting: 'running', done: 'completed', stopped: 'reset', error: 'danger'}[s.status] ?? s.status }}">{{ s.status|label }}</span>{% set stuck = cockpit_stuck(s) %}{% if stuck %} <span class="badge badge--danger" title="{{ stuck.detail }}">{{ stuck.kind }}</span>{% endif %}{% endmacro %}
 

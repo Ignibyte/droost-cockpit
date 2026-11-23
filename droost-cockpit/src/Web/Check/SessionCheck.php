@@ -8,17 +8,11 @@ use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Extension\HealthCheckInterface;
 use Droost\Cockpit\Extension\HealthFinding;
-use Droost\Cockpit\Support\Time;
 
 /**
- * The seat's open sessions: one that waits, is paused, or went quiet.
+ * The seat's open sessions: one that is stuck, waits or is paused.
  */
 final class SessionCheck implements HealthCheckInterface {
-
-  /**
-   * A session whose supervisor has not synced for this long went quiet.
-   */
-  public const QUIET = 120;
 
   public function __construct(private readonly Sessions $sessions) {}
 
@@ -26,15 +20,17 @@ final class SessionCheck implements HealthCheckInterface {
    * {@inheritdoc}
    */
   public function check(Seat $seat): ?HealthFinding {
+    $stuck = [];
+    $circling = FALSE;
     $waiting = [];
     $paused = [];
-    $quiet = [];
     $working = [];
     foreach ($this->sessions->entities($seat->projectId(), TRUE, $seat) as $session) {
       $name = $session->ticketKey ?? $session->title;
-      $ago = Time::ago($session->heartbeatAt) ?? 0;
-      if ($ago > self::QUIET) {
-        $quiet[] = sprintf('%s (%s)', $name, LastSeenCheck::words($ago));
+      $how = $this->sessions->stuck($session);
+      if ($how !== NULL) {
+        $stuck[] = sprintf('%s (%s)', $name, $how['kind']);
+        $circling = $circling || $how['kind'] === 'repeating';
       }
       elseif ($session->status === 'waiting') {
         $waiting[] = $name;
@@ -46,11 +42,13 @@ final class SessionCheck implements HealthCheckInterface {
         $working[] = $name;
       }
     }
+    if ($stuck !== []) {
+      // One going round in a circle was paused and waits for a person; the
+      // others are worth a look.
+      return new HealthFinding($circling ? HealthFinding::DANGER : HealthFinding::WARN, sprintf('Its session looks stuck: %s. Its page says what the cockpit saw.', implode(', ', $stuck)));
+    }
     if ($waiting !== []) {
       return new HealthFinding(HealthFinding::WARN, sprintf('Its session waits on a person: %s.', implode(', ', $waiting)));
-    }
-    if ($quiet !== []) {
-      return new HealthFinding(HealthFinding::WARN, sprintf('Its supervisor has gone quiet on: %s.', implode(', ', $quiet)));
     }
     if ($paused !== []) {
       return new HealthFinding(HealthFinding::WARN, sprintf('Paused, a person has it: %s.', implode(', ', $paused)));

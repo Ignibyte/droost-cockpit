@@ -1,0 +1,78 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Answers on record{% endblock %}
+{% block subtitle %}What you answered once and asked the cockpit to keep. An agent's session that asks the same question in the same project is answered with it, and its events say so.{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_questions') }}">Questions</a><span>Answers on record</span>{% endblock %}
+{% block actions %}<a class="btn btn--ghost" href="{{ path('cockpit_question_record', retired ? {} : {retired: 1}) }}">{{ retired ? 'Hide the retired' : 'Show the retired' }}</a>{% endblock %}
+{% block body %}
+  <div class="grid grid--side">
+    <div class="stack">
+      {% if answers %}
+        <div class="card card--flush" id="record">
+          <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Question</th><th>Answer</th><th>Project</th><th>Recorded</th><th class="table__num">Given</th><th class="table__num">Overruled</th><th></th></tr></thead>
+            <tbody>
+            {% for a in answers %}
+              <tr>
+                <td>{{ a.question|split("\n")|first|slice(0, 200) }}</td>
+                <td><strong>{{ a.answer|slice(0, 200) }}</strong></td>
+                <td class="nowrap">{{ a.project.slug }}</td>
+                <td class="nowrap">{{ a.recordedBy }}{{ a.byPerson ? '' : ' (a seat)' }}, <span title="{{ a.recordedAt|when }}">{{ a.recordedAt|ago }}</span></td>
+                <td class="table__num">{{ a.uses }}{% if a.lastUsedAt %} <span class="muted">last {{ a.lastUsedAt|ago }}</span>{% endif %}</td>
+                <td class="table__num">{% if a.overruled %}<span class="badge badge--warn">{{ a.overruled }}</span>{% else %}0{% endif %}</td>
+                <td class="right">
+                  {% if a.retiredAt %}
+                    <span class="badge badge--retired">retired</span>
+                  {% else %}
+                    <form method="post" action="{{ path('cockpit_question_record_retire', {id: a.id}) }}"><input type="hidden" name="_token" value="{{ csrf_token('record') }}"><button class="btn btn--small" type="submit" data-confirm="Retire this answer? That question comes to a person again.">Retire</button></form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          </div>
+        </div>
+      {% else %}
+        <div class="card"><div class="card__body">{{ ui.empty('Nothing is on record.', 'When you answer an agent\'s question, tick "Put my answer on record" and you are not asked it again.') }}</div></div>
+      {% endif %}
+      <div class="card">
+        <div class="card__header"><div class="card__title">What is never answered from the record</div></div>
+        <div class="card__body">
+          <ul class="health">
+            <li class="health__check"><span class="dot dot--muted" aria-hidden="true"></span><span>A question the workflow asks: a hold, a sign-off on a plan or on finished work, an approval of an operator step. Those are yours each time.</span></li>
+            <li class="health__check"><span class="dot dot--muted" aria-hidden="true"></span><span>A step that needs approval.</span></li>
+            <li class="health__check"><span class="dot dot--muted" aria-hidden="true"></span><span>A question worded otherwise, or one whose options no longer hold the answer. The words are compared, never guessed at.</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <aside class="stack">
+      {% if projects %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">Put one on record</div></div>
+          <form class="card__body stack" method="post" action="{{ path('cockpit_question_record_add') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('record') }}">
+            <div class="field">
+              <label class="field__label" for="record-project">Project</label>
+              <select class="select" id="record-project" name="project">{% for p in projects %}<option value="{{ p.slug }}"{{ current and current.id == p.id ? ' selected' }}>{{ p.name }}</option>{% endfor %}</select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="record-question">The question, as the agent asks it</label>
+              <textarea class="textarea" id="record-question" name="question" rows="3" required></textarea>
+              <div class="field__help">Word for word. Case and spacing do not matter.</div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="record-answer">The answer</label>
+              <textarea class="textarea" id="record-answer" name="answer" rows="2" required></textarea>
+              <div class="field__help">Where the agent offers options, this has to be one of them.</div>
+            </div>
+            <div class="form__actions"><button class="btn btn--primary" type="submit">Put on record</button></div>
+          </form>
+        </div>
+      {% endif %}
+    </aside>
+  </div>
+{% endblock %}
