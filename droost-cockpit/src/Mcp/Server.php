@@ -6,8 +6,7 @@ namespace Droost\Cockpit\Mcp;
 
 use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\CockpitError;
-use Droost\Cockpit\Config;
-use Droost\Cockpit\Domain\Seat;
+use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Support\Json;
 
 /**
@@ -25,21 +24,17 @@ final class Server {
    */
   public const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-  /**
-   * The tools this server lists and calls.
-   */
-  private readonly Tools $tools;
-
-  public function __construct(private readonly Cockpit $cockpit) {
-    $this->tools = new Tools($cockpit);
-  }
+  public function __construct(
+    private readonly Cockpit $cockpit,
+    private readonly Tools $tools,
+  ) {}
 
   /**
    * Answers one message.
    *
    * @param mixed $message
    *   The decoded JSON-RPC message.
-   * @param \Droost\Cockpit\Domain\Seat $seat
+   * @param \Droost\Cockpit\Entity\Seat $seat
    *   Who sent it.
    *
    * @return array<string, mixed>|null
@@ -83,7 +78,7 @@ final class Server {
    *   The method.
    * @param array<string, mixed> $params
    *   Its parameters.
-   * @param \Droost\Cockpit\Domain\Seat $seat
+   * @param \Droost\Cockpit\Entity\Seat $seat
    *   Who asks.
    *
    * @return array<string, mixed>
@@ -100,7 +95,7 @@ final class Server {
             'resources' => ['listChanged' => FALSE, 'subscribe' => FALSE],
             'prompts' => ['listChanged' => FALSE],
           ],
-          'serverInfo' => ['name' => 'droost-cockpit', 'title' => 'Droost Cockpit', 'version' => Config::VERSION],
+          'serverInfo' => ['name' => 'droost-cockpit', 'title' => 'Droost Cockpit', 'version' => Cockpit::VERSION],
           'instructions' => Prompts::instructions($seat),
         ];
 
@@ -141,7 +136,7 @@ final class Server {
    *   The tool.
    * @param array<string, mixed> $arguments
    *   Its arguments.
-   * @param \Droost\Cockpit\Domain\Seat $seat
+   * @param \Droost\Cockpit\Entity\Seat $seat
    *   Who calls it.
    *
    * @return array<string, mixed>

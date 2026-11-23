@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
-use Droost\Cockpit\Db\Database;
+use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\Seat;
+use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Event\SeatReported;
+use Droost\Cockpit\Support\Time;
 
 /**
  * The seats and their tokens.
@@ -15,7 +19,12 @@ use Droost\Cockpit\Db\Database;
  */
 final class Seats {
 
-  public function __construct(private readonly Database $db) {}
+  /**
+   * What a seat may say it is doing.
+   */
+  public const STATES = ['idle', 'working', 'waiting', 'blocked', 'stopping'];
+
+  public function __construct(private readonly Unit $unit) {}
 
   /**
    * Makes a seat and its token.
@@ -30,7 +39,7 @@ final class Seats {
    * @param string $host
    *   What sits in it: claude-desktop, codex-desktop, claude-code, codex….
    *
-   * @return array{seat: \Droost\Cockpit\Domain\Seat, token: string}
+   * @return array{seat: \Droost\Cockpit\Entity\Seat, token: string}
    *   The seat, and the token, which is not shown again.
    */
   public function create(string $name, string $role, ?int $projectId, string $host = ''): array {
@@ -44,19 +53,20 @@ final class Seats {
     if ($role === Seat::AGENT && $projectId === NULL) {
       throw CockpitError::invalid('an agent\'s seat is bound to one project.');
     }
-    if ($this->db->value('SELECT id FROM seats WHERE name = ?', [$name]) !== NULL) {
+    if ($this->unit->em->getRepository(Seat::class)->findOneBy(['name' => $name]) !== NULL) {
       throw CockpitError::conflict(sprintf('there is already a seat named %s.', $name));
     }
+    $project = NULL;
+    if ($projectId !== NULL) {
+      $project = $this->unit->em->find(Project::class, $projectId);
+      if ($project === NULL) {
+        throw CockpitError::notFound('no such project.');
+      }
+    }
     $token = bin2hex(random_bytes(32));
-    $id = $this->db->insert('seats', [
-      'project_id' => $projectId,
-      'name' => $name,
-      'role' => $role,
-      'host' => mb_substr(trim($host), 0, 40),
-      'token_hash' => hash('sha256', $token),
-      'created_at' => Database::now(),
-    ]);
-    return ['seat' => new Seat($id, $projectId, $name, $role, trim($host)), 'token' => $token];
+    $seat = new Seat($name, $role, $project, mb_substr(trim($host), 0, 40), hash('sha256', $token));
+    $this->unit->atomic(fn () => $this->unit->em->persist($seat));
+    return ['seat' => $seat, 'token' => $token];
   }
 
   /**
@@ -66,13 +76,13 @@ final class Seats {
    *   The new token, which is not shown again.
    */
   public function rotate(string $name): string {
-    $token = bin2hex(random_bytes(32));
-    if ($this->db->run('UPDATE seats SET token_hash = ? WHERE name = ? AND revoked_at IS NULL', [
-      hash('sha256', $token),
-      $name,
-    ]) === 0) {
+    $seat = $this->byName($name);
+    if ($seat === NULL) {
       throw CockpitError::notFound(sprintf('no seat named %s.', $name));
     }
+    $token = bin2hex(random_bytes(32));
+    $seat->tokenHash = hash('sha256', $token);
+    $this->unit->atomic(static fn () => NULL);
     return $token;
   }
 
@@ -83,36 +93,71 @@ final class Seats {
     if ($token === '') {
       return NULL;
     }
-    $row = $this->db->one('SELECT * FROM seats WHERE token_hash = ? AND revoked_at IS NULL', [hash('sha256', $token)]);
-    if ($row === NULL) {
+    $seat = $this->unit->em->getRepository(Seat::class)->findOneBy(['tokenHash' => hash('sha256', $token)]);
+    if ($seat === NULL || $seat->revokedAt !== NULL) {
       return NULL;
     }
-    $this->db->run('UPDATE seats SET last_seen_at = ? WHERE id = ?', [Database::now(), (int) $row['id']]);
-    return self::seat($row);
+    $this->touch($seat);
+    return $seat;
   }
 
   /**
-   * A seat by its name.
+   * A seat by its name; an ended seat is not found.
    */
   public function byName(string $name): ?Seat {
-    $row = $this->db->one('SELECT * FROM seats WHERE name = ? AND revoked_at IS NULL', [$name]);
-    return $row === NULL ? NULL : self::seat($row);
+    $seat = $this->unit->em->getRepository(Seat::class)->findOneBy(['name' => trim($name)]);
+    return $seat === NULL || $seat->revokedAt !== NULL ? NULL : $seat;
   }
 
   /**
-   * Notes that a seat was seen, for one that did not come by token.
+   * Notes that a seat was seen.
    */
   public function touch(Seat $seat): void {
-    $this->db->run('UPDATE seats SET last_seen_at = ? WHERE id = ?', [Database::now(), $seat->id]);
+    $seat->lastSeenAt = Time::now();
+    $this->unit->em->flush();
+  }
+
+  /**
+   * Takes what a seat says it is doing: its heartbeat.
+   *
+   * @param \Droost\Cockpit\Entity\Seat $seat
+   *   The seat.
+   * @param string $state
+   *   One of STATES.
+   * @param string $note
+   *   One line with it.
+   * @param array<string, mixed> $about
+   *   What it says about itself (machine, version, command), merged in.
+   */
+  public function report(Seat $seat, string $state, string $note = '', array $about = []): void {
+    if (!in_array($state, self::STATES, TRUE)) {
+      throw CockpitError::invalid(sprintf('a seat is %s, not "%s".', implode(', ', self::STATES), $state));
+    }
+    $kept = $seat->about;
+    foreach ($about as $key => $value) {
+      if (is_scalar($value) && strlen((string) $key) <= 40) {
+        $kept[(string) $key] = is_string($value) ? mb_substr($value, 0, 255) : $value;
+      }
+    }
+    $seat->state = $state;
+    $seat->stateNote = mb_substr(trim($note), 0, 255);
+    $seat->stateAt = Time::now();
+    $seat->lastSeenAt = $seat->stateAt;
+    $seat->about = array_slice($kept, 0, 20, TRUE);
+    $this->unit->atomic(static fn () => NULL);
+    $this->unit->raise(new SeatReported($seat));
   }
 
   /**
    * Ends a seat: its token stops working.
    */
   public function revoke(string $name): void {
-    if ($this->db->run('UPDATE seats SET revoked_at = ? WHERE name = ? AND revoked_at IS NULL', [Database::now(), $name]) === 0) {
+    $seat = $this->byName($name);
+    if ($seat === NULL) {
       throw CockpitError::notFound(sprintf('no seat named %s.', $name));
     }
+    $seat->revokedAt = Time::now();
+    $this->unit->atomic(static fn () => NULL);
   }
 
   /**
@@ -122,47 +167,57 @@ final class Seats {
    *   One project's seats and the managers bound to none, or NULL for all.
    *
    * @return list<array<string, mixed>>
-   *   Each seat: name, role, host, project, when it was last seen, and the
-   *   tickets it holds.
+   *   Each seat: name, role, host, project, when it was last seen, what it
+   *   says it is doing, and the tickets it holds.
    */
   public function list(?int $projectId = NULL): array {
-    $rows = $this->db->all(
-      'SELECT s.*, p.slug AS project FROM seats s LEFT JOIN projects p ON p.id = s.project_id WHERE s.revoked_at IS NULL'
-      . ($projectId === NULL ? '' : ' AND (s.project_id = :p OR s.project_id IS NULL)') . ' ORDER BY s.name',
-      $projectId === NULL ? [] : ['p' => $projectId],
-    );
     $seats = [];
-    foreach ($rows as $row) {
-      $holding = [];
-      foreach ($this->db->all("SELECT ticket_key FROM tickets WHERE assignee_seat_id = ? AND status <> 'done' ORDER BY number", [(int) $row['id']]) as $ticket) {
-        $holding[] = (string) $ticket['ticket_key'];
-      }
+    foreach ($this->all($projectId) as $seat) {
       $seats[] = [
-        'name' => (string) $row['name'],
-        'role' => (string) $row['role'],
-        'host' => (string) $row['host'],
-        'project' => $row['project'] === NULL ? NULL : (string) $row['project'],
-        'last_seen_at' => $row['last_seen_at'] === NULL ? NULL : (string) $row['last_seen_at'],
-        'holding' => $holding,
+        'name' => $seat->name,
+        'role' => $seat->role,
+        'host' => $seat->host,
+        'project' => $seat->project?->slug,
+        'last_seen_at' => Time::text($seat->lastSeenAt),
+        'state' => $seat->state === '' ? NULL : $seat->state,
+        'holding' => array_map(static fn (Ticket $ticket): string => $ticket->key, $this->holding($seat)),
       ];
     }
     return $seats;
   }
 
   /**
-   * A seat from its row.
+   * The seats that have not been ended, by name.
    *
-   * @param array<string, scalar|null> $row
-   *   The row.
+   * @param int|null $projectId
+   *   One project's seats and the managers bound to none, or NULL for all.
+   *
+   * @return list<\Droost\Cockpit\Entity\Seat>
+   *   The seats.
    */
-  private static function seat(array $row): Seat {
-    return new Seat(
-      (int) $row['id'],
-      $row['project_id'] === NULL ? NULL : (int) $row['project_id'],
-      (string) $row['name'],
-      (string) $row['role'],
-      (string) $row['host'],
-    );
+  public function all(?int $projectId = NULL): array {
+    $query = $this->unit->em->createQueryBuilder()
+      ->select('s')
+      ->from(Seat::class, 's')
+      ->where('s.revokedAt IS NULL')
+      ->orderBy('s.name');
+    if ($projectId !== NULL) {
+      $query->andWhere('s.project = :project OR s.project IS NULL')->setParameter('project', $projectId);
+    }
+    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $seat): bool => $seat instanceof Seat));
+  }
+
+  /**
+   * The tickets a seat holds that are not done, by number.
+   *
+   * @return list<\Droost\Cockpit\Entity\Ticket>
+   *   The tickets.
+   */
+  public function holding(Seat $seat): array {
+    $tickets = $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . " t WHERE t.assignee = :seat AND t.status <> 'done' ORDER BY t.number")
+      ->setParameter('seat', $seat)
+      ->getResult();
+    return array_values(array_filter($tickets, static fn (mixed $ticket): bool => $ticket instanceof Ticket));
   }
 
 }

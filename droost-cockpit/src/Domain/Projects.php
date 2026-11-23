@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
-use Droost\Cockpit\Db\Database;
-use Droost\Cockpit\Support\Json;
+use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Support\Time;
 
 /**
  * The projects the cockpit runs tickets for.
  */
 final class Projects {
 
-  public function __construct(private readonly Database $db) {}
+  public function __construct(private readonly Unit $unit) {}
 
   /**
    * Adds a project.
@@ -40,22 +41,15 @@ final class Projects {
     if (preg_match('/^[A-Z][A-Z0-9]{0,31}$/', $prefix) !== 1) {
       throw CockpitError::invalid('a ticket prefix is capitals and digits, starting with a capital, e.g. TICKET.');
     }
-    if ($this->db->value('SELECT id FROM projects WHERE slug = ?', [$slug]) !== NULL) {
+    if ($this->find($slug) !== NULL) {
       throw CockpitError::conflict(sprintf('there is already a project %s.', $slug));
     }
-    $now = Database::now();
-    $this->db->insert('projects', [
-      'slug' => $slug,
-      'name' => trim($name) !== '' ? trim($name) : $slug,
-      'description' => trim($description),
-      'repo' => trim($repo),
-      'ticket_prefix' => $prefix,
-      'next_number' => 1,
-      'facts' => '{}',
-      'created_at' => $now,
-      'updated_at' => $now,
-    ]);
-    return $this->get($slug);
+    $project = new Project($slug, trim($name) !== '' ? mb_substr(trim($name), 0, 190) : $slug);
+    $project->description = trim($description);
+    $project->repo = mb_substr(trim($repo), 0, 255);
+    $project->ticketPrefix = $prefix;
+    $this->unit->atomic(fn () => $this->unit->em->persist($project));
+    return $this->shape($project);
   }
 
   /**
@@ -65,33 +59,21 @@ final class Projects {
    *   The project, with its ticket counts.
    */
   public function get(string $slug): array {
-    $row = $this->db->one('SELECT * FROM projects WHERE slug = ?', [strtolower(trim($slug))]);
-    if ($row === NULL) {
-      throw CockpitError::notFound(sprintf('no project %s.', $slug));
-    }
-    return $this->shape($row);
+    return $this->shape($this->bySlug($slug));
   }
 
   /**
    * A project's id by its slug.
    */
   public function id(string $slug): int {
-    $id = $this->db->value('SELECT id FROM projects WHERE slug = ?', [strtolower(trim($slug))]);
-    if ($id === NULL) {
-      throw CockpitError::notFound(sprintf('no project %s.', $slug));
-    }
-    return (int) $id;
+    return $this->bySlug($slug)->id;
   }
 
   /**
    * A project's slug by its id.
    */
   public function slug(int $id): string {
-    $slug = $this->db->value('SELECT slug FROM projects WHERE id = ?', [$id]);
-    if ($slug === NULL) {
-      throw CockpitError::notFound('no such project.');
-    }
-    return (string) $slug;
+    return $this->entity($id)->slug;
   }
 
   /**
@@ -101,7 +83,7 @@ final class Projects {
    *   The projects, with their ticket counts.
    */
   public function list(): array {
-    return array_map($this->shape(...), $this->db->all('SELECT * FROM projects ORDER BY slug'));
+    return array_map($this->shape(...), $this->all());
   }
 
   /**
@@ -117,18 +99,22 @@ final class Projects {
    *   The project as it now stands.
    */
   public function update(string $slug, array $changes): array {
-    $row = $this->db->one('SELECT * FROM projects WHERE slug = ?', [strtolower(trim($slug))]);
-    if ($row === NULL) {
-      throw CockpitError::notFound(sprintf('no project %s.', $slug));
+    $project = $this->bySlug($slug);
+    $changed = FALSE;
+    if (is_string($changes['name'] ?? NULL)) {
+      $project->name = mb_substr(trim($changes['name']), 0, 190);
+      $changed = TRUE;
     }
-    $set = [];
-    foreach (['name', 'description', 'repo'] as $key) {
-      if (is_string($changes[$key] ?? NULL)) {
-        $set[$key] = trim($changes[$key]);
-      }
+    if (is_string($changes['description'] ?? NULL)) {
+      $project->description = trim($changes['description']);
+      $changed = TRUE;
+    }
+    if (is_string($changes['repo'] ?? NULL)) {
+      $project->repo = mb_substr(trim($changes['repo']), 0, 255);
+      $changed = TRUE;
     }
     if (is_array($changes['facts'] ?? NULL)) {
-      $facts = Json::object((string) $row['facts']);
+      $facts = $project->facts;
       foreach ($changes['facts'] as $key => $value) {
         if ($value === NULL) {
           unset($facts[(string) $key]);
@@ -138,40 +124,90 @@ final class Projects {
         }
       }
       ksort($facts);
-      $set['facts'] = Json::encode($facts === [] ? new \stdClass() : $facts);
+      $project->facts = $facts;
+      $changed = TRUE;
     }
-    if ($set !== []) {
-      $set['updated_at'] = Database::now();
-      $assign = implode(', ', array_map(static fn (string $c): string => $c . ' = :' . $c, array_keys($set)));
-      $this->db->run('UPDATE projects SET ' . $assign . ' WHERE id = :id', $set + ['id' => (int) $row['id']]);
+    if ($changed) {
+      $project->updatedAt = Time::now();
+      $this->unit->atomic(static fn () => NULL);
     }
-    return $this->get($slug);
+    return $this->shape($project);
+  }
+
+  /**
+   * A project by its id.
+   */
+  public function entity(int $id): Project {
+    $project = $this->unit->em->find(Project::class, $id);
+    if ($project === NULL) {
+      throw CockpitError::notFound('no such project.');
+    }
+    return $project;
+  }
+
+  /**
+   * A project by its slug, or the cockpit's "no project".
+   */
+  public function bySlug(string $slug): Project {
+    $project = $this->find($slug);
+    if ($project === NULL) {
+      throw CockpitError::notFound(sprintf('no project %s.', $slug));
+    }
+    return $project;
+  }
+
+  /**
+   * A project by its slug, or NULL.
+   */
+  public function find(string $slug): ?Project {
+    return $this->unit->em->getRepository(Project::class)->findOneBy(['slug' => strtolower(trim($slug))]);
+  }
+
+  /**
+   * Every project, by slug.
+   *
+   * @return list<\Droost\Cockpit\Entity\Project>
+   *   The projects.
+   */
+  public function all(): array {
+    return $this->unit->em->getRepository(Project::class)->findBy([], ['slug' => 'ASC']);
+  }
+
+  /**
+   * How many tickets a project has in each state.
+   *
+   * @return array<string, int>
+   *   State => count, every state present.
+   */
+  public function counts(Project $project): array {
+    $counts = array_fill_keys(Tickets::STATES, 0);
+    $rows = $this->unit->em->createQuery('SELECT t.status AS status, COUNT(t.id) AS n FROM ' . Ticket::class . ' t WHERE t.project = :project GROUP BY t.status')
+      ->setParameter('project', $project)
+      ->getArrayResult();
+    foreach ($rows as $row) {
+      if (is_array($row) && is_string($row['status'] ?? NULL) && is_numeric($row['n'] ?? NULL)) {
+        $counts[$row['status']] = (int) $row['n'];
+      }
+    }
+    return $counts;
   }
 
   /**
    * A project as the cockpit answers it.
    *
-   * @param array<string, scalar|null> $row
-   *   Its row.
-   *
    * @return array<string, mixed>
    *   The project.
    */
-  private function shape(array $row): array {
-    $counts = array_fill_keys(Tickets::STATES, 0);
-    foreach ($this->db->all('SELECT status, COUNT(*) AS n FROM tickets WHERE project_id = ? GROUP BY status', [(int) $row['id']]) as $count) {
-      $counts[(string) $count['status']] = (int) $count['n'];
-    }
-    $facts = Json::object((string) $row['facts']);
+  public function shape(Project $project): array {
     return [
-      'slug' => (string) $row['slug'],
-      'name' => (string) $row['name'],
-      'description' => (string) $row['description'],
-      'repo' => (string) $row['repo'],
-      'ticket_prefix' => (string) $row['ticket_prefix'],
-      'facts' => $facts === [] ? new \stdClass() : $facts,
-      'tickets' => $counts,
-      'updated_at' => (string) $row['updated_at'],
+      'slug' => $project->slug,
+      'name' => $project->name,
+      'description' => $project->description,
+      'repo' => $project->repo,
+      'ticket_prefix' => $project->ticketPrefix,
+      'facts' => $project->facts === [] ? new \stdClass() : $project->facts,
+      'tickets' => $this->counts($project),
+      'updated_at' => Time::text($project->updatedAt),
     ];
   }
 

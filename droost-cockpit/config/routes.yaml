@@ -1,0 +1,7 @@
+controllers:
+    resource: routing.controllers
+
+# Pages and API routes an extension adds, by #[Route] on its controllers.
+extensions:
+    resource: ../extensions/
+    type: attribute

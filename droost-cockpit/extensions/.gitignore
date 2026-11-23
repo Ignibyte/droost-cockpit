@@ -1,0 +1,4 @@
+# Extensions are a cockpit's own: nothing here is the cockpit's code.
+*
+!.gitignore
+!README.md

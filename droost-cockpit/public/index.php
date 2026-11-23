@@ -1,20 +1,9 @@
 <?php
 
-/**
- * @file
- * The cockpit's front controller: every HTTP request comes through here.
- *
- * Under nginx or Apache, send every path to this file. Under PHP's own
- * server: php -S 0.0.0.0:8787 -t public public/index.php.
- */
+use Droost\Cockpit\Kernel;
 
-declare(strict_types=1);
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
 
-use Droost\Cockpit\Cockpit;
-use Droost\Cockpit\Http\Kernel;
-use Droost\Cockpit\Http\Request;
-
-require dirname(__DIR__) . '/src/autoload.php';
-
-$kernel = new Kernel(static fn (): Cockpit => Cockpit::boot());
-$kernel->handle(Request::fromGlobals())->send();
+return static function (array $context) {
+    return new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+};

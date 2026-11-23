@@ -5,22 +5,27 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
-use Droost\Cockpit\Db\Database;
+use Droost\Cockpit\Entity\Document;
+use Droost\Cockpit\Entity\KnowledgeEntry;
+use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Event\KnowledgeAdded;
+use Droost\Cockpit\Support\Time;
 
 /**
  * What the seats know, shared: the cockpit's memory across agents.
  *
- * Two kinds of thing. An entry is something a seat wrote down: a fact about
- * a project, a decision and its reason, a runbook, a note. A document is a
- * project's own file as it last sent it: AGENTS.md, its droost wiki, its
- * lever file. An entry is never rewritten by another seat: a newer one
- * supersedes it, and both stay.
+ * Two kinds of thing. An entry is something a seat or a person wrote down:
+ * a fact about a project, a decision and its reason, a runbook, a note. A
+ * document is a project's own file as it last sent it: AGENTS.md, its
+ * droost wiki, its lever file. An entry is never rewritten: a newer one
+ * supersedes it, and both stay. Specs are their own thing (Specs), and a
+ * search finds them too.
  */
 final class Knowledge {
 
-  public const KINDS = ['fact', 'decision', 'runbook', 'note', 'spec'];
+  public const KINDS = ['fact', 'decision', 'runbook', 'note'];
 
-  public function __construct(private readonly Database $db) {}
+  public function __construct(private readonly Unit $unit) {}
 
   /**
    * Writes an entry down.
@@ -50,33 +55,41 @@ final class Knowledge {
     if (trim($title) === '' || trim($body) === '') {
       throw CockpitError::invalid('an entry needs a title and a body.');
     }
-    $id = $this->db->transaction(function () use ($projectId, $kind, $title, $body, $tags, $author, $supersedes): int {
-      $now = Database::now();
-      if ($supersedes !== NULL) {
-        $old = $this->db->one('SELECT id, project_id, superseded_by FROM knowledge WHERE id = ?', [$supersedes]);
-        if ($old === NULL) {
-          throw CockpitError::notFound(sprintf('no entry %d to supersede.', $supersedes));
-        }
-        if ($old['superseded_by'] !== NULL) {
-          throw CockpitError::conflict(sprintf('entry %d was already superseded, by %d.', $supersedes, (int) $old['superseded_by']));
-        }
+    $project = NULL;
+    if ($projectId !== NULL) {
+      $project = $this->unit->em->find(Project::class, $projectId);
+      if ($project === NULL) {
+        throw CockpitError::notFound('no such project.');
       }
-      $id = $this->db->insert('knowledge', [
-        'project_id' => $projectId,
-        'kind' => $kind,
-        'title' => mb_substr(trim($title), 0, 255),
-        'body' => trim($body),
-        'tags' => mb_substr(implode(', ', array_filter(array_map('trim', explode(',', strtolower($tags))))), 0, 255),
-        'author' => $author,
-        'created_at' => $now,
-        'updated_at' => $now,
-      ]);
-      if ($supersedes !== NULL) {
-        $this->db->run('UPDATE knowledge SET superseded_by = ?, updated_at = ? WHERE id = ?', [$id, $now, $supersedes]);
+    }
+    $old = NULL;
+    if ($supersedes !== NULL) {
+      $old = $this->unit->em->find(KnowledgeEntry::class, $supersedes);
+      if ($old === NULL) {
+        throw CockpitError::notFound(sprintf('no entry %d to supersede.', $supersedes));
       }
-      return $id;
+      if ($old->supersededBy !== NULL) {
+        throw CockpitError::conflict(sprintf('entry %d was already superseded, by %d.', $supersedes, $old->supersededBy));
+      }
+    }
+    $entry = new KnowledgeEntry(
+      $project,
+      $kind,
+      mb_substr(trim($title), 0, 255),
+      trim($body),
+      mb_substr(implode(', ', array_filter(array_map('trim', explode(',', strtolower($tags))))), 0, 255),
+      mb_substr($author, 0, 190),
+    );
+    $this->unit->atomic(function () use ($entry, $old): void {
+      $this->unit->em->persist($entry);
+      $this->unit->em->flush();
+      if ($old !== NULL) {
+        $old->supersededBy = $entry->id;
+        $old->updatedAt = Time::now();
+      }
+      $this->unit->raise(new KnowledgeAdded($entry));
     });
-    return $this->get($id);
+    return self::entry($entry, TRUE);
   }
 
   /**
@@ -86,11 +99,47 @@ final class Knowledge {
    *   The entry.
    */
   public function get(int $id): array {
-    $row = $this->db->one('SELECT k.*, p.slug AS project FROM knowledge k LEFT JOIN projects p ON p.id = k.project_id WHERE k.id = ?', [$id]);
-    if ($row === NULL) {
+    return self::entry($this->entity($id), TRUE);
+  }
+
+  /**
+   * One entry's entity, or the cockpit's "no entry".
+   */
+  public function entity(int $id): KnowledgeEntry {
+    $entry = $this->unit->em->find(KnowledgeEntry::class, $id);
+    if ($entry === NULL) {
       throw CockpitError::notFound(sprintf('no entry %d.', $id));
     }
-    return self::entry($row, TRUE);
+    return $entry;
+  }
+
+  /**
+   * The latest entries that were not superseded, newest first.
+   *
+   * @param int|null $projectId
+   *   One project (its own and the cockpit-wide entries), or NULL for all.
+   * @param string|null $kind
+   *   One kind of entry.
+   * @param int $limit
+   *   At most this many.
+   *
+   * @return list<\Droost\Cockpit\Entity\KnowledgeEntry>
+   *   The entries.
+   */
+  public function entries(?int $projectId = NULL, ?string $kind = NULL, int $limit = 100): array {
+    $query = $this->unit->em->createQueryBuilder()
+      ->select('k')
+      ->from(KnowledgeEntry::class, 'k')
+      ->where('k.supersededBy IS NULL')
+      ->orderBy('k.id', 'DESC')
+      ->setMaxResults(max(1, min(500, $limit)));
+    if ($projectId !== NULL) {
+      $query->andWhere('k.project = :project OR k.project IS NULL')->setParameter('project', $projectId);
+    }
+    if ($kind !== NULL && $kind !== '') {
+      $query->andWhere('k.kind = :kind')->setParameter('kind', $kind);
+    }
+    return array_values(array_filter($query->getQuery()->getResult(), static fn (mixed $entry): bool => $entry instanceof KnowledgeEntry));
   }
 
   /**
@@ -101,7 +150,8 @@ final class Knowledge {
    * @param int|null $projectId
    *   One project (its own and the cockpit-wide entries), or NULL for all.
    * @param string|null $kind
-   *   One kind of entry, or `document` for documents only.
+   *   One kind of entry, or `document` for documents only, or `spec` for
+   *   specs only.
    * @param int $limit
    *   At most this many.
    *
@@ -113,7 +163,7 @@ final class Knowledge {
     $query = trim($query);
     $limit = max(1, min(100, $limit));
     $found = [];
-    if ($kind !== 'document') {
+    if ($kind !== 'document' && $kind !== 'spec') {
       $where = ['k.superseded_by IS NULL'];
       $params = [];
       if ($projectId !== NULL) {
@@ -125,13 +175,24 @@ final class Knowledge {
         $params['kind'] = $kind;
       }
       [$match, $order] = self::match($query, ['k.title', 'k.body', 'k.tags'], $params);
-      $rows = $this->db->all(
-        'SELECT k.*, p.slug AS project FROM knowledge k LEFT JOIN projects p ON p.id = k.project_id WHERE ' . implode(' AND ', array_merge($where, $match))
+      // The full-text index ranks, which the query language of the ORM has
+      // no word for, so this one statement is SQL.
+      $rows = $this->unit->em->getConnection()->fetchAllAssociative(
+        'SELECT k.id, k.kind, k.title, k.tags, k.author, k.body, k.updated_at, p.slug AS project FROM knowledge k LEFT JOIN projects p ON p.id = k.project_id WHERE ' . implode(' AND ', array_merge($where, $match))
         . ' ORDER BY ' . $order . 'k.id DESC LIMIT ' . $limit,
         $params,
       );
       foreach ($rows as $row) {
-        $found[] = self::entry($row, FALSE, $query);
+        $found[] = [
+          'id' => self::number($row['id'] ?? NULL),
+          'kind' => self::text($row['kind'] ?? NULL),
+          'project' => ($row['project'] ?? NULL) === NULL ? NULL : self::text($row['project']),
+          'title' => self::text($row['title'] ?? NULL),
+          'tags' => self::text($row['tags'] ?? NULL),
+          'author' => self::text($row['author'] ?? NULL),
+          'updated_at' => self::text($row['updated_at'] ?? NULL),
+          'excerpt' => self::excerpt(self::text($row['body'] ?? NULL), $query),
+        ];
       }
     }
     if ($query !== '' && ($kind === NULL || $kind === '' || $kind === 'document')) {
@@ -142,7 +203,7 @@ final class Knowledge {
         $params['project'] = $projectId;
       }
       [$match, $order] = self::match($query, ['d.path', 'd.body'], $params);
-      $rows = $this->db->all(
+      $rows = $this->unit->em->getConnection()->fetchAllAssociative(
         'SELECT d.path, d.body, d.synced_at, p.slug AS project FROM documents d JOIN projects p ON p.id = d.project_id WHERE ' . implode(' AND ', array_merge($where, $match))
         . ' ORDER BY ' . $order . 'd.path LIMIT ' . $limit,
         $params,
@@ -150,10 +211,35 @@ final class Knowledge {
       foreach ($rows as $row) {
         $found[] = [
           'kind' => 'document',
-          'project' => (string) $row['project'],
-          'path' => (string) $row['path'],
-          'excerpt' => self::excerpt((string) $row['body'], $query),
-          'synced_at' => (string) $row['synced_at'],
+          'project' => self::text($row['project'] ?? NULL),
+          'path' => self::text($row['path'] ?? NULL),
+          'excerpt' => self::excerpt(self::text($row['body'] ?? NULL), $query),
+          'synced_at' => self::text($row['synced_at'] ?? NULL),
+        ];
+      }
+    }
+    if ($query !== '' && ($kind === NULL || $kind === '' || $kind === 'spec')) {
+      $params = ['like' => '%' . addcslashes($query, '%_\\') . '%'];
+      $where = ["s.status <> 'retired'", '(s.title LIKE :like OR s.body LIKE :like OR s.slug LIKE :like)'];
+      if ($projectId !== NULL) {
+        $where[] = 's.project_id = :project';
+        $params['project'] = $projectId;
+      }
+      $rows = $this->unit->em->getConnection()->fetchAllAssociative(
+        'SELECT s.slug, s.title, s.status, s.revision, s.body, s.updated_at, p.slug AS project FROM specs s JOIN projects p ON p.id = s.project_id WHERE ' . implode(' AND ', $where)
+        . ' ORDER BY s.updated_at DESC LIMIT ' . $limit,
+        $params,
+      );
+      foreach ($rows as $row) {
+        $found[] = [
+          'kind' => 'spec',
+          'project' => self::text($row['project'] ?? NULL),
+          'spec' => self::text($row['slug'] ?? NULL),
+          'title' => self::text($row['title'] ?? NULL),
+          'status' => self::text($row['status'] ?? NULL),
+          'revision' => self::number($row['revision'] ?? NULL),
+          'excerpt' => self::excerpt(self::text($row['body'] ?? NULL), $query),
+          'updated_at' => self::text($row['updated_at'] ?? NULL),
         ];
       }
     }
@@ -174,15 +260,22 @@ final class Knowledge {
     if (strlen($body) > 1048576) {
       throw CockpitError::tooLarge(sprintf('%s is over 1 MiB: the cockpit keeps a project\'s notes, not its files.', $path));
     }
-    $sha = hash('sha256', $body);
-    if ($this->db->value('SELECT sha FROM documents WHERE project_id = ? AND path = ?', [$projectId, $path]) === $sha) {
+    $project = $this->unit->em->find(Project::class, $projectId);
+    if ($project === NULL) {
+      throw CockpitError::notFound('no such project.');
+    }
+    $document = $this->unit->em->getRepository(Document::class)->findOneBy(['project' => $project, 'path' => $path]);
+    if ($document !== NULL && $document->sha === hash('sha256', $body)) {
       return FALSE;
     }
-    $this->db->run(
-      'INSERT INTO documents (project_id, path, sha, bytes, body, synced_at) VALUES (?, ?, ?, ?, ?, ?)'
-      . ' ON DUPLICATE KEY UPDATE sha = VALUES(sha), bytes = VALUES(bytes), body = VALUES(body), synced_at = VALUES(synced_at)',
-      [$projectId, $path, $sha, strlen($body), $body, Database::now()],
-    );
+    if ($document === NULL) {
+      $document = new Document($project, $path, $body);
+      $this->unit->em->persist($document);
+    }
+    else {
+      $document->put($body);
+    }
+    $this->unit->atomic(static fn () => NULL);
     return TRUE;
   }
 
@@ -199,11 +292,13 @@ final class Knowledge {
    */
   public function pruneDocuments(int $projectId, array $keep): int {
     $removed = 0;
-    foreach ($this->db->all('SELECT id, path FROM documents WHERE project_id = ?', [$projectId]) as $row) {
-      if (!in_array((string) $row['path'], $keep, TRUE)) {
-        $removed += $this->db->run('DELETE FROM documents WHERE id = ?', [(int) $row['id']]);
+    foreach ($this->documentEntities($projectId) as $document) {
+      if (!in_array($document->path, $keep, TRUE)) {
+        $this->unit->em->remove($document);
+        $removed++;
       }
     }
+    $this->unit->atomic(static fn () => NULL);
     return $removed;
   }
 
@@ -215,15 +310,25 @@ final class Knowledge {
    */
   public function documents(int $projectId): array {
     $documents = [];
-    foreach ($this->db->all('SELECT path, bytes, sha, synced_at FROM documents WHERE project_id = ? ORDER BY path', [$projectId]) as $row) {
+    foreach ($this->documentEntities($projectId) as $document) {
       $documents[] = [
-        'path' => (string) $row['path'],
-        'bytes' => (int) $row['bytes'],
-        'sha' => (string) $row['sha'],
-        'synced_at' => (string) $row['synced_at'],
+        'path' => $document->path,
+        'bytes' => $document->bytes,
+        'sha' => $document->sha,
+        'synced_at' => Time::text($document->syncedAt),
       ];
     }
     return $documents;
+  }
+
+  /**
+   * The documents a project has sent, as entities, by path.
+   *
+   * @return list<\Droost\Cockpit\Entity\Document>
+   *   The documents.
+   */
+  public function documentEntities(int $projectId): array {
+    return $this->unit->em->getRepository(Document::class)->findBy(['project' => $projectId], ['path' => 'ASC']);
   }
 
   /**
@@ -233,14 +338,11 @@ final class Knowledge {
    *   The document.
    */
   public function document(int $projectId, string $path): array {
-    $row = $this->db->one('SELECT path, body, synced_at FROM documents WHERE project_id = ? AND path = ?', [
-      $projectId,
-      ltrim(trim($path), '/'),
-    ]);
-    if ($row === NULL) {
+    $document = $this->unit->em->getRepository(Document::class)->findOneBy(['project' => $projectId, 'path' => ltrim(trim($path), '/')]);
+    if ($document === NULL) {
       throw CockpitError::notFound(sprintf('the project has sent no document %s.', $path));
     }
-    return ['path' => (string) $row['path'], 'synced_at' => (string) $row['synced_at'], 'body' => (string) $row['body']];
+    return ['path' => $document->path, 'synced_at' => Time::text($document->syncedAt), 'body' => $document->body];
   }
 
   /**
@@ -255,7 +357,7 @@ final class Knowledge {
    * @param list<string> $columns
    *   The columns of the full-text index, first the one a substring match
    *   also reads.
-   * @param array<string, scalar|null> $params
+   * @param array<string, int|string> $params
    *   The query's values, added to.
    *
    * @return array{0: list<string>, 1: string}
@@ -286,37 +388,46 @@ final class Knowledge {
   /**
    * An entry as the cockpit answers it.
    *
-   * @param array<string, scalar|null> $row
-   *   Its row.
+   * @param \Droost\Cockpit\Entity\KnowledgeEntry $entry
+   *   The entry.
    * @param bool $whole
    *   Whether to give the body, or an excerpt.
-   * @param string $query
-   *   What the excerpt should show.
    *
    * @return array<string, mixed>
    *   The entry.
    */
-  private static function entry(array $row, bool $whole, string $query = ''): array {
+  public static function entry(KnowledgeEntry $entry, bool $whole): array {
     return [
-      'id' => (int) $row['id'],
-      'kind' => (string) $row['kind'],
-      'project' => ($row['project'] ?? NULL) === NULL ? NULL : (string) $row['project'],
-      'title' => (string) $row['title'],
-      'tags' => (string) $row['tags'],
-      'author' => (string) $row['author'],
-      'updated_at' => (string) $row['updated_at'],
+      'id' => $entry->id,
+      'kind' => $entry->kind,
+      'project' => $entry->project?->slug,
+      'title' => $entry->title,
+      'tags' => $entry->tags,
+      'author' => $entry->author,
+      'updated_at' => Time::text($entry->updatedAt),
     ] + ($whole
-      ? [
-        'body' => (string) $row['body'],
-        'superseded_by' => $row['superseded_by'] === NULL ? NULL : (int) $row['superseded_by'],
-      ]
-      : ['excerpt' => self::excerpt((string) $row['body'], $query)]);
+      ? ['body' => $entry->body, 'superseded_by' => $entry->supersededBy]
+      : ['excerpt' => self::excerpt($entry->body, '')]);
+  }
+
+  /**
+   * A column's value as text.
+   */
+  private static function text(mixed $value): string {
+    return is_scalar($value) ? (string) $value : '';
+  }
+
+  /**
+   * A column's value as a whole number.
+   */
+  private static function number(mixed $value): int {
+    return is_numeric($value) ? (int) $value : 0;
   }
 
   /**
    * A few lines of a text around the first word of a query.
    */
-  private static function excerpt(string $body, string $query): string {
+  public static function excerpt(string $body, string $query): string {
     $at = 0;
     foreach (preg_split('/\s+/', trim($query)) ?: [] as $word) {
       $found = $word === '' ? FALSE : mb_stripos($body, $word);

@@ -1,0 +1,36 @@
+# The cockpit's services. Every class under src/ is a service, wired by its
+# constructor, and so is every class under extensions/ (see docs/extending.md).
+
+parameters:
+    # A project's checkout, when the cockpit can read one.
+    cockpit.project_dir: '%env(default::COCKPIT_PROJECT_DIR)%'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            string $projectDir: '%cockpit.project_dir%'
+
+    Droost\Cockpit\:
+        resource: '../src/'
+        exclude:
+            - '../src/Entity/'
+            - '../src/Event/'
+            - '../src/Kernel.php'
+            - '../src/CockpitError.php'
+            - '../src/Mcp/Tool.php'
+            - '../src/Mcp/Args.php'
+            - '../src/Mcp/ProtocolError.php'
+            - '../src/Runner/'
+
+    CockpitExtension\:
+        resource: '../extensions/'
+        exclude:
+            - '../extensions/**/Entity/'
+
+    Droost\Cockpit\Doctrine\UtcSessionMiddleware:
+        tags: ['doctrine.middleware']
+
+    Doctrine\Migrations\DependencyFactory:
+        alias: 'doctrine.migrations.dependency_factory'

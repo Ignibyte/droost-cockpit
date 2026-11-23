@@ -1,0 +1,350 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Droost\Cockpit\Tests;
+
+use Droost\Cockpit\Entity\Seat;
+use Droost\Cockpit\Mcp\Server;
+
+/**
+ * The cockpit as an MCP server: the protocol, the tools, and who has which.
+ */
+final class McpTest extends CockpitTestCase {
+
+  /**
+   * Sends one request to the server.
+   *
+   * @param \Droost\Cockpit\Entity\Seat $seat
+   *   Who sends it.
+   * @param string $method
+   *   The method.
+   * @param array<string, mixed> $params
+   *   Its parameters.
+   *
+   * @return array<string, mixed>
+   *   The answer.
+   *
+   * @phpstan-impure
+   */
+  private function rpc(Seat $seat, string $method, array $params = []): array {
+    $answer = self::service(Server::class)->handle([
+      'jsonrpc' => '2.0',
+      'id' => 7,
+      'method' => $method,
+      'params' => $params,
+    ], $seat);
+    self::assertIsArray($answer);
+    self::assertSame('2.0', $answer['jsonrpc']);
+    self::assertSame(7, $answer['id']);
+    return $answer;
+  }
+
+  /**
+   * Calls a tool and answers what it said.
+   *
+   * @param \Droost\Cockpit\Entity\Seat $seat
+   *   Who calls.
+   * @param string $tool
+   *   The tool.
+   * @param array<string, mixed> $arguments
+   *   Its arguments.
+   *
+   * @return array{error: bool, text: string, data: array<array-key, mixed>}
+   *   Whether it was refused, its text, and the text decoded when it is
+   *   JSON.
+   *
+   * @phpstan-impure
+   */
+  private function tool(Seat $seat, string $tool, array $arguments = []): array {
+    $result = $this->rpc($seat, 'tools/call', ['name' => $tool, 'arguments' => $arguments])['result'] ?? NULL;
+    self::assertIsArray($result, 'tools/call answers a result');
+    self::assertIsArray($result['content']);
+    self::assertIsArray($result['content'][0]);
+    self::assertSame('text', $result['content'][0]['type']);
+    $text = $result['content'][0]['text'];
+    self::assertIsString($text);
+    $data = json_decode($text, TRUE);
+    return ['error' => $result['isError'] === TRUE, 'text' => $text, 'data' => is_array($data) ? $data : []];
+  }
+
+  /**
+   * Initialize answers the version asked for when it is one the server has.
+   */
+  public function testInitializeNegotiatesTheVersion(): void {
+    $desk = $this->manager();
+
+    $known = $this->rpc($desk, 'initialize', [
+      'protocolVersion' => '2025-03-26',
+      'capabilities' => [],
+      'clientInfo' => ['name' => 't', 'version' => '1'],
+    ])['result'];
+    $unknown = $this->rpc($desk, 'initialize', ['protocolVersion' => '2099-01-01'])['result'];
+
+    self::assertIsArray($known);
+    self::assertIsArray($unknown);
+    self::assertSame('2025-03-26', $known['protocolVersion']);
+    self::assertSame(Server::PROTOCOLS[0], $unknown['protocolVersion']);
+    self::assertIsArray($known['serverInfo']);
+    self::assertSame('droost-cockpit', $known['serverInfo']['name']);
+    self::assertIsArray($known['capabilities']);
+    self::assertArrayHasKey('tools', $known['capabilities']);
+    self::assertIsString($known['instructions']);
+    self::assertStringContainsString('manager\'s seat', $known['instructions']);
+    $forAgent = $this->rpc($this->agent($this->project()), 'initialize')['result'];
+    self::assertIsArray($forAgent);
+    self::assertIsString($forAgent['instructions']);
+    self::assertStringContainsString('agent\'s seat', $forAgent['instructions']);
+  }
+
+  /**
+   * A notification gets no answer; ping gets an empty one; junk an error.
+   */
+  public function testTheProtocolsSmallPrint(): void {
+    $desk = $this->manager();
+    $server = self::service(Server::class);
+
+    self::assertNull($server->handle(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], $desk));
+    self::assertNull($server->handle(['jsonrpc' => '2.0', 'id' => 3, 'result' => []], $desk), 'an answer to the server gets none back');
+    self::assertEquals(new \stdClass(), $this->rpc($desk, 'ping')['result']);
+    $unknown = $this->rpc($desk, 'sampling/createMessage')['error'] ?? NULL;
+    self::assertIsArray($unknown);
+    self::assertSame(-32601, $unknown['code']);
+    $junk = $server->handle(['id' => 1, 'method' => 'ping'], $desk);
+    self::assertIsArray($junk);
+    self::assertIsArray($junk['error']);
+    self::assertSame(-32600, $junk['error']['code']);
+    $noTool = $this->rpc($desk, 'tools/call', ['name' => 'drop_database', 'arguments' => []])['error'] ?? NULL;
+    self::assertIsArray($noTool);
+    self::assertSame(-32602, $noTool['code']);
+  }
+
+  /**
+   * Every tool is described.
+   *
+   * The ones that write are a subset an app asks about, and an agent is not
+   * shown a manager's.
+   */
+  public function testEachSeatHasItsTools(): void {
+    $project = $this->project();
+    $forManager = $this->rpc($this->manager(), 'tools/list')['result'] ?? NULL;
+    $forAgent = $this->rpc($this->agent($project), 'tools/list')['result'] ?? NULL;
+    self::assertIsArray($forManager);
+    self::assertIsArray($forAgent);
+    self::assertIsArray($forManager['tools']);
+    self::assertIsArray($forAgent['tools']);
+    $managerTools = array_column($forManager['tools'], NULL, 'name');
+    $agentTools = array_column($forAgent['tools'], 'name');
+
+    $managerOnly = array_values(array_filter(array_keys($managerTools), static fn (int|string $name): bool => !in_array($name, $agentTools, TRUE)));
+    sort($managerOnly);
+    self::assertSame(['project_create', 'project_update', 'question_answer', 'spec_mark', 'ticket_assign', 'ticket_move'], $managerOnly);
+    self::assertContains('ticket_claim', $agentTools);
+    foreach ($managerTools as $name => $tool) {
+      self::assertIsArray($tool);
+      self::assertMatchesRegularExpression('/^[a-z][a-z_]+$/', (string) $name);
+      self::assertIsString($tool['description']);
+      self::assertGreaterThan(40, strlen($tool['description']), $name . ' says what it does');
+      self::assertIsArray($tool['inputSchema']);
+      self::assertSame('object', $tool['inputSchema']['type']);
+      self::assertIsArray($tool['annotations']);
+      self::assertIsBool($tool['annotations']['readOnlyHint']);
+      self::assertFalse($tool['annotations']['destructiveHint'], 'nothing in the cockpit is deleted through a tool');
+    }
+    $reads = array_keys(array_filter($managerTools, static fn (mixed $tool): bool => self::dig($tool, 'annotations', 'readOnlyHint') === TRUE));
+    sort($reads);
+    self::assertSame([
+      'cockpit_overview',
+      'document_read',
+      'knowledge_get',
+      'knowledge_search',
+      'project_get',
+      'question_list',
+      'run_get',
+      'run_list',
+      'seat_list',
+      'spec_get',
+      'spec_list',
+      'ticket_diff',
+      'ticket_get',
+      'ticket_list',
+      'ticket_mine',
+    ], $reads);
+    self::assertStringContainsString('"properties":{}', (string) json_encode($managerTools['cockpit_overview']), 'no arguments is an object, not a list');
+  }
+
+  /**
+   * A manager runs the queue through the tools, start to finish.
+   */
+  public function testManagerWorksTheQueue(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+
+    $filed = $this->tool($desk, 'ticket_create', [
+      'title' => 'A news listing',
+      'type' => 'feature',
+      'body' => 'Build it.',
+      'priority' => 3,
+    ]);
+    self::assertFalse($filed['error'], $filed['text']);
+    self::assertSame(['TICKET-1', 'backlog', 3], [
+      $filed['data']['id'],
+      $filed['data']['status'],
+      $filed['data']['priority'],
+    ]);
+    self::assertSame('ready', $this->tool($desk, 'ticket_move', [
+      'ticket' => 'TICKET-1',
+      'to' => 'ready',
+      'reason' => 'the client asked',
+    ])['data']['status']);
+    self::assertSame('agent', $this->tool($desk, 'ticket_assign', ['ticket' => 'TICKET-1', 'seat' => 'agent'])['data']['assignee']);
+
+    $mine = $this->tool($agent, 'ticket_mine')['data']['tickets'];
+    self::assertIsArray($mine);
+    self::assertSame(['TICKET-1'], array_column($mine, 'id'));
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(1, 'run.started'),
+      self::event(2, 'run.completed', ['outcome' => []]),
+    ]);
+    $this->tool($agent, 'ticket_comment', ['ticket' => 'TICKET-1', 'text' => 'Look at /news on a phone.']);
+
+    $whole = $this->tool($desk, 'ticket_get', ['ticket' => 'TICKET-1'])['data'];
+    self::assertSame('review', $whole['status']);
+    self::assertIsArray($whole['history']);
+    self::assertIsArray($whole['runs']);
+    self::assertSame('Look at /news on a phone.', self::dig(end($whole['history']), 'text'));
+    self::assertSame('completed', self::dig($whole['runs'], 0, 'status'));
+    self::assertSame('done', $this->tool($desk, 'ticket_move', ['ticket' => 'TICKET-1', 'to' => 'done'])['data']['status']);
+    $overview = $this->tool($desk, 'cockpit_overview')['data'];
+    self::assertIsArray($overview['projects']);
+    self::assertSame(1, self::dig($overview['projects'], 0, 'tickets', 'done'));
+  }
+
+  /**
+   * What the cockpit refuses comes back as the tool's answer, in words.
+   */
+  public function testRefusalIsTheToolsAnswer(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+    $this->cockpit->tickets->create($project, 'One', 'feature');
+
+    $offTable = $this->tool($desk, 'ticket_move', ['ticket' => 'TICKET-1', 'to' => 'done']);
+    $notMine = $this->tool($agent, 'ticket_move', ['ticket' => 'TICKET-1', 'to' => 'ready']);
+    $missing = $this->tool($desk, 'ticket_get', ['ticket' => 'TICKET-9']);
+    $noArgument = $this->tool($desk, 'ticket_get');
+    $stray = $this->tool($desk, 'ticket_get', ['ticket' => 'TICKET-1', 'id' => 'TICKET-1']);
+
+    self::assertTrue($offTable['error']);
+    self::assertStringContainsString('goes to ready or in_progress, not done', $offTable['text']);
+    self::assertTrue($notMine['error']);
+    self::assertStringContainsString('manager\'s tool', $notMine['text']);
+    self::assertSame('backlog', $this->cockpit->tickets->get($project, 'TICKET-1')['status']);
+    self::assertSame([TRUE, 'no ticket TICKET-9.'], [$missing['error'], $missing['text']]);
+    self::assertSame([TRUE, 'this needs "ticket".'], [$noArgument['error'], $noArgument['text']]);
+    self::assertTrue($stray['error']);
+    self::assertStringContainsString('takes project, ticket, not "id"', $stray['text']);
+  }
+
+  /**
+   * A manager of every project names the project when there are two.
+   */
+  public function testProjectIsNamedWhenThereAreTwo(): void {
+    $one = $this->project('one');
+    $desk = $this->manager();
+    $this->cockpit->tickets->create($one, 'In one', 'feature');
+
+    self::assertFalse($this->tool($desk, 'ticket_list', ['status' => 'backlog'])['error'], 'with one project it need not be named');
+    $this->project('two');
+    $ambiguous = $this->tool($desk, 'ticket_list');
+    self::assertTrue($ambiguous['error']);
+    self::assertSame('name the project: one, two.', $ambiguous['text']);
+    $named = $this->tool($desk, 'ticket_list', ['project' => 'one'])['data']['tickets'];
+    self::assertIsArray($named);
+    self::assertCount(1, $named);
+
+    $outsider = $this->agent($this->cockpit->projects->id('two'), 'agent-two');
+    $refused = $this->tool($outsider, 'ticket_list', ['project' => 'one']);
+    self::assertTrue($refused['error']);
+    self::assertStringContainsString('is not in the project one', $refused['text']);
+  }
+
+  /**
+   * A question reaches the person through the tools.
+   *
+   * The answer is theirs to record.
+   */
+  public function testQuestionIsAnsweredThroughTheTools(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+    $this->cockpit->runs->ingest($project, $agent, [
+      self::event(1, 'question.asked', [
+        'question_id' => 'q-1',
+        'question' => ['question' => 'Which menu?', 'options' => ['Main', 'Footer']],
+      ]),
+    ]);
+
+    $open = $this->tool($desk, 'question_list')['data']['questions'];
+    self::assertIsArray($open);
+    self::assertSame('Which menu?', self::dig($open, 0, 'question'));
+    $id = self::whole(self::dig($open, 0, 'id'));
+    self::assertTrue($this->tool($agent, 'question_answer', ['question' => $id, 'answer' => 'Main'])['error']);
+    $answered = $this->tool($desk, 'question_answer', ['question' => (string) $id, 'answer' => 'Main']);
+    self::assertFalse($answered['error'], 'a number sent as a string is read as the number');
+    self::assertSame('answered', $answered['data']['status']);
+    self::assertSame([], $this->tool($desk, 'question_list')['data']['questions']);
+  }
+
+  /**
+   * The prompts are a manager's three and an agent's one.
+   */
+  public function testEachSeatHasItsPrompts(): void {
+    $desk = $this->manager();
+    $agent = $this->agent($this->project());
+
+    $forManager = $this->rpc($desk, 'prompts/list')['result'] ?? NULL;
+    $forAgent = $this->rpc($agent, 'prompts/list')['result'] ?? NULL;
+    self::assertIsArray($forManager);
+    self::assertIsArray($forAgent);
+    self::assertIsArray($forManager['prompts']);
+    self::assertIsArray($forAgent['prompts']);
+    self::assertSame(['standup', 'triage', 'review', 'work_next'], array_column($forManager['prompts'], 'name'));
+    self::assertSame(['work_next'], array_column($forAgent['prompts'], 'name'));
+
+    $prompt = $this->rpc($desk, 'prompts/get', ['name' => 'triage', 'arguments' => ['project' => 'demo']])['result'] ?? NULL;
+    self::assertIsArray($prompt);
+    self::assertIsArray($prompt['messages']);
+    $text = self::dig($prompt['messages'], 0, 'content', 'text');
+    self::assertIsString($text);
+    self::assertStringContainsString('Wait for my word', $text);
+    self::assertStringEndsWith('The project is demo.', $text);
+    self::assertArrayHasKey('error', $this->rpc($agent, 'prompts/get', ['name' => 'triage']));
+  }
+
+  /**
+   * A project's documents are resources a seat of that project can read.
+   */
+  public function testDocumentsAreResources(): void {
+    $one = $this->project('one');
+    $two = $this->project('two');
+    $this->cockpit->knowledge->putDocument($one, 'AGENTS.md', '# One');
+    $this->cockpit->knowledge->putDocument($two, 'AGENTS.md', '# Two');
+    $agent = $this->agent($one);
+
+    $list = $this->rpc($agent, 'resources/list')['result'] ?? NULL;
+    self::assertIsArray($list);
+    self::assertIsArray($list['resources']);
+    self::assertSame(['cockpit://one/AGENTS.md'], array_column($list['resources'], 'uri'));
+    $read = $this->rpc($agent, 'resources/read', ['uri' => 'cockpit://one/AGENTS.md'])['result'] ?? NULL;
+    self::assertIsArray($read);
+    self::assertIsArray($read['contents']);
+    self::assertSame(['cockpit://one/AGENTS.md', 'text/markdown', '# One'], array_values((array) $read['contents'][0]));
+    $other = $this->rpc($agent, 'resources/read', ['uri' => 'cockpit://two/AGENTS.md'])['error'] ?? NULL;
+    self::assertIsArray($other);
+    self::assertSame(-32002, $other['code']);
+    self::assertCount(2, (array) self::dig($this->rpc($this->manager(), 'resources/list'), 'result', 'resources'));
+  }
+
+}

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Mcp;
 
-use Droost\Cockpit\Domain\Seat;
+use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Support\Json;
 
 /**
@@ -70,7 +70,7 @@ final class Prompts {
    *   The prompt.
    * @param array<string, mixed> $arguments
    *   Its arguments.
-   * @param \Droost\Cockpit\Domain\Seat $seat
+   * @param \Droost\Cockpit\Entity\Seat $seat
    *   Who asks.
    *
    * @return array<string, mixed>

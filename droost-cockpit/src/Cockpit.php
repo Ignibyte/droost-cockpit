@@ -4,71 +4,35 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit;
 
-use Droost\Cockpit\Db\Database;
-use Droost\Cockpit\Db\Migrator;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Runs;
-use Droost\Cockpit\Domain\Seat;
 use Droost\Cockpit\Domain\Seats;
+use Droost\Cockpit\Domain\Specs;
 use Droost\Cockpit\Domain\Tickets;
+use Droost\Cockpit\Domain\Unit;
+use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Support\Json;
 
 /**
- * The cockpit's parts, made once each over one database.
+ * The cockpit's parts, in one place.
+ *
+ * Each part is a service of its own and can be asked for by its class. This
+ * one is for code that uses several: the MCP tools, the API, the commands.
  */
 final class Cockpit {
 
-  /**
-   * The seats and their tokens.
-   */
-  public readonly Seats $seats;
-
-  /**
-   * The projects.
-   */
-  public readonly Projects $projects;
-
-  /**
-   * The tickets of every project.
-   */
-  public readonly Tickets $tickets;
-
-  /**
-   * The runs, read from the events the projects send.
-   */
-  public readonly Runs $runs;
-
-  /**
-   * The knowledge entries and the documents the projects send.
-   */
-  public readonly Knowledge $knowledge;
+  public const VERSION = '0.2.0';
 
   public function __construct(
-    public readonly Database $db,
-    public readonly Config $config,
-  ) {
-    $this->seats = new Seats($db);
-    $this->projects = new Projects($db);
-    $this->tickets = new Tickets($db);
-    $this->runs = new Runs($db, $this->tickets);
-    $this->knowledge = new Knowledge($db);
-  }
-
-  /**
-   * The cockpit the environment describes.
-   */
-  public static function boot(?Config $config = NULL): self {
-    $config ??= Config::fromEnvironment();
-    return new self(Database::connect($config->dsn, $config->user, $config->password), $config);
-  }
-
-  /**
-   * The schema's migrator.
-   */
-  public function migrator(): Migrator {
-    return new Migrator($this->db, $this->config->root . '/migrations');
-  }
+    public readonly Unit $unit,
+    public readonly Seats $seats,
+    public readonly Projects $projects,
+    public readonly Tickets $tickets,
+    public readonly Runs $runs,
+    public readonly Knowledge $knowledge,
+    public readonly Specs $specs,
+  ) {}
 
   /**
    * The project a seat means: the one it names, or the one it is bound to.
@@ -87,8 +51,8 @@ final class Cockpit {
       }
       return $id;
     }
-    if ($seat->projectId !== NULL) {
-      return $seat->projectId;
+    if ($seat->project !== NULL) {
+      return $seat->project->id;
     }
     $projects = $this->projects->list();
     if (count($projects) === 1) {
@@ -149,10 +113,10 @@ final class Cockpit {
       ];
     }
     return [
-      'cockpit' => 'Droost Cockpit ' . Config::VERSION,
+      'cockpit' => 'Droost Cockpit ' . self::VERSION,
       'you' => ['seat' => $seat->name, 'role' => $seat->role],
       'projects' => $projects,
-      'seats' => $this->seats->list($seat->projectId),
+      'seats' => $this->seats->list($seat->projectId()),
     ];
   }
 

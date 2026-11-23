@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Cli;
 
-use Droost\Cockpit\Domain\Seat;
+use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Support\Json;
 
 /**
@@ -21,7 +21,7 @@ final class Connect {
   /**
    * The text.
    *
-   * @param \Droost\Cockpit\Domain\Seat $seat
+   * @param \Droost\Cockpit\Entity\Seat $seat
    *   The seat.
    * @param string $url
    *   The cockpit's origin as the host reaches it, or '' for none.
@@ -45,7 +45,7 @@ final class Connect {
     $line = implode(' ', array_merge([$stdio['command']], $stdio['args']));
 
     $out = [];
-    $out[] = sprintf('Seat %s (%s%s).', $seat->name, $seat->role, $seat->projectId === NULL ? ', every project' : '');
+    $out[] = sprintf('Seat %s (%s%s).', $seat->name, $seat->role, $seat->project === NULL ? ', every project' : '');
     $out[] = '';
     $out[] = '== Claude Desktop: Settings > Developer > Edit Config (claude_desktop_config.json), then restart it';
     $out[] = Json::pretty(['mcpServers' => [$name => $stdio]]);
