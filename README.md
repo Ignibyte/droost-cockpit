@@ -206,7 +206,8 @@ A ticket's **diff** is the change its work has made to the code, as the
 project last sent it: `ddev cockpit ticket:diff <ticket>` reads the
 project's checkout, the runner sends it after each command, and
 `PUT /work-items/v1/items/{id}/diff` takes one from anywhere. The cockpit
-keeps the latest for each ticket, up to 1 MiB.
+keeps the latest for each ticket, up to 1 MiB. It is `git diff` against a
+base, so a new file shows once git knows of it (`git add`).
 
 ## The MCP tools
 
@@ -262,8 +263,8 @@ terminal on the machine where the agent's command is, and keeps it open:
 ddev cockpit-runner --command='claude -p "Build ticket {ticket} with droost."'
 ```
 
-It sits in the project's agent seat, takes the ready tickets handed to that
-seat one at a time, and runs the command for each, in the project's
+It sits in the project's agent seat (run one runner for a seat, not two),
+takes the ready tickets handed to that seat one at a time, and runs the command for each, in the project's
 directory. It says what it is doing each tick, and sends the diff when a
 command ends. It moves nothing: the agent runs droost, and the run moves the
 ticket. A ticket that is still `ready` when its command ends started no
@@ -273,7 +274,10 @@ With `--answer-command` it also passes on the answers people gave on the
 Questions page: it runs that command with the answer as one argument,
 marks the answer taken when the command succeeds, and runs the ticket's
 command again so the agent goes on. Only a person's answers, unless
-`--answers=any`. droost decides what it takes: for a hold that waits on a
+`--answers=any`. Under ddev give it as
+`--answer-command='ddev exec --raw -- droost workflow:answer {answer}'`:
+without `--raw`, ddev passes the line through a second shell, which would
+read a person's answer as shell. droost decides what it takes: for a hold that waits on a
 human it refuses an answer from a program today (see
 [What is not built](#what-is-not-built)), and the answer then stays
 waiting.

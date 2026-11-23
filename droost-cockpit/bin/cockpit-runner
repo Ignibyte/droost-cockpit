@@ -31,20 +31,17 @@ declare(strict_types=1);
 
 use Droost\Cockpit\Runner\Runner;
 
-// On a person's own machine the runner may have PHP and nothing else. With
-// no Composer autoloader beside it, its classes are found by their names.
-if (is_file(dirname(__DIR__) . '/vendor/autoload.php')) {
-  require dirname(__DIR__) . '/vendor/autoload.php';
-}
-else {
-  spl_autoload_register(static function (string $class): void {
-    $prefix = 'Droost\\Cockpit\\';
-    $file = dirname(__DIR__) . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
-    if (str_starts_with($class, $prefix) && is_file($file)) {
-      require $file;
-    }
-  });
-}
+// On a person's own machine the runner may have PHP and nothing else, and
+// an older PHP than the cockpit's own packages allow. So it never loads
+// Composer's autoloader, even when one is beside it: the few classes it
+// uses are found by their names.
+spl_autoload_register(static function (string $class): void {
+  $prefix = 'Droost\\Cockpit\\';
+  $file = dirname(__DIR__) . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+  if (str_starts_with($class, $prefix) && is_file($file)) {
+    require $file;
+  }
+});
 
 $options = [];
 foreach (array_slice($argv, 1) as $arg) {
