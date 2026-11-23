@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Seat;
 
 /**
@@ -155,6 +156,31 @@ final class SessionsTest extends CockpitTestCase {
     catch (CockpitError $refused) {
       self::assertSame(409, $refused->status);
     }
+  }
+
+  /**
+   * Allowed to, a manager's seat may answer; an agent's seat never may.
+   */
+  public function testAgentsSeatNeverAnswers(): void {
+    $scene = $this->scene();
+    [, $opened] = $this->api($scene['token'], 'POST', '/sessions', ['ticket' => 'TICKET-1']);
+    $id = self::whole(self::dig($opened, 'session', 'id'));
+    [, $raised] = $this->api($scene['token'], 'POST', '/sessions/' . $id . '/requests', [
+      'kind' => 'approval',
+      'tool' => 'Bash',
+    ]);
+    $request = self::whole(self::dig($raised, 'request', 'id'));
+    $open = new Sessions($this->cockpit->unit, TRUE);
+
+    try {
+      $open->answer($request, ['decision' => 'allow'], $scene['agent']);
+      self::fail('an agent\'s seat does not approve its own step');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame(403, $refused->status);
+    }
+    $answered = $open->answer($request, ['decision' => 'allow'], $scene['desk']);
+    self::assertSame(['allow', 'desk', FALSE], [$answered['decision'], $answered['answered_by'], $answered['by_person']], 'and it is kept that a seat gave it');
   }
 
   /**
