@@ -253,8 +253,15 @@ export async function standIn(answer = (request) => ({ status: 200, body: { acce
     requests.push(request);
     const reply = answer(request);
     if (reply === 'hold') {
+      // A held answer keeps the event loop alive as an open socket would,
+      // until the caller gives up: Node 22 does not wait on the abort
+      // signal's own timer.
       return new Promise((resolve, reject) => {
-        init.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+        const open = setInterval(() => {}, 1000);
+        init.signal?.addEventListener('abort', () => {
+          clearInterval(open);
+          reject(init.signal.reason);
+        }, { once: true });
       });
     }
     return new Response(reply.body === undefined ? '' : JSON.stringify(reply.body), {
