@@ -1,6 +1,6 @@
 ---
 title: The gates run on every push, and the add-on can be installed from where it is published
-status: backlog
+status: done
 ticket_number: 2
 type: task
 priority: 20
