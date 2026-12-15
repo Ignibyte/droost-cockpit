@@ -1,6 +1,6 @@
 ---
 title: Sign-in for Claude's custom connectors (OAuth)
-status: backlog
+status: review
 ticket_number: 7
 type: feature
 priority: 70

@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Entity\AgentSession;
+use Droost\Cockpit\Entity\Connection;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Removal;
 use Droost\Cockpit\Entity\Seat;
@@ -18,7 +19,9 @@ use Droost\Cockpit\Support\Time;
  *
  * A token is 64 hex digits from random_bytes(), shown once when the seat is
  * made and kept only as its sha256. A seat that is ended keeps its row, and
- * its name is free for a new seat.
+ * its name is free for a new seat. A person's seat, which an app they let
+ * in signs in to (Connectors), has no token: none opens it, and none is
+ * given to it.
  */
 final class Seats {
 
@@ -87,6 +90,9 @@ final class Seats {
     if ($seat === NULL) {
       throw CockpitError::notFound(sprintf('no seat named %s.', $name));
     }
+    if ($seat->owner !== NULL) {
+      throw CockpitError::conflict(sprintf('the seat %s is signed in to by an app %s let in, and has no token of its own: the app signs in again instead.', $seat->name, $seat->owner->username));
+    }
     $token = bin2hex(random_bytes(32));
     $seat->tokenHash = hash('sha256', $token);
     $this->unit->atomic(static fn () => NULL);
@@ -101,7 +107,7 @@ final class Seats {
       return NULL;
     }
     $seat = $this->unit->em->getRepository(Seat::class)->findOneBy(['tokenHash' => hash('sha256', $token)]);
-    if ($seat === NULL || $seat->revokedAt !== NULL) {
+    if ($seat === NULL || $seat->revokedAt !== NULL || $seat->owner !== NULL) {
       return NULL;
     }
     $this->touch($seat);
@@ -161,7 +167,8 @@ final class Seats {
    * Removes a seat: it is ended, and its token stops working.
    *
    * An admin's on the seat's page, or the operator's at the command line.
-   * Refused while a session of it is open or a ticket it holds is in
+   * A person's seat takes its connections with it: no app signs in to it
+   * again. Refused while a session of it is open or a ticket it holds is in
    * progress: that is work under way. Each ticket it holds is let go of,
    * under the remover's name, and its name is free for a new seat.
    *
@@ -198,6 +205,10 @@ final class Seats {
       $seat->revokedAt = Time::now();
       $seat->revokedBy = mb_substr($by->actorName(), 0, 190);
       $seat->live = NULL;
+      $this->unit->em->createQuery('UPDATE ' . Connection::class . ' c SET c.endedAt = :now, c.accessHash = NULL, c.refreshHash = NULL WHERE c.seat = :seat AND c.endedAt IS NULL')
+        ->setParameter('now', $seat->revokedAt)
+        ->setParameter('seat', $seat)
+        ->execute();
       $keys = array_map(static fn (Ticket $ticket): string => $ticket->key, $held);
       return $this->removals->record(Removal::SEAT, $seat->name, '', $seat->project, $by, $reason, $keys === [] ? '' : 'let go of ' . implode(', ', $keys));
     });
@@ -206,16 +217,19 @@ final class Seats {
   /**
    * The seats, with what each is doing.
    *
-   * @param int|null $projectId
-   *   One project's seats and the managers bound to none, or NULL for all.
+   * @param int|list<int>|null $projectId
+   *   One project's seats or some projects', and the managers bound to none;
+   *   or NULL for all.
+   * @param bool $unbound
+   *   Whether the managers bound to no project are among them.
    *
    * @return list<array<string, mixed>>
    *   Each seat: name, role, host, project, when it was last seen, what it
    *   says it is doing, and the tickets it holds.
    */
-  public function list(?int $projectId = NULL): array {
+  public function list(int|array|null $projectId = NULL, bool $unbound = TRUE): array {
     $seats = [];
-    foreach ($this->all($projectId) as $seat) {
+    foreach ($this->all($projectId, $unbound) as $seat) {
       $seats[] = [
         'name' => $seat->name,
         'role' => $seat->role,
@@ -232,20 +246,25 @@ final class Seats {
   /**
    * The seats that have not been ended, by name.
    *
-   * @param int|null $projectId
-   *   One project's seats and the managers bound to none, or NULL for all.
+   * @param int|list<int>|null $projectId
+   *   One project's seats or some projects', and the managers bound to none;
+   *   or NULL for all.
+   * @param bool $unbound
+   *   Whether the managers bound to no project are among them.
    *
    * @return list<\Droost\Cockpit\Entity\Seat>
    *   The seats.
    */
-  public function all(?int $projectId = NULL): array {
+  public function all(int|array|null $projectId = NULL, bool $unbound = TRUE): array {
     $query = $this->unit->em->createQueryBuilder()
       ->select('s')
       ->from(Seat::class, 's')
       ->where('s.revokedAt IS NULL')
       ->orderBy('s.name');
-    if ($projectId !== NULL) {
-      $query->andWhere('s.project = :project OR s.project IS NULL')->setParameter('project', $projectId);
+    $bound = $projectId === NULL ? 's.project IS NOT NULL' : ($projectId === [] ? '1 = 0' : 's.project IN (:projects)');
+    $query->andWhere($unbound ? ($projectId === NULL ? '1 = 1' : $bound . ' OR s.project IS NULL') : $bound);
+    if ($projectId !== NULL && $projectId !== []) {
+      $query->setParameter('projects', (array) $projectId);
     }
     return $query->getQuery()->getResult();
   }

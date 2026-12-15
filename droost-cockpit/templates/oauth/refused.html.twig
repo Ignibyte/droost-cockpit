@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+{# An app's request the cockpit cannot trust: it is refused here, and the
+   browser is sent nowhere else. #}
+{% block title %}This app is not let in{% endblock %}
+{% block crumbs %}<span>Connect an app</span>{% endblock %}
+{% block body %}
+  <div class="card" id="refused">
+    <div class="card__body stack">
+      <div class="flash flash--error" role="status">{{ why }}</div>
+      <p class="muted">Nothing was made, and you were sent nowhere. If you meant to connect this app, tell whoever runs the cockpit what this page says.</p>
+      <div class="form__actions"><a class="btn" href="{{ path('cockpit_dashboard') }}">Back to the cockpit</a></div>
+    </div>
+  </div>
+{% endblock %}

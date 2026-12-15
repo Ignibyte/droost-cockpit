@@ -68,13 +68,20 @@ final class KernelTest extends CockpitTestCase {
     $ping = self::message('ping');
 
     self::assertSame(401, $this->request('POST', '/mcp', '', $ping)->status);
-    self::assertSame('Bearer', $this->request('POST', '/mcp', 'wrong', $ping)->headers['WWW-Authenticate'] ?? NULL);
+    // The 401 says where an app learns to sign in a person (TICKET-7).
+    self::assertSame('Bearer resource_metadata="http://localhost/.well-known/oauth-protected-resource/mcp"', $this->request('POST', '/mcp', 'wrong', $ping)->headers['WWW-Authenticate'] ?? NULL);
+    self::assertSame('Bearer', $this->request('GET', '/work-items/v1/seat', 'wrong')->headers['WWW-Authenticate'] ?? NULL);
     self::assertSame(405, $this->request('GET', '/mcp', $token)->status);
     self::assertSame(405, $this->request('DELETE', '/mcp', $token)->status);
     $own = ['host' => 'my-site.ddev.site:8787', 'origin' => 'https://my-site.ddev.site:8787'];
     $foreign = ['host' => 'my-site.ddev.site:8787', 'origin' => 'https://evil.example'];
     self::assertSame(200, $this->request('POST', '/mcp', $token, $ping, $own)->status);
     self::assertSame(403, $this->request('POST', '/mcp', $token, $ping, $foreign)->status);
+    // A host whose apps are let in (COCKPIT_CONNECTOR_HOSTS) passes on to
+    // the token check.
+    $claude = ['host' => 'my-site.ddev.site:8787', 'origin' => 'https://claude.ai'];
+    self::assertSame(200, $this->request('POST', '/mcp', $token, $ping, $claude)->status);
+    self::assertSame(401, $this->request('POST', '/mcp', '', $ping, $claude)->status);
     $junk = $this->request('POST', '/mcp', $token, '{not json');
     self::assertSame([400, -32700], [$junk->status, self::dig(self::body($junk), 'error', 'code')]);
   }

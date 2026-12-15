@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Cli\CommandLine;
+use Droost\Cockpit\Domain\OAuthError;
 use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -151,6 +152,43 @@ final class CliTest extends CockpitTestCase {
     self::assertSame(['seat', 'demo-agent', 'operator', 'demo'], $kept);
     self::assertSame(1, $this->cockpit(['seat:revoke', 'demo-agent'])['exit'], 'a seat is removed once');
     self::assertSame(0, $this->cockpit(['seat:add', 'demo-agent', '--role=agent', '--project=demo'])['exit'], 'its name is free');
+  }
+
+  /**
+   * A person's seat, which an app signs in to, gets no token.
+   *
+   * Ending it ends the app's connections.
+   */
+  public function testConnectorsSeatHasNoTokenAndEndsWithItsSeat(): void {
+    $person = $this->person('rae', 'Rae');
+    $verifier = bin2hex(random_bytes(32));
+    $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, TRUE)), '+/', '-_'), '=');
+    $app = [
+      'client_id' => 'https://claude.ai/oauth/test-connector-metadata',
+      'client_name' => 'Claude',
+      'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback',
+      'host' => 'claude.ai',
+    ];
+    $code = $this->cockpit->connectors->allow($person, $app, $challenge);
+    $tokens = $this->cockpit->connectors->redeem($code, $app['client_id'], $app['redirect_uri'], $verifier);
+    self::assertNotNull($this->cockpit->connectors->seat($tokens['access_token']));
+
+    $refused = $this->cockpit(['seat:token', 'rae-claude']);
+    self::assertSame([
+      1,
+      "the seat rae-claude is signed in to by an app rae let in, and has no token of its own: the app signs in again instead.\n",
+      '',
+    ], [$refused['exit'], $refused['err'], $refused['out']]);
+
+    self::assertSame(0, $this->cockpit(['seat:revoke', 'rae-claude'])['exit']);
+    self::assertNull($this->cockpit->connectors->seat($tokens['access_token']));
+    try {
+      $this->cockpit->connectors->refresh($tokens['refresh_token'], $app['client_id']);
+      self::fail('a refresh token of an ended seat is refused');
+    }
+    catch (OAuthError $error) {
+      self::assertSame('invalid_grant', $error->error);
+    }
   }
 
   /**

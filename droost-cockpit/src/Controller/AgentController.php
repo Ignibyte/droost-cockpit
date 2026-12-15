@@ -78,9 +78,16 @@ final class AgentController extends WebController {
   public function token(Request $request, string $name): Response {
     $this->fromOurForm($request, 'seat-act');
     $seat = $this->seat($name);
+    $token = NULL;
+    // A person's seat has no token to give: the refusal is said on its page.
+    if (!$this->attempt(function () use ($seat, &$token): void {
+      $token = $this->cockpit->seats->rotate($seat->name);
+    }) || !is_string($token)) {
+      return $this->redirectToRoute('cockpit_agent', ['name' => $seat->name], Response::HTTP_SEE_OTHER);
+    }
     return $this->render('agent/token.html.twig', [
       'seat' => $seat,
-      'token' => $this->cockpit->seats->rotate($seat->name),
+      'token' => $token,
       'new' => FALSE,
     ]);
   }

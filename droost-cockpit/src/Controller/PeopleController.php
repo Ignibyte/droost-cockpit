@@ -12,11 +12,14 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The people who sign in: a person's own account, and an admin's list.
+ *
+ * A person's account page is also where they see the apps they let in and
+ * end a connection.
  */
 final class PeopleController extends WebController {
 
   /**
-   * A person's own account, where they change their password.
+   * A person's own account: their password, and the apps they let in.
    */
   #[Route('/account', name: 'cockpit_account', methods: ['GET', 'POST'])]
   public function account(Request $request): Response {
@@ -32,7 +35,22 @@ final class PeopleController extends WebController {
       );
       return $this->redirectToRoute('cockpit_account', [], Response::HTTP_SEE_OTHER);
     }
-    return $this->render('people/account.html.twig', ['person' => $person, 'min_password' => People::MIN_PASSWORD]);
+    return $this->render('people/account.html.twig', [
+      'person' => $person,
+      'min_password' => People::MIN_PASSWORD,
+      'connections' => $this->cockpit->connectors->of($person),
+    ]);
+  }
+
+  /**
+   * Ends one of the person's connections; another's is not there.
+   */
+  #[Route('/account/connections/{id}/end', name: 'cockpit_account_connection_end', methods: ['POST'], requirements: ['id' => '\d+'])]
+  public function endConnection(Request $request, int $id): Response {
+    $this->fromOurForm($request, 'account');
+    $this->found(fn () => $this->cockpit->connectors->end($id, $this->person()));
+    $this->addFlash('success', 'The connection is ended: the app it was signs in again before it reaches the cockpit.');
+    return $this->redirectToRoute('cockpit_account', [], Response::HTTP_SEE_OTHER);
   }
 
   /**

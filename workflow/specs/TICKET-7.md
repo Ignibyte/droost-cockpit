@@ -223,18 +223,18 @@ let in, and its client address is the `client_id` it sends.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | Asked with no token, or with one it does not know, `/mcp` answers 401 with the header `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp"`. That address and `<origin>/.well-known/oauth-protected-resource` answer, without a token, a JSON document whose `resource` is `<origin>/mcp` and whose `authorization_servers` holds `<origin>` and nothing else. `<origin>/.well-known/oauth-authorization-server` answers, without a token, a JSON document whose `issuer` is `<origin>`, which names an authorization endpoint and a token endpoint under `<origin>`, says `response_types_supported` is `code`, `grant_types_supported` is `authorization_code` and `refresh_token`, `code_challenge_methods_supported` is `S256` and `token_endpoint_auth_methods_supported` is `none`, says `client_id_metadata_document_supported` and `authorization_response_iss_parameter_supported` are true, and has no `registration_endpoint`. | |
-| AC-2 | A seat's bearer token works as it does today. With a manager's token `/mcp` lists and calls the same tools; an agent's token is refused a manager's tool in the same words; `/work-items/v1` answers a seat's token as before, and its 401 still says `WWW-Authenticate: Bearer` and no more; `cockpit mcp --seat` over stdio is unchanged. A request to `/mcp` whose `Origin` names a host that is neither the cockpit's own nor one in `COCKPIT_CONNECTOR_HOSTS` is answered 403 as today, and one that names a host in that setting is answered as a request with no `Origin` is. | |
-| AC-3 | A person whose browser follows an app's authorization request and who is not signed in is sent to the sign-in page and, once signed in, comes back to the request. The cockpit then asks them, on a page of its own, whether to let the app in. The page names the host of the app's client address and the host the answer is sent back to, shows the name the app gives itself as the app's own word, names the person signed in, and says what the app may then do: what a manager's seat of theirs may, in the projects they are in. Until they say yes, no seat, no connection and no code is made. When they say no, their browser is sent to the app's redirect address with `error=access_denied`, the app's `state` and `iss`, and nothing is made. | |
-| AC-4 | When the person says yes, their browser is sent to the app's redirect address with a `code`, the app's `state`, and `iss` equal to `<origin>`. The token endpoint, sent that code as a form (`application/x-www-form-urlencoded`) with `grant_type=authorization_code`, the same `client_id` and `redirect_uri`, and the `code_verifier` whose SHA-256 is the `code_challenge` the app sent, answers JSON with `access_token`, `token_type` `Bearer`, `expires_in` 3600 and `refresh_token`, under `Cache-Control: no-store`. With that access token as its bearer token, `/mcp` answers `tools/list` with a manager's tools and runs a tool that is called. | |
-| AC-5 | An authorization request the cockpit cannot trust is refused on a page of the cockpit that says why in a sentence, and the browser is sent nowhere else: when `client_id` is not an `https` address with a path; when its host is not in `COCKPIT_CONNECTOR_HOSTS` (`claude.ai` and `claude.com` unless set otherwise), and the page then names the host and the setting; when the document at that address does not answer 200 (a redirect is not followed), is not JSON, lacks `client_id`, `client_name` or `redirect_uris`, or gives a `client_id` that is not the address it was fetched from; and when `redirect_uri` is not one of the document's `redirect_uris`, compared letter for letter, except that the port is not compared when the host is `localhost`, `127.0.0.1` or `[::1]`. A request that passes those checks and is wrong otherwise is answered without asking the person whether to let the app in, by sending the browser to the redirect address with the app's `state`, `iss`, no `code`, and an `error`: `unsupported_response_type` when `response_type` is not `code`, `invalid_request` when there is no `code_challenge` or `code_challenge_method` is not `S256`, and `invalid_target` when a `resource` is sent that is not `<origin>/mcp`. | |
-| AC-6 | The token endpoint answers 400 with JSON whose `error` is `invalid_grant`, and gives no token, for a code the cockpit never gave, a code older than a minute, a code sent with another `client_id` or `redirect_uri` than it was given for, and a `code_verifier` that does not match. A code is good once: sent a second time it is refused in the same way, and the tokens its first use gave stop working. The `error` is `unsupported_grant_type` for a `grant_type` other than `authorization_code` and `refresh_token`, and `invalid_target` for a `resource` that is not `<origin>/mcp`. | |
-| AC-7 | An access token is good for an hour. After that `/mcp` answers it 401, as it answers a token it does not know. The token endpoint, sent `grant_type=refresh_token` with the refresh token and the app's `client_id`, answers a new access token and a new refresh token, and the access token and the refresh token the connection had before are good no more. It answers `invalid_grant` for a refresh token the cockpit never gave, one sent with another `client_id`, one not used for 30 days, and one that was already used. The second use of a refresh token also ends the connection: the tokens that replaced it stop working. | |
-| AC-8 | Saying yes makes a manager's seat that belongs to the person: it is bound to no project, its name is made from the name they sign in with, and the host of the app's client address is what sits in it. When the same person says yes to the same app again, that seat is used and no other is made. The seat has no token of its own: no seat's bearer token opens it, and a new token for it (`cockpit seat:token`, New token on its page) is refused in a line that says this seat is signed in to. | |
-| AC-9 | Through its seat the connector reaches what its person reaches when signed in, and no more. A project the person is not in is in no tool's answer, in no list of resources and in no list of projects to name; a tool call or a resource that names it is refused in the words used for a project the cockpit does not have. This holds from the next request after the person is let into a project or taken out of one. `project_create` is refused when the person is no admin, in a line that says an admin adds a project. | |
-| AC-10 | What the connector does is recorded as its seat's and not as a person's: a ticket's log names the seat; an answer to a run's question, an answer to a session's request and a spec revision given through it say `by_person` false; and with `COCKPIT_PERSON_ONLY_ANSWERS=1` its `request_answer` is refused as any seat's is. An access token opens `/mcp` and nothing else: `/work-items/v1` answers it 401. | |
-| AC-11 | The person's account page lists their connections: the app's host, the seat, when it was let in and when it was last used. They end one there, after being asked once more; from then `/mcp` answers its access token 401 and the token endpoint answers its refresh token `invalid_grant`. A request to end a connection that is not theirs is answered 404 and ends nothing. Ending the seat (`cockpit seat:revoke`, End the seat on its page) ends every connection of that seat in the same way. Letting an app in and ending a connection are each an entry in the log of what happens to people on the Activity page, with when, who and which app; no entry, and no page asked for afterwards, holds a token or a code. | |
-| AC-12 | With the cockpit reachable from the internet at an https address on port 443, a person adds `<that address>/mcp` as a custom connector in Claude, keeps the sign-in settings Claude detects, signs in on the cockpit's page and says yes; Claude then lists the cockpit's tools, and a tool Claude calls is in the cockpit's log under the connector's seat. Only a live Claude, calling from Anthropic's servers, and a publicly reachable cockpit can show this: no test in this repository can. | |
+| AC-1 | Asked with no token, or with one it does not know, `/mcp` answers 401 with the header `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp"`. That address and `<origin>/.well-known/oauth-protected-resource` answer, without a token, a JSON document whose `resource` is `<origin>/mcp` and whose `authorization_servers` holds `<origin>` and nothing else. `<origin>/.well-known/oauth-authorization-server` answers, without a token, a JSON document whose `issuer` is `<origin>`, which names an authorization endpoint and a token endpoint under `<origin>`, says `response_types_supported` is `code`, `grant_types_supported` is `authorization_code` and `refresh_token`, `code_challenge_methods_supported` is `S256` and `token_endpoint_auth_methods_supported` is `none`, says `client_id_metadata_document_supported` and `authorization_response_iss_parameter_supported` are true, and has no `registration_endpoint`. | `droost-cockpit/tests/ConnectorTest.php::testMcpSaysWhereToSignIn`, `droost-cockpit/tests/KernelTest.php::testMcpRefusesTheRest` |
+| AC-2 | A seat's bearer token works as it does today. With a manager's token `/mcp` lists and calls the same tools; an agent's token is refused a manager's tool in the same words; `/work-items/v1` answers a seat's token as before, and its 401 still says `WWW-Authenticate: Bearer` and no more; `cockpit mcp --seat` over stdio is unchanged. A request to `/mcp` whose `Origin` names a host that is neither the cockpit's own nor one in `COCKPIT_CONNECTOR_HOSTS` is answered 403 as today, and one that names a host in that setting is answered as a request with no `Origin` is. | `droost-cockpit/tests/ConnectorTest.php::testSeatsTokensWorkAsBefore`, `droost-cockpit/tests/KernelTest.php::testMcpRefusesTheRest`, `droost-cockpit/tests/CliTest.php::testMcpIsServedOverStdio`, `droost-cockpit/tests/McpTest.php::testEachSeatHasItsTools` |
+| AC-3 | A person whose browser follows an app's authorization request and who is not signed in is sent to the sign-in page and, once signed in, comes back to the request. The cockpit then asks them, on a page of its own, whether to let the app in. The page names the host of the app's client address and the host the answer is sent back to, shows the name the app gives itself as the app's own word, names the person signed in, and says what the app may then do: what a manager's seat of theirs may, in the projects they are in. Until they say yes, no seat, no connection and no code is made. When they say no, their browser is sent to the app's redirect address with `error=access_denied`, the app's `state` and `iss`, and nothing is made. | `droost-cockpit/tests/ConnectorTest.php::testPageAsksAfterSignInAndNoMakesNothing` |
+| AC-4 | When the person says yes, their browser is sent to the app's redirect address with a `code`, the app's `state`, and `iss` equal to `<origin>`. The token endpoint, sent that code as a form (`application/x-www-form-urlencoded`) with `grant_type=authorization_code`, the same `client_id` and `redirect_uri`, and the `code_verifier` whose SHA-256 is the `code_challenge` the app sent, answers JSON with `access_token`, `token_type` `Bearer`, `expires_in` 3600 and `refresh_token`, under `Cache-Control: no-store`. With that access token as its bearer token, `/mcp` answers `tools/list` with a manager's tools and runs a tool that is called. | `droost-cockpit/tests/ConnectorTest.php::testYesGivesCodeWhoseTokensOpenMcp` |
+| AC-5 | An authorization request the cockpit cannot trust is refused on a page of the cockpit that says why in a sentence, and the browser is sent nowhere else: when `client_id` is not an `https` address with a path; when its host is not in `COCKPIT_CONNECTOR_HOSTS` (`claude.ai` and `claude.com` unless set otherwise), and the page then names the host and the setting; when the document at that address does not answer 200 (a redirect is not followed), is not JSON, lacks `client_id`, `client_name` or `redirect_uris`, or gives a `client_id` that is not the address it was fetched from; and when `redirect_uri` is not one of the document's `redirect_uris`, compared letter for letter, except that the port is not compared when the host is `localhost`, `127.0.0.1` or `[::1]`. A request that passes those checks and is wrong otherwise is answered without asking the person whether to let the app in, by sending the browser to the redirect address with the app's `state`, `iss`, no `code`, and an `error`: `unsupported_response_type` when `response_type` is not `code`, `invalid_request` when there is no `code_challenge` or `code_challenge_method` is not `S256`, and `invalid_target` when a `resource` is sent that is not `<origin>/mcp`. | `droost-cockpit/tests/ConnectorTest.php::testUntrustedRequestIsRefusedOnThePage` |
+| AC-6 | The token endpoint answers 400 with JSON whose `error` is `invalid_grant`, and gives no token, for a code the cockpit never gave, a code older than a minute, a code sent with another `client_id` or `redirect_uri` than it was given for, and a `code_verifier` that does not match. A code is good once: sent a second time it is refused in the same way, and the tokens its first use gave stop working. The `error` is `unsupported_grant_type` for a `grant_type` other than `authorization_code` and `refresh_token`, and `invalid_target` for a `resource` that is not `<origin>/mcp`. | `droost-cockpit/tests/ConnectorTest.php::testTokenEndpointRefusesBadCodes` |
+| AC-7 | An access token is good for an hour. After that `/mcp` answers it 401, as it answers a token it does not know. The token endpoint, sent `grant_type=refresh_token` with the refresh token and the app's `client_id`, answers a new access token and a new refresh token, and the access token and the refresh token the connection had before are good no more. It answers `invalid_grant` for a refresh token the cockpit never gave, one sent with another `client_id`, one not used for 30 days, and one that was already used. The second use of a refresh token also ends the connection: the tokens that replaced it stop working. | `droost-cockpit/tests/ConnectorTest.php::testAccessLastsAnHourAndRefreshIsReplaced` |
+| AC-8 | Saying yes makes a manager's seat that belongs to the person: it is bound to no project, its name is made from the name they sign in with, and the host of the app's client address is what sits in it. When the same person says yes to the same app again, that seat is used and no other is made. The seat has no token of its own: no seat's bearer token opens it, and a new token for it (`cockpit seat:token`, New token on its page) is refused in a line that says this seat is signed in to. | `droost-cockpit/tests/ConnectorTest.php::testYesMakesPersonsOwnSeat`, `droost-cockpit/tests/CliTest.php::testConnectorsSeatHasNoTokenAndEndsWithItsSeat` |
+| AC-9 | Through its seat the connector reaches what its person reaches when signed in, and no more. A project the person is not in is in no tool's answer, in no list of resources and in no list of projects to name; a tool call or a resource that names it is refused in the words used for a project the cockpit does not have. This holds from the next request after the person is let into a project or taken out of one. `project_create` is refused when the person is no admin, in a line that says an admin adds a project. | `droost-cockpit/tests/ConnectorTest.php::testConnectorReachesWhatItsPersonReaches` |
+| AC-10 | What the connector does is recorded as its seat's and not as a person's: a ticket's log names the seat; an answer to a run's question, an answer to a session's request and a spec revision given through it say `by_person` false; and with `COCKPIT_PERSON_ONLY_ANSWERS=1` its `request_answer` is refused as any seat's is. An access token opens `/mcp` and nothing else: `/work-items/v1` answers it 401. | `droost-cockpit/tests/ConnectorTest.php::testConnectorsDeedsAreItsSeats` |
+| AC-11 | The person's account page lists their connections: the app's host, the seat, when it was let in and when it was last used. They end one there, after being asked once more; from then `/mcp` answers its access token 401 and the token endpoint answers its refresh token `invalid_grant`. A request to end a connection that is not theirs is answered 404 and ends nothing. Ending the seat (`cockpit seat:revoke`, End the seat on its page) ends every connection of that seat in the same way. Letting an app in and ending a connection are each an entry in the log of what happens to people on the Activity page, with when, who and which app; no entry, and no page asked for afterwards, holds a token or a code. | `droost-cockpit/tests/ConnectorTest.php::testPersonSeesAndEndsConnections`, `droost-cockpit/tests/CliTest.php::testConnectorsSeatHasNoTokenAndEndsWithItsSeat` |
+| AC-12 | With the cockpit reachable from the internet at an https address on port 443, a person adds `<that address>/mcp` as a custom connector in Claude, keeps the sign-in settings Claude detects, signs in on the cockpit's page and says yes; Claude then lists the cockpit's tools, and a tool Claude calls is in the cockpit's log under the connector's seat. Only a live Claude, calling from Anthropic's servers, and a publicly reachable cockpit can show this: no test in this repository can. | manual — only a live Claude calling from Anthropic's servers, and a cockpit reachable from the internet at an https address on port 443, can show it; the owner opens a tunnel at review, and until then it has not been looked at |
 
 ## Test plan
 
@@ -510,3 +510,96 @@ Read on 2026-12-14. The Markdown of each page is at the same address with
 - https://claude.com/docs/connectors/custom/add-unlisted : the Add custom connector dialog and its sign-in settings
 - https://code.claude.com/docs/en/mcp : how Claude Code signs in to a remote server
 - https://claude.ai/oauth/claude-code-client-metadata : Claude Code's client document itself
+
+## Realized
+
+**Why, where the diff does not say.**
+
+- The six tickets built since this plan changed three places it names.
+  TICKET-4 renamed "End the seat" on a seat's page to *Remove…*, a page
+  that asks once more; that is the button AC-11 means, and removing a seat
+  now also ends its connections in the same transaction
+  (`Seats::revoke()`). TICKET-3's `Members::ids()` and `projects()` were
+  there to build on, so a seat with an owner asks them and nothing new
+  answers "which projects". The test kernel clears the entity manager
+  after every request, so `ConnectorTest` reads a person or a seat again
+  after a request before it hands one to a service.
+- Every list across projects that a manager bound to no project got for
+  every project (`seat_list`, `question_list`, `session_list`,
+  `request_list`, `record_list`, `knowledge_search`, and the seats in
+  `cockpit_overview`) now asks `Cockpit::scope()`: one project, the
+  projects a person's seat may use, or every project for a seat with no
+  owner, as before. `Seats::list()`, `Runs::questions()` and
+  `Knowledge::search()` take a list of projects for it. This is most of
+  what TICKET-15 needs: it is left to give a seat with a token an owner
+  (on the Agents page and with `seat:add`) and to decide what
+  `/work-items/v1` does with one.
+- A person's seat that is no admin's is not shown the managers' seats bound
+  to no project, as its person is not on the Agents page. Their own seat is
+  one of those, so `seat_list` does not list it; `cockpit_overview` names
+  it under `you`.
+- A refused authorization request answers 400 on the cockpit's page. A
+  connection gets `codeUsedAt` beside the plan's columns, so a code used
+  once is told from one never used. The account page lists a connection
+  only once its code was traded and while its refresh token is good: one
+  whose code lapsed unused can never work.
+- The token endpoint's refusals are a class of their own,
+  `Domain\OAuthError` (RFC 6749's code and a line), since a `CockpitError`
+  has no OAuth code. A code or a refresh token that comes back a second
+  time ends its connection in a transaction that is kept before the
+  refusal is answered. The row a code or refresh token names is locked
+  (`SELECT … FOR UPDATE`) so two requests with one secret cannot both
+  win. A missing `code_verifier` is `invalid_grant` like a wrong one.
+- In tests the HTTP client is Symfony's `MockHttpClient`, fed by
+  `tests/Support/ClientDocuments`, and `cockpit.connector_http` is the
+  plain client there: the private-network guard resolves a name, which a
+  test without the network cannot. The guard itself is Symfony's and is not
+  tested here.
+- Ending the seat writes no People-log entry for each connection it ends;
+  the Removed log has the seat. Saying no writes none either.
+- Not built from the spec's follow-ups, filed instead: TICKET-26 (the
+  server speaks revision 2026-07-28) and TICKET-27 (dynamic client
+  registration).
+
+**What, and where.**
+
+- `src/Domain/Connectors.php`: the rules. `authorization()` and `app()`
+  judge a request and read the client document; `allow()` makes or finds
+  the person's seat, the connection and the code; `redeem()` and
+  `refresh()` answer the token endpoint; `seat()` is what `/mcp` asks of
+  an access token; `of()` and `end()` are the account page's.
+- `src/Entity/Connection.php`, `Seat::$owner` and `Seat::mayUse()`, two
+  People-log kinds, and `migrations/Version20261215050035.php`.
+- `src/Controller/Api/OAuthController.php` (the two metadata documents and
+  `POST /oauth/token`), `src/Controller/AuthorizeController.php` with
+  `templates/oauth/` (the page that asks, and the refusal),
+  `PeopleController::endConnection()` and the account page's list.
+- `SeatGate::mcp()`, the 401 header in `ApiListener::challenge()`, the
+  `Origin` rule in `McpController`, `PageHeaders::FORM_ACTION`, the `api`
+  firewall's paths, `COCKPIT_CONNECTOR_HOSTS` in `services.yaml` and
+  `.env`, and `symfony/http-client` (7.4) in `composer.json`.
+- `Seats::rotate()` and `authenticate()` refuse a seat with an owner;
+  `Projects::create()` refuses a person's seat whose person is no admin;
+  `Cockpit::projectFor()` says "no project <slug>." to a person's seat.
+- `Cli\Connect` says how to add the cockpit as a custom connector.
+- Tests: `tests/ConnectorTest.php` (new), and changes in `KernelTest`,
+  `CliTest` and `ReachTest`.
+
+**How to check it.**
+
+- `ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter "ConnectorTest|KernelTest|CliTest|ReachTest"'`
+- `curl -sk -i -X POST https://droost-cockpit.ddev.site/mcp` answers 401
+  with `resource_metadata`; `curl -sk
+  https://droost-cockpit.ddev.site/.well-known/oauth-authorization-server`.
+- The whole flow was walked against the development site with curl, as
+  Claude Code would, reading Claude Code's real client document from
+  claude.ai: sign-in, the page that asks, yes, the code, the tokens, 40
+  tools listed and `cockpit_overview` called as the seat
+  `chad-claude-code`, and `/work-items/v1/seat` answered 401. In Chrome
+  (Playwright, 420 pixels wide, light and dark) the page that asks, the
+  refusal and the account page read well, and *Do not let it in* left the
+  cockpit for `http://localhost:3118/callback`. What this added to the
+  development database was removed.
+- AC-12 has not been looked at. It waits on a tunnel the owner opens at
+  review: `curl -i <address>/.well-known/oauth-protected-resource/mcp` from
+  another network, then Claude's *Add custom connector*.

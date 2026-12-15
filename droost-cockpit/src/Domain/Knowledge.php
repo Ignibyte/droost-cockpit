@@ -151,8 +151,9 @@ final class Knowledge {
    *
    * @param string $query
    *   The words, or '' for the latest entries.
-   * @param int|null $projectId
-   *   One project (its own and the cockpit-wide entries), or NULL for all.
+   * @param int|list<int>|null $projectId
+   *   One project or some (their own and the cockpit-wide entries), or NULL
+   *   for all.
    * @param string|null $kind
    *   One kind of entry, or `document` for documents only, or `spec` for
    *   specs only.
@@ -163,16 +164,18 @@ final class Knowledge {
    *   What was found, each with an excerpt; entries that were superseded are
    *   left out, and so are removed specs and what removed projects held.
    */
-  public function search(string $query, ?int $projectId = NULL, ?string $kind = NULL, int $limit = 20): array {
+  public function search(string $query, int|array|null $projectId = NULL, ?string $kind = NULL, int $limit = 20): array {
     $query = trim($query);
     $limit = max(1, min(100, $limit));
+    // The projects' ids are whole numbers, written into the statement; none
+    // finds no project's.
+    $in = $projectId === NULL ? '' : ' IN (' . ($projectId === [] ? 'NULL' : implode(', ', array_map(intval(...), (array) $projectId))) . ')';
     $found = [];
     if ($kind !== 'document' && $kind !== 'spec') {
       $where = ['k.superseded_by IS NULL', 'p.removed_at IS NULL'];
       $params = [];
       if ($projectId !== NULL) {
-        $where[] = '(k.project_id = :project OR k.project_id IS NULL)';
-        $params['project'] = $projectId;
+        $where[] = '(k.project_id' . $in . ' OR k.project_id IS NULL)';
       }
       if ($kind !== NULL && $kind !== '') {
         $where[] = 'k.kind = :kind';
@@ -203,8 +206,7 @@ final class Knowledge {
       $params = [];
       $where = ['p.removed_at IS NULL'];
       if ($projectId !== NULL) {
-        $where[] = 'd.project_id = :project';
-        $params['project'] = $projectId;
+        $where[] = 'd.project_id' . $in;
       }
       [$match, $order] = self::match($query, ['d.path', 'd.body'], $params);
       $rows = $this->unit->em->getConnection()->fetchAllAssociative(
@@ -231,8 +233,7 @@ final class Knowledge {
         '(s.title LIKE :like OR s.body LIKE :like OR s.slug LIKE :like)',
       ];
       if ($projectId !== NULL) {
-        $where[] = 's.project_id = :project';
-        $params['project'] = $projectId;
+        $where[] = 's.project_id' . $in;
       }
       $rows = $this->unit->em->getConnection()->fetchAllAssociative(
         'SELECT s.slug, s.title, s.status, s.revision, s.body, s.updated_at, p.slug AS project FROM specs s JOIN projects p ON p.id = s.project_id WHERE ' . implode(' AND ', $where)

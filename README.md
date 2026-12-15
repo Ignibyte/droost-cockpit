@@ -93,7 +93,7 @@ files out and keeps the database volume.
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once. An admin removes a seat from its page |
-| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, and each person let into a project or taken out of one, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
+| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record |
@@ -102,7 +102,7 @@ files out and keeps the database volume.
 | **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
 | **Extensions** | what is plugged in to this cockpit |
-| **Your account** | reached from your name in the top bar: changes your own password, after giving the one you have |
+| **Your account** | reached from your name in the top bar: the apps you let in (each connection's app, its seat, when it was let in and last used), and ends one; changes your own password, after giving the one you have |
 
 The links to these pages run across the top, in two bars: the cockpit's
 own, and under it the current project's. Nothing stands beside a page, so
@@ -188,9 +188,46 @@ server.
 
 Over HTTP a host posts to `/mcp` with a seat's bearer token. That is how a
 cockpit on another machine is reached, and how any host that speaks
-streamable HTTP reaches a local one. Claude Desktop's custom connectors are
-called from Anthropic's servers, so they need a public https URL; for a
-local cockpit, use the stdio lines above.
+streamable HTTP reaches a local one.
+
+### Claude's custom connectors: sign in as yourself
+
+Claude (claude.ai and the desktop app) adds the cockpit as a custom
+connector and signs in as a person, with no token pasted anywhere:
+
+1. Settings, Connectors, *Add custom connector*, with
+   `https://<the cockpit's address>/mcp`. Keep the sign-in settings Claude
+   finds.
+2. Claude opens the cockpit's sign-in page; sign in with your own name and
+   password.
+3. A page of the cockpit's asks whether to let the app in. It names the
+   app by the host of its client address, the host your answer goes back
+   to, the name the app gives itself (as its own word), and you. Say yes.
+
+The app then has a manager's seat of yours, named from the name you sign
+in with (`chad-claude`). It reaches the projects you are in and nothing
+else, and what it does is recorded as that seat's. You see your
+connections, and end one, on your account page. Claude Code signs in the
+same way: `claude mcp add --transport http droost-cockpit
+https://<the cockpit's address>/mcp`, then `/mcp` in Claude Code.
+
+The cockpit is its own authorization server, as the Model Context Protocol
+asks of one: `/mcp` answers 401 with where to read how to sign in, the two
+metadata documents are under `/.well-known/`, a code needs PKCE, an access
+token opens `/mcp` for an hour, and a refresh token is replaced each time
+it is used. It knows an app by the client document the app publishes at its
+client address, and reads that document only from a host
+`COCKPIT_CONNECTOR_HOSTS` names: `claude.ai claude.com` unless it is set.
+Add a host to let another app in; empty it and no app signs in, and a
+seat's token is the only way in. It takes no registration from anyone.
+
+Claude calls a connector from Anthropic's servers, so the cockpit has to be
+reachable from the internet, over HTTPS, on port 443: Claude refuses an
+address that names another port. The add-on serves the cockpit at
+`https://<project>.ddev.site:8787`, on one machine, which Claude cannot
+reach. For a local cockpit use the stdio lines above, or open a tunnel
+(Cloudflare Tunnel, ngrok) that gives it a public https address on port
+443. Claude Code on the same machine signs in without one.
 
 ## Who may do what
 
@@ -198,6 +235,7 @@ local cockpit, use the stdio lines above.
 |---|---|---|
 | **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each |
 | **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
+| **A person's seat** | an app a person let in, such as Claude's custom connector | what a manager's seat may, in the projects its person is in, asked again at each request; it adds a project only when its person is an admin. It has no token of its own: the app signs in as the person. What it does is recorded as the seat's, not as the person's click |
 | **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs and entries, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question or approve a spec |
 
 A ticket moves on its run's events or on a manager's word. That is the rule
@@ -227,9 +265,12 @@ again. A ticket others wait on, a ticket in progress or with an open
 session, a spec a ticket builds, a seat at work and a project with work
 under way are each refused, and the refusal says what to do first.
 
-What a seat reaches is its own, and not a person's: it does not depend on
-who is in a project. So give a manager's seat bound to no project (`desk`,
-which `setup` makes) only to someone who may see every project, an admin.
+What a seat with a token reaches is its own, and not a person's: it does
+not depend on who is in a project. A person's seat is the one that does:
+it reaches what its person reaches, and a project its person is not in is,
+to it, a project the cockpit does not have. So give a manager's seat bound
+to no project (`desk`, which `setup` makes) only to someone who may see
+every project, an admin; anyone else can let an app in as themselves.
 For a person who is in some projects, make a manager's seat for each of
 those: `ddev cockpit seat:add <name> --role=manager --project=<project>`.
 No MCP tool lets a person into a project or takes one out.
@@ -535,7 +576,11 @@ docker compose exec cockpit php bin/cockpit seat:add my-site-agent --role=agent 
 
 It listens on plain HTTP, port 8787, on the machine only. Put a proxy with
 TLS in front of it to reach it from elsewhere, and set `TRUSTED_PROXIES`
-to that proxy. Each project then sets `DROOST_COCKPIT_URL` to that origin
+to that proxy: the cockpit says its own address (in the 401 of `/mcp` and
+the sign-in documents) as the proxy says it was asked by.
+`COCKPIT_CONNECTOR_HOSTS` names the hosts whose apps a person may let in
+(`claude.ai claude.com` unless it is set; empty for none), and Claude's
+custom connectors reach the cockpit only on port 443. Each project then sets `DROOST_COCKPIT_URL` to that origin
 and `DROOST_COCKPIT_TOKEN` to its agent seat's token; each desktop app uses
 the HTTP lines `cockpit connect <seat> --url=<origin>` prints; and each
 runner is `cockpit-runner --url=<origin> --token-file=…`.
@@ -608,17 +653,21 @@ in `workflow/tickets/`.
   project by project.
 - **Other agents under the supervisor.** It hosts Claude Code. Codex and
   others go through the runner, which cannot relay a question.
-- **Sign-in for Claude's custom connectors** (OAuth). Bearer tokens only.
+- **A connector seen in Claude itself.** Sign-in for Claude's custom
+  connectors is built and tested step by step as the specification has it,
+  with Claude Code's own client document; a live Claude, calling from
+  Anthropic's servers through a public address, has not yet signed in.
+- **More of OAuth than a connector needs.** No dynamic client
+  registration, no apps registered by hand or client secrets, no scopes, no
+  OpenID Connect, no revocation or introspection address, no connecting a
+  whole organization at once, no CORS for apps in another site's page, and
+  no cockpit served under a path. `/work-items/v1` takes seats' tokens only.
 - **More than a name and a password** for people: no single sign-on, no
   password reset by mail (the cockpit sends no mail: an admin resets one on
   the People page). A person is added, removed or made an admin only on the
   cockpit's host.
 - **More than in or not in** a project: no roles inside one. Whoever is in
   a project does there all a person does, and only an admin says who is in.
-- **A seat that is a person's.** A manager's seat reaches what it is bound
-  to, whoever is given its token: bound to no project it reaches every
-  project, also for a person who is in one only. Which seat to give whom is
-  under "Who may do what".
 - **A hub for the pages' stream.** Each listening page holds a PHP worker,
   so a cockpit with more open pages than workers has the rest ask every
   few seconds. FrankenPHP's Mercure hub is not turned on.

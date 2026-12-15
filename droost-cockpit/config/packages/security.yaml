@@ -14,11 +14,12 @@ security:
             pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
             security: false
 
-        # The paths programs call. A seat's bearer token is checked by the
-        # controllers themselves (Droost\Cockpit\Http\SeatGate), and no
-        # session is kept.
+        # The paths programs call. A seat's bearer token, or for /mcp an
+        # app's access token, is checked by the controllers themselves
+        # (Droost\Cockpit\Http\SeatGate), and no session is kept. The token
+        # endpoint and the documents under /.well-known need no token.
         api:
-            pattern: ^/(work-items/v1(/|$)|mcp$|health$)
+            pattern: ^/(work-items/v1(/|$)|mcp$|health$|oauth/token$|\.well-known/)
             security: false
 
         # The pages, for people.

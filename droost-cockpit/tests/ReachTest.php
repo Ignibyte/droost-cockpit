@@ -20,7 +20,16 @@ final class ReachTest extends CockpitTestCase {
   /**
    * Where the routes begin that a program calls, or that sign a person in.
    */
-  private const NOT_A_PERSONS = ['/work-items/v1', '/mcp', '/health', '/login', '/logout', '/_'];
+  private const NOT_A_PERSONS = [
+    '/work-items/v1',
+    '/mcp',
+    '/health',
+    '/oauth/token',
+    '/.well-known/',
+    '/login',
+    '/logout',
+    '/_',
+  ];
 
   /**
    * The demo, a second project, and a person in each who is no admin.
@@ -168,6 +177,10 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_projects', 'GET', [], [], 200);
     $ask('cockpit_extensions', 'GET', [], [], 200);
     $ask('cockpit_account', 'GET', [], [], 200);
+    // The page that asks whether to let an app in, asked for no app: it
+    // says so to anyone. Ending a connection, with no token, is refused.
+    $ask('cockpit_oauth_authorize', 'GET', [], [], 400, 400);
+    $ask('cockpit_account_connection_end', 'POST', ['id' => 1], [], 403);
     $ask('cockpit_live', 'GET', ['topics' => 'tickets,runs,questions,agents,sessions'], [], 200);
     $ask('release_calendar', 'GET', [], [], 200);
     $ask('release_calendar_project', 'GET', ['project' => 'harbour'], [], 200);

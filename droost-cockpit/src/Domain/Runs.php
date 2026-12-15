@@ -258,15 +258,16 @@ final class Runs {
   /**
    * The questions agents have asked.
    *
-   * @param int|null $projectId
-   *   One project's, or NULL for every project's.
+   * @param int|list<int>|null $projectId
+   *   One project's, or some projects' (none finds nothing), or NULL for
+   *   every project's.
    * @param string $status
    *   One of open, answered, or all.
    *
    * @return list<array<string, mixed>>
    *   The questions, oldest first.
    */
-  public function questions(?int $projectId, string $status = 'open'): array {
+  public function questions(int|array|null $projectId, string $status = 'open'): array {
     return array_map($this->question(...), $this->questionEntities($projectId, $status));
   }
 

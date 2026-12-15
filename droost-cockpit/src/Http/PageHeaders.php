@@ -13,9 +13,19 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
  * Much of what a page shows was written by an agent or sent by a project.
  * It is shown as text (see the `md` filter), and these headers are the
  * second line: a page runs only the cockpit's own scripts, is never framed,
- * and posts its forms only to the cockpit.
+ * and posts its forms only to the cockpit. The one exception is the page
+ * that asks a person whether to let an app in: its answer is sent on to the
+ * app's address, which its controller names in FORM_ACTION.
  */
 final class PageHeaders {
+
+  /**
+   * The request attribute a controller names more form targets in.
+   *
+   * A list of origins (scheme, host and port) a page's form, or where the
+   * form's answer redirects, may go to beside the cockpit.
+   */
+  public const FORM_ACTION = '_cockpit_form_action';
 
   /**
    * The scripts a page runs before it is painted, by name.
@@ -36,8 +46,18 @@ final class PageHeaders {
 
   /**
    * The content security policy.
+   *
+   * @param list<string> $formAction
+   *   Origins a form may go to beside the cockpit's own; one that is not a
+   *   plain origin is left out.
    */
-  public static function policy(): string {
+  public static function policy(array $formAction = []): string {
+    $targets = ["'self'"];
+    foreach ($formAction as $origin) {
+      if (preg_match('#^https?://[A-Za-z0-9.\-]+(:\d{1,5})?$|^http://\[::1\](:\d{1,5})?$#', $origin) === 1) {
+        $targets[] = $origin;
+      }
+    }
     $hashes = [];
     foreach (self::INLINE as $script) {
       $hashes[] = "'sha256-" . base64_encode(hash('sha256', $script, TRUE)) . "'";
@@ -48,7 +68,7 @@ final class PageHeaders {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
       "base-uri 'self'",
-      "form-action 'self'",
+      'form-action ' . implode(' ', array_unique($targets)),
       "frame-ancestors 'none'",
     ]);
   }
@@ -66,7 +86,8 @@ final class PageHeaders {
     if ($type !== '' && !str_contains($type, 'text/html')) {
       return;
     }
-    $headers->set('Content-Security-Policy', self::policy());
+    $more = $event->getRequest()->attributes->get(self::FORM_ACTION);
+    $headers->set('Content-Security-Policy', self::policy(is_array($more) ? array_values(array_filter($more, is_string(...))) : []));
     $headers->set('X-Content-Type-Options', 'nosniff');
     $headers->set('X-Frame-Options', 'DENY');
     $headers->set('Referrer-Policy', 'same-origin');

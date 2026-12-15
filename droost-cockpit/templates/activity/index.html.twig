@@ -66,6 +66,10 @@
                     let <span class="mono">{{ entry.aboutName }}</span> into {{ entry.project.name }}
                   {% elseif entry.kind == 'taken_out' and entry.project %}
                     took <span class="mono">{{ entry.aboutName }}</span> out of {{ entry.project.name }}
+                  {% elseif entry.kind == 'connected' %}
+                    let an app in: {{ entry.body }}
+                  {% elseif entry.kind == 'disconnected' %}
+                    ended a connection: {{ entry.body }}
                   {% else %}
                     {{ entry.kind }} <span class="mono">{{ entry.aboutName }}</span>{% if entry.body %}: {{ entry.body }}{% endif %}
                   {% endif %}
@@ -74,7 +78,7 @@
             {% endfor %}
           </div>
         {% else %}
-          {{ ui.empty('No password has been changed yet.', 'And nobody was let into a project or taken out of one.') }}
+          {{ ui.empty('No password has been changed yet.', 'And nobody was let into a project or taken out of one, or let an app in.') }}
         {% endif %}
       {% else %}
         {% if events %}

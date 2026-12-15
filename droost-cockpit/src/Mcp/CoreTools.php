@@ -123,6 +123,7 @@ final class CoreTools implements ToolProviderInterface {
         $a->optionalString('description') ?? '',
         $a->optionalString('repo') ?? '',
         $a->optionalString('ticket_prefix') ?? 'TICKET',
+        $s,
       ),
     ];
 
@@ -412,9 +413,8 @@ final class CoreTools implements ToolProviderInterface {
       'required' => [],
       'reads' => TRUE,
       'manager' => FALSE,
-      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
-        $slug = $a->optionalString('project');
-        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $id = $c->scope($s, $a->optionalString('project'));
         return ['questions' => $c->runs->questions($id, $a->optionalString('status') ?? 'open')];
       },
     ];
@@ -450,9 +450,8 @@ final class CoreTools implements ToolProviderInterface {
       'required' => [],
       'reads' => TRUE,
       'manager' => FALSE,
-      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
-        $slug = $a->optionalString('project');
-        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $id = $c->scope($s, $a->optionalString('project'));
         return ['found' => $c->knowledge->search($a->optionalString('query') ?? '', $id, $a->optionalString('kind'), $a->optionalInt('limit') ?? 20)];
       },
     ];
@@ -511,10 +510,8 @@ final class CoreTools implements ToolProviderInterface {
       'required' => [],
       'reads' => TRUE,
       'manager' => FALSE,
-      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
-        $slug = $a->optionalString('project');
-        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
-        return ['seats' => $c->seats->list($id)];
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        return ['seats' => $c->seatsFor($s, $c->scope($s, $a->optionalString('project')))];
       },
     ];
 
@@ -637,9 +634,8 @@ final class CoreTools implements ToolProviderInterface {
       'required' => [],
       'reads' => TRUE,
       'manager' => FALSE,
-      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
-        $slug = $a->optionalString('project');
-        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $id = $c->scope($s, $a->optionalString('project'));
         return ['sessions' => array_map($c->sessions->shape(...), $c->sessions->entities($id, $a->bool('open', TRUE), NULL, NULL, 50))];
       },
     ];
@@ -674,9 +670,8 @@ final class CoreTools implements ToolProviderInterface {
       'required' => [],
       'reads' => TRUE,
       'manager' => FALSE,
-      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
-        $slug = $a->optionalString('project');
-        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $id = $c->scope($s, $a->optionalString('project'));
         return ['requests' => array_map($c->sessions->requestShape(...), $c->sessions->waiting($id))];
       },
     ];
@@ -783,9 +778,8 @@ final class CoreTools implements ToolProviderInterface {
       'required' => [],
       'reads' => TRUE,
       'manager' => FALSE,
-      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
-        $slug = $a->optionalString('project');
-        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $id = $c->scope($s, $a->optionalString('project'));
         return ['answers' => array_map($c->answers->shape(...), $c->answers->entities($id, $a->bool('retired')))];
       },
     ];

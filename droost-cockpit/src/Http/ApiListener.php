@@ -18,7 +18,8 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  * Gives the cockpit's APIs their one way of refusing: {"error": "a line"}.
  *
  * The pages for people answer as pages do. This is for the paths programs
- * call: /work-items/v1, /mcp and /health.
+ * call: /work-items/v1, /mcp, /health, the token endpoint (/oauth/token)
+ * and the documents under /.well-known.
  */
 final class ApiListener {
 
@@ -34,7 +35,21 @@ final class ApiListener {
    */
   public static function isApi(Request $request): bool {
     $path = $request->getPathInfo();
-    return $path === '/mcp' || $path === '/health' || $path === '/work-items/v1' || str_starts_with($path, '/work-items/v1/');
+    return $path === '/mcp' || $path === '/health' || $path === '/oauth/token' || $path === '/work-items/v1'
+      || str_starts_with($path, '/work-items/v1/') || str_starts_with($path, '/.well-known/');
+  }
+
+  /**
+   * What a 401 says: for /mcp, also where to learn how to sign in.
+   *
+   * The address is built from the request, as the trusted proxy says it
+   * was, so the cockpit says its address as it was asked by.
+   */
+  public static function challenge(Request $request): string {
+    if ($request->getPathInfo() !== '/mcp') {
+      return 'Bearer';
+    }
+    return sprintf('Bearer resource_metadata="%s/.well-known/oauth-protected-resource/mcp"', $request->getSchemeAndHttpHost());
   }
 
   /**
@@ -58,7 +73,7 @@ final class ApiListener {
     }
     $error = $event->getThrowable();
     if ($error instanceof CockpitError) {
-      $headers = $error->status === 401 ? ['WWW-Authenticate' => 'Bearer'] : [];
+      $headers = $error->status === 401 ? ['WWW-Authenticate' => self::challenge($event->getRequest())] : [];
       $event->setResponse(new JsonResponse(['error' => $error->getMessage()], $error->status, $headers));
       return;
     }

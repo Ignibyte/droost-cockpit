@@ -1,0 +1,37 @@
+{% extends 'base.html.twig' %}
+{# The page that asks a person whether to let an app in. The app's host is
+   what names it; the name it gives itself is its own word, shown as such. #}
+{% block title %}Let {{ client.host }} in?{% endblock %}
+{% block subtitle %}An app asks to use the cockpit as you.{% endblock %}
+{% block crumbs %}<span>Connect an app</span>{% endblock %}
+{% block body %}
+  <form class="card form" method="post" action="{{ path('cockpit_oauth_authorize') }}" id="authorize">
+    <input type="hidden" name="_token" value="{{ csrf_token('authorize') }}">
+    <input type="hidden" name="request" value="{{ key }}">
+    <div class="card__body stack">
+      <dl class="meta">
+        <div class="meta__row"><dt>The app</dt><dd>from <span class="mono">{{ client.host }}</span>, at <span class="mono">{{ client.client_id }}</span></dd></div>
+        <div class="meta__row"><dt>It calls itself</dt><dd>“{{ client.client_name }}” <span class="muted">(its own word, which the cockpit has not checked)</span></dd></div>
+        <div class="meta__row"><dt>Your answer goes to</dt><dd><span class="mono">{{ client.redirect_host }}</span></dd></div>
+        <div class="meta__row"><dt>You are signed in as</dt><dd>{{ person.actorName }} <span class="muted">(<span class="mono">{{ person.username }}</span>{% if person.isAdmin %}, an admin{% endif %})</span></dd></div>
+      </dl>
+      {% if client.loopback %}
+        <div class="flash flash--notice">Your answer goes to an address on this computer ({{ client.redirect_host }}). Any program running here could be listening there: let the app in only if you started connecting it yourself, just now.</div>
+      {% endif %}
+      <div>
+        <h2 class="remove__heading">What it may then do</h2>
+        <ul class="remove__list">
+          <li>What a manager's seat of yours may, in the projects you are in{% if person.isAdmin %}, which as an admin is every project{% endif %}: read and file tickets, move them, hand them to agents, answer what agents ask and approve specs.</li>
+          <li>It reaches only the projects you are in, from its next request on: when you are let into a project or taken out of one, so is it.</li>
+          {% if not person.isAdmin %}<li>It may not add a project: an admin adds a project.</li>{% endif %}
+          <li>What it does is recorded as its seat's, not as your own click.</li>
+          <li>You end it on your account page whenever you like.</li>
+        </ul>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit" name="decision" value="allow">Let it in</button>
+        <button class="btn btn--ghost" type="submit" name="decision" value="deny">Do not let it in</button>
+      </div>
+    </div>
+  </form>
+{% endblock %}

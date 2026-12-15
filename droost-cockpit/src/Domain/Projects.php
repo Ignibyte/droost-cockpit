@@ -40,11 +40,17 @@ final class Projects {
    *   Where its code is: a path or a URL.
    * @param string $prefix
    *   What its ticket ids start with.
+   * @param \Droost\Cockpit\Domain\ActorInterface|null $by
+   *   Who adds it, when it is not the operator: an admin on the page, or a
+   *   manager's seat as a tool. A person's seat adds one only for an admin.
    *
    * @return array<string, mixed>
    *   The project.
    */
-  public function create(string $slug, string $name = '', string $description = '', string $repo = '', string $prefix = 'TICKET'): array {
+  public function create(string $slug, string $name = '', string $description = '', string $repo = '', string $prefix = 'TICKET', ?ActorInterface $by = NULL): array {
+    if ($by instanceof Seat && $by->owner !== NULL && !$by->owner->isAdmin()) {
+      throw CockpitError::forbidden(sprintf('an admin adds a project, and %s, whose app this seat is, is no admin.', $by->owner->username));
+    }
     $slug = strtolower(trim($slug));
     if (preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/', $slug) !== 1) {
       throw CockpitError::invalid('a project\'s slug is lower case letters, digits and dashes, at most 64.');

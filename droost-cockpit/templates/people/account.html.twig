@@ -3,6 +3,26 @@
 {% block subtitle %}{{ person.actorName }}, signed in as {{ person.username }}{% if is_granted('ROLE_ADMIN') %}, an admin{% endif %}.{% endblock %}
 {% block crumbs %}<span>Your account</span>{% endblock %}
 {% block body %}
+  <div class="card card--flush" id="connections">
+    <div class="card__header"><div class="card__title">Apps you let in</div></div>
+    {% if connections %}
+      {# Few columns, so the button is in sight in a narrow pane. #}
+      <table class="table table--compact">
+        <thead><tr><th>App and its seat</th><th>When</th><th class="table__num"></th></tr></thead>
+        <tbody>
+        {% for connection in connections %}
+          <tr>
+            <td><span class="mono">{{ connection.host }}</span> <span class="muted">calls itself “{{ connection.clientName }}”</span><div class="muted">seat <span class="mono">{{ connection.seat.name }}</span></div></td>
+            <td class="muted"><span title="{{ connection.createdAt|when }}">let in {{ connection.createdAt|ago }}</span><div{% if connection.lastUsedAt %} title="{{ connection.lastUsedAt|when }}"{% endif %}>last used {{ connection.lastUsedAt ? connection.lastUsedAt|ago : 'never' }}</div></td>
+            <td class="table__num"><form method="post" action="{{ path('cockpit_account_connection_end', {id: connection.id}) }}"><input type="hidden" name="_token" value="{{ csrf_token('account') }}"><button class="btn btn--small" type="submit" data-confirm="End this connection of {{ connection.host }}? The app stops reaching the cockpit until you let it in again.">End</button></form></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="card__body"><p class="muted">No app is let in. An app you add the cockpit to as a connector (Claude, Claude Code) asks you here, on a page of the cockpit's, and is listed once you let it in.</p></div>
+    {% endif %}
+  </div>
   <form class="card" method="post" action="{{ path('cockpit_account') }}" id="account">
     <input type="hidden" name="_token" value="{{ csrf_token('account') }}">
     {# A password manager keeps the new password under the name beside it. #}

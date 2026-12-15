@@ -4,6 +4,7 @@
 parameters:
     env(COCKPIT_PROJECT_DIR): ''
     env(COCKPIT_PERSON_ONLY_ANSWERS): '0'
+    env(COCKPIT_CONNECTOR_HOSTS): 'claude.ai claude.com'
     env(COCKPIT_QUIET_MINUTES): '20'
     env(COCKPIT_LIVE_STREAMS): '4'
     # A project's checkout, when the cockpit can read one; '' for none.
@@ -24,6 +25,9 @@ services:
             # person signed in, or the person through their desktop app. On:
             # only a person signed in does.
             bool $personOnlyAnswers: '%env(bool:COCKPIT_PERSON_ONLY_ANSWERS)%'
+            # The hosts an app's client document may come from, when a person
+            # lets an app in to /mcp (a custom connector). Empty: none.
+            string $connectorHosts: '%env(COCKPIT_CONNECTOR_HOSTS)%'
             # How long an agent may be in a turn without a step before the
             # cockpit calls its session quiet.
             int $quietMinutes: '%env(int:COCKPIT_QUIET_MINUTES)%'
@@ -41,6 +45,7 @@ services:
             - '../src/Event/'
             - '../src/Kernel.php'
             - '../src/CockpitError.php'
+            - '../src/Domain/OAuthError.php'
             - '../src/Mcp/Tool.php'
             - '../src/Mcp/Args.php'
             - '../src/Mcp/ProtocolError.php'
@@ -64,6 +69,13 @@ services:
     Doctrine\Migrations\DependencyFactory:
         alias: 'doctrine.migrations.dependency_factory'
 
+    # What reads an app's client document: the cockpit's one request
+    # outward. It refuses an address on a private network, whatever name
+    # leads there.
+    cockpit.connector_http:
+        class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
+        arguments: ['@http_client']
+
 when@test:
     parameters:
         # A stream looks once and ends, so a test reads all of it.
@@ -79,3 +91,10 @@ when@test:
         Droost\Cockpit\Tests\Extension\:
             resource: '../tests/Extension/'
             public: true
+
+        # The apps' client documents, from a stand-in: no test needs the
+        # network, nor a name that resolves.
+        Droost\Cockpit\Tests\Support\ClientDocuments:
+            public: true
+
+        cockpit.connector_http: '@http_client'

@@ -16,6 +16,10 @@ use Droost\Cockpit\Support\Time;
  * project when it is bound to none. An agent works tickets in one project:
  * it reads, files, claims and comments, and never moves a ticket, since a
  * ticket moves on its run's events or on a person's word.
+ *
+ * A manager's seat may belong to a person: the one an app they let in signs
+ * in to (Connectors). It reaches what its person reaches, asked each time,
+ * and has no token of its own.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'seats')]
@@ -94,6 +98,13 @@ class Seat implements ActorInterface {
   #[ORM\Column(type: JsonTextType::NAME)]
   public array $about = [];
 
+  /**
+   * The person it belongs to, when an app they let in signs in to it.
+   */
+  #[ORM\ManyToOne]
+  #[ORM\JoinColumn(onDelete: 'CASCADE')]
+  public ?User $owner = NULL;
+
   public function __construct(
     /**
      * Its name, unique among the seats that have not been ended.
@@ -157,6 +168,11 @@ class Seat implements ActorInterface {
    * {@inheritdoc}
    */
   public function mayUse(int $projectId): bool {
+    // A person's seat answers as its person, read again at each request: a
+    // person taken out of a project takes their app out with them.
+    if ($this->owner !== NULL) {
+      return $this->owner->mayUse($projectId);
+    }
     return $this->project === NULL ? $this->isManager() : $this->project->id === $projectId;
   }
 

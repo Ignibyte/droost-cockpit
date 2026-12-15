@@ -90,8 +90,10 @@ final class QuestionToChat {
 }
 ```
 
-(`symfony/http-client` is not one of the cockpit's packages; an extension
-that needs a package is better as a bundle with its own `composer.json`.)
+(`symfony/http-client` is one of the cockpit's packages, so its
+`HttpClientInterface` can be asked for as here. An extension that needs a
+package the cockpit does not have is better as a bundle with its own
+`composer.json`.)
 
 ### Add a rule of your own
 
@@ -154,6 +156,13 @@ Implement `Droost\Cockpit\Extension\ToolProviderInterface`. Each tool says wheth
 only reads (a desktop app lets such a tool run without asking) and whether
 it is a manager's. To refuse, a tool throws a `CockpitError`: the caller is
 told its one line. A tool with the name of an earlier one replaces it.
+
+A seat bound to no project is not always one that reaches every project:
+a person's seat (an app they let in, `$seat->owner` set) reaches only the
+projects its person is in. Ask `$seat->mayUse($projectId)` before a project
+is read, and `Cockpit::scope($seat, $slug)` for the projects a list across
+projects is kept to (`NULL` for every project, else an id or a list of
+ids).
 
 ```php
 <?php
@@ -246,6 +255,7 @@ Ask for the cockpit's services in a constructor, by class:
 | `Seats`, `Projects` | the seats and the projects; `Seats::revoke()` and `Projects::remove()` remove one, a person's only |
 | `Members` | who is in a project: `of()`, `add()` and `remove()` (an admin's or the operator's, each an entry in the People log), `projects($actor)` and `ids($actor)` for what an actor may use, `sees()` and `seats()` for the seats they are shown |
 | `People` | the people who sign in, their passwords, and the People log |
+| `Connectors` | the apps a person lets in to `/mcp` over OAuth: `of($person)` their connections, `end()` one; the rest is the sign-in itself, which no extension needs to call |
 | `Health` | how a seat is |
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |

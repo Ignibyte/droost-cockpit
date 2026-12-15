@@ -14,7 +14,9 @@ use Droost\Cockpit\Support\Json;
  * container that can reach the database: that is the local case, and it
  * needs no token, since whoever can start it can already reach the data.
  * Over HTTP the host posts to `/mcp` with the seat's bearer token: that is
- * the remote case, and the local one for a host that speaks HTTP.
+ * the remote case, and the local one for a host that speaks HTTP. Claude's
+ * custom connectors post to `/mcp` too, and sign in as a person instead of
+ * holding a token (Connectors).
  */
 final class Connect {
 
@@ -66,8 +68,14 @@ final class Connect {
       $out[] = sprintf('  [mcp_servers.%s]', $name);
       $out[] = sprintf('  url = "%s/mcp"', $url);
       $out[] = '  bearer_token_env_var = "DROOST_COCKPIT_TOKEN"';
-      $out[] = 'Claude Desktop reaches a local HTTP server through the stdio command above. Its custom';
-      $out[] = 'connectors are called from Anthropic\'s servers, so they need a public https URL.';
+      $out[] = '';
+      $out[] = '== Claude (claude.ai and the desktop app): a custom connector that signs in as you';
+      $out[] = sprintf('  Settings > Connectors > Add custom connector, with %s/mcp. Keep the sign-in settings', $url);
+      $out[] = '  Claude finds, sign in on the cockpit\'s page with your own name and password, and say yes.';
+      $out[] = '  No token is pasted: the app gets a seat of yours that reaches the projects you are in.';
+      $out[] = '  Claude calls a connector from Anthropic\'s servers, so this works only when that address';
+      $out[] = '  is public, https and on port 443 (a tunnel, for a cockpit on your own machine). Until';
+      $out[] = '  then Claude Desktop uses the stdio command above.';
       $out[] = '';
       $out[] = '== droost in the project (its lever file names the variables, never the values)';
       $out[] = '  work_item:';

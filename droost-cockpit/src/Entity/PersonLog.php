@@ -11,9 +11,10 @@ use Droost\Cockpit\Support\Time;
 /**
  * One thing that happened to a person who signs in. Never rewritten.
  *
- * A password changed, reset or set; or the person let into a project or
- * taken out of one. It holds who did it and to whom, and never a password
- * or its hash.
+ * A password changed, reset or set; the person let into a project or
+ * taken out of one; or an app they let in, or a connection they ended. It
+ * holds who did it and to whom, and never a password, a token, a code or a
+ * hash of one.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'person_log')]
@@ -44,6 +45,16 @@ class PersonLog {
    * A person taken out of a project.
    */
   public const TAKEN_OUT = 'taken_out';
+
+  /**
+   * A person let an app in: it signs in to a seat of theirs.
+   */
+  public const CONNECTED = 'connected';
+
+  /**
+   * A person ended one of their connections.
+   */
+  public const DISCONNECTED = 'disconnected';
 
   /**
    * The row's id.
@@ -90,7 +101,7 @@ class PersonLog {
     #[ORM\Column(length: 190)]
     public string $actor,
     /**
-     * What happened: one of changed, reset, set, let_in, taken_out.
+     * What happened: changed, reset, set, let_in, taken_out, (dis)connected.
      */
     #[ORM\Column(length: 16)]
     public string $kind,

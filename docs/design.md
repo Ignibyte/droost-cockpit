@@ -408,6 +408,73 @@ free place under the cockpit's limit. That place goes to the first seat
 that asks; a person steers it with the projects' own limits, or by holding
 a queue.
 
+**A connector signs in as a person** (2026-12-15). Claude's custom
+connectors, and Claude Code, can sign in to `/mcp` over OAuth. A person
+signs in on the cockpit's own page with the name and password they have,
+is asked once whether to let the app in, and the app's tokens then open a
+manager's seat that is that person's.
+
+- *The cockpit is its own authorization server, written here, with no OAuth
+  library.* `Domain\Connectors` holds the rules; `/oauth/authorize` is a
+  page, `/oauth/token` and the two metadata documents under `/.well-known/`
+  answer without a session. Turned down: `league/oauth2-server` and its
+  bundle. They cover the code, PKCE and refresh tokens, a few hundred lines
+  against one table, and not what MCP adds (the two metadata documents,
+  client documents, `resource`, `iss`); they bring several packages, signed
+  tokens the cockpit cannot end before they expire without keeping a list
+  anyway, and a key pair to make, keep and replace.
+- *An app is known by its client document* (a Client ID Metadata
+  Document), read from its client address when a person signs in, with no
+  redirect followed, five seconds and 64 KiB at most, and never from a
+  private address (`NoPrivateNetworkHttpClient`; `symfony/http-client` is
+  the one package this added). Nothing is cached and no app is kept in a
+  table. Turned down: dynamic client registration, which the current
+  revision of MCP deprecates and which is an address where anyone could
+  make the cockpit write rows; and a client id typed into Claude's dialog,
+  which is pasting again.
+- *The hosts let in are a setting.* `COCKPIT_CONNECTOR_HOSTS`, `claude.ai
+  claude.com` unless it is set; a request naming another host is refused on
+  the page before the person is asked, and the cockpit makes no request
+  there. Turned down: reading whatever address a request names, which
+  would let a crafted link ask a person to let a stranger's app in, and
+  point the cockpit's requests wherever a stranger liked. An `Origin` from
+  one of these hosts passes `/mcp`'s check on to the token check.
+- *A seat that is a person's.* A seat gets an owner. The person's yes makes
+  a *connection* (this person let this app in, on this device) under a
+  manager's seat of that person and that app, bound to no project; signing
+  in again finds the seat, so its history stays in one place. `mayUse()` of
+  a seat with an owner is its owner's, asked at each request, so a person
+  taken out of a project takes their app out at its next request, and a
+  project they are not in reads as one the cockpit does not have. It adds a
+  project only for an admin, and it has no token of its own: none opens it,
+  and none is given to it. What it does is a seat's deed (`by_person`
+  false). Turned down: a seat for each project, chosen at the yes, which
+  would be as many sign-ins as projects.
+- *Tokens.* A code, an access token and a refresh token are each 64 hex
+  digits from `random_bytes()`, handed out once and kept as a sha256. A
+  code is good for a minute and once; an access token for an hour, and only
+  at `/mcp` (`/work-items/v1` never asks for one); a refresh token is
+  replaced each time it is used and is good for 30 days after. A code or a
+  refresh token that comes back a second time ends its connection: one of
+  the two who hold it should not, and the cockpit cannot tell which. PKCE
+  is S256 only, and a redirect address is compared letter for letter but
+  for a loopback address's port.
+- *Ending.* The person ends a connection on their account page; ending the
+  seat (an admin, on its page or with `seat:revoke`) ends all of its
+  connections. A changed password ends none: the list is on the page where
+  it is changed. Letting an app in and ending a connection are entries in
+  the People log, which names the app and the seat and never a secret.
+- *The cockpit says its address as the request named it*, as the trusted
+  proxy vouches, in the 401 and both documents. No setting for a public
+  address.
+
+Left out: scopes (one kind of permission, a person's seat), OpenID
+Connect, revocation and introspection addresses, apps in another site's
+page (no CORS), a cockpit under a path, and OAuth for `/work-items/v1`.
+Claude reaches a connector only from Anthropic's servers, at a public
+https address on port 443, so a local cockpit still needs the stdio lines
+or a tunnel.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -558,8 +625,13 @@ queue.
    and an admin lets a person into a project and takes one out. Still open:
    how people are added besides the command line. Adding a person, removing
    one, and making one an admin are the command's alone.
-5. **Sign-in for a remote cockpit's MCP.** Bearer tokens work for Codex and
-   Claude Code. Claude's custom connectors want OAuth.
+5. ~~**Sign-in for a remote cockpit's MCP.**~~ Decided on 2026-12-15:
+   the cockpit is its own OAuth authorization server for `/mcp`, and an
+   app a person lets in signs in as them, into a seat of theirs that
+   reaches their projects ("A connector signs in as a person", above). Only
+   Anthropic's apps are let in unless `COCKPIT_CONNECTOR_HOSTS` says
+   otherwise, and every person signed in may let one in. Bearer tokens work
+   as before.
 6. **The site-builder features** of the Drupal cockpit: worktrees,
    snapshots, the design upload and intake.
 7. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are

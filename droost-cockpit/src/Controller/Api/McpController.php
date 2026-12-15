@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Controller\Api;
 
+use Droost\Cockpit\Domain\Connectors;
 use Droost\Cockpit\Http\SeatGate;
 use Droost\Cockpit\Mcp\Server;
 use Droost\Cockpit\Support\Json;
@@ -23,6 +24,7 @@ final class McpController {
   public function __construct(
     private readonly SeatGate $gate,
     private readonly Server $server,
+    private readonly Connectors $connectors,
   ) {}
 
   /**
@@ -35,12 +37,15 @@ final class McpController {
     }
     // A browser page on another site must not be able to drive a local
     // cockpit with the person's network position. A desktop app sends no
-    // Origin; one that is sent has to be the cockpit's own host.
+    // Origin; one that is sent has to be the cockpit's own host, or a host
+    // whose apps are let in (COCKPIT_CONNECTOR_HOSTS), which still needs a
+    // token like any other request.
     $origin = $request->headers->get('Origin') ?? '';
-    if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('http://' . ($request->headers->get('Host') ?? ''), PHP_URL_HOST)) {
+    $from = parse_url($origin, PHP_URL_HOST);
+    if ($origin !== '' && $from !== parse_url('http://' . ($request->headers->get('Host') ?? ''), PHP_URL_HOST) && !(is_string($from) && $this->connectors->lets($from))) {
       return new JsonResponse(['error' => 'this origin may not use the cockpit'], 403);
     }
-    $seat = $this->gate->seat($request);
+    $seat = $this->gate->mcp($request);
     try {
       $message = json_decode($request->getContent(), TRUE, 64, JSON_THROW_ON_ERROR);
     }

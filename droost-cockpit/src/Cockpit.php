@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit;
 
 use Droost\Cockpit\Domain\Answers;
+use Droost\Cockpit\Domain\Connectors;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Lookout;
 use Droost\Cockpit\Domain\Members;
@@ -18,6 +19,7 @@ use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Domain\Specs;
 use Droost\Cockpit\Domain\Tickets;
 use Droost\Cockpit\Domain\Unit;
+use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Support\Json;
 
@@ -46,13 +48,15 @@ final class Cockpit {
     public readonly People $people,
     public readonly Members $members,
     public readonly Removals $removals,
+    public readonly Connectors $connectors,
   ) {}
 
   /**
    * The project a seat means: the one it names, or the one it is bound to.
    *
-   * A manager bound to no project names one, unless the cockpit has only
-   * one.
+   * A manager bound to no project names one, unless it may use only one.
+   * A person's seat is told of a project its person is not in as of one the
+   * cockpit does not have, as a page tells the person.
    *
    * @return int
    *   The project's id.
@@ -61,21 +65,60 @@ final class Cockpit {
     if ($slug !== NULL && trim($slug) !== '') {
       $id = $this->projects->id($slug);
       if (!$seat->mayUse($id)) {
-        throw CockpitError::forbidden(sprintf('the seat %s is not in the project %s.', $seat->name, $slug));
+        throw $seat->owner !== NULL
+          ? CockpitError::notFound(sprintf('no project %s.', $slug))
+          : CockpitError::forbidden(sprintf('the seat %s is not in the project %s.', $seat->name, $slug));
       }
       return $id;
     }
     if ($seat->project !== NULL) {
       return $seat->project->id;
     }
-    $projects = $this->projects->list();
+    $projects = $this->members->projects($seat);
     if (count($projects) === 1) {
-      return $this->projects->id(Json::string($projects[0], 'slug'));
+      return $projects[0]->id;
     }
     if ($projects === []) {
-      throw CockpitError::notFound('the cockpit has no project yet: add one (project_create, or `cockpit project:add <slug>`).');
+      throw $seat->owner !== NULL && $this->projects->all() !== []
+        ? CockpitError::notFound(sprintf('%s is in no project yet: an admin lets them into one.', $seat->owner->username))
+        : CockpitError::notFound('the cockpit has no project yet: add one (project_create, or `cockpit project:add <slug>`).');
     }
-    throw CockpitError::invalid(sprintf('name the project: %s.', implode(', ', array_map(static fn (array $p): string => Json::string($p, 'slug'), $projects))));
+    throw CockpitError::invalid(sprintf('name the project: %s.', implode(', ', array_map(static fn (Project $p): string => $p->slug, $projects))));
+  }
+
+  /**
+   * The projects a list across projects is kept to, for a seat.
+   *
+   * The one it names, or the one it is bound to; a person's seat bound to
+   * none, the projects its person may use; any other manager bound to none,
+   * NULL for every project.
+   *
+   * @return int|list<int>|null
+   *   One project's id, some projects' ids, or NULL for all.
+   */
+  public function scope(Seat $seat, ?string $slug): int|array|null {
+    if (($slug !== NULL && trim($slug) !== '') || $seat->project !== NULL) {
+      return $this->projectFor($seat, $slug);
+    }
+    return $seat->owner !== NULL ? $this->members->ids($seat) : NULL;
+  }
+
+  /**
+   * The seats a seat is shown, within a scope().
+   *
+   * A person's seat is shown what its person is: the managers bound to no
+   * project only when the person is an admin.
+   *
+   * @param \Droost\Cockpit\Entity\Seat $seat
+   *   Who asks.
+   * @param int|list<int>|null $scope
+   *   What scope() answered.
+   *
+   * @return list<array<string, mixed>>
+   *   The seats, as Seats::list() gives them.
+   */
+  public function seatsFor(Seat $seat, int|array|null $scope): array {
+    return $this->seats->list($scope, $seat->owner === NULL || $seat->owner->isAdmin());
   }
 
   /**
@@ -130,7 +173,7 @@ final class Cockpit {
       'cockpit' => 'Droost Cockpit ' . self::VERSION,
       'you' => ['seat' => $seat->name, 'role' => $seat->role],
       'projects' => $projects,
-      'seats' => $this->seats->list($seat->projectId()),
+      'seats' => $this->seatsFor($seat, $this->scope($seat, NULL)),
     ];
   }
 

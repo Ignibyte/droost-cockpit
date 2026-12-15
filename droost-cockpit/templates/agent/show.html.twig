@@ -3,7 +3,7 @@
 {% import '_ui.html.twig' as ui %}
 {% set h = cockpit_health(seat) %}
 {% block title %}{{ seat.name }}{% endblock %}
-{% block subtitle %}<span class="badge badge--{{ h.status }}">{{ h.status|label }}</span> {{ seat.role }}{% if seat.host %} · {{ seat.host }}{% endif %} · {{ seat.project ? seat.project.name : 'every project' }}{% endblock %}
+{% block subtitle %}<span class="badge badge--{{ h.status }}">{{ h.status|label }}</span> {{ seat.role }}{% if seat.host %} · {{ seat.host }}{% endif %} · {{ seat.owner ? 'the projects ' ~ seat.owner.username ~ ' is in, through an app they let in' : (seat.project ? seat.project.name : 'every project') }}{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_agents') }}">Agents</a><span>{{ seat.name }}</span>{% endblock %}
 {% block actions %}
   {% if is_granted('ROLE_ADMIN') %}
