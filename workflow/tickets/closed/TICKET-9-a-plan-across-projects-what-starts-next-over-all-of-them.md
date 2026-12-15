@@ -1,6 +1,6 @@
 ---
 title: A plan across projects: what starts next, over all of them
-status: review
+status: done
 ticket_number: 9
 type: feature
 priority: 90
