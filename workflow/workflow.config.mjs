@@ -84,7 +84,8 @@ export default {
       when: SUPERVISOR,
     },
     workflow_tests: {
-      run: 'node --test workflow/test/',
+      // Named by a glob the shell expands: Node 22 does not take a folder.
+      run: 'node --test workflow/test/*.test.mjs',
       when: WORKFLOW,
     },
   },
