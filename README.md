@@ -471,6 +471,12 @@ ddev exec 'cd droost-cockpit && vendor/bin/phpcs'
 The tests empty the `cockpit_test` database and nothing else. Set
 `DATABASE_URL` to use another one.
 
+Every change is a ticket taken through plan → code → test → document, each
+phase closed by gates (the commands above, the supervisor's tests, and
+checks of the spec against the diff): [workflow/README.md](workflow/README.md).
+`workflow/bin/workflow next` says what is to be built next; the tickets are
+in `workflow/tickets/`.
+
 ## What is not built
 
 - **A whole droost run under the supervisor.** One live session was run
