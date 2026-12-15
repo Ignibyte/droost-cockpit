@@ -1,6 +1,6 @@
 ---
 title: The add-on is published: a remote, a first push that is checked, a release, and the README's install line
-status: review
+status: done
 ticket_number: 47
 type: task
 waits_on: TICKET-2
