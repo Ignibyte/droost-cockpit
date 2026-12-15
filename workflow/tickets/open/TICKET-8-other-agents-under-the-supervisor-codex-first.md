@@ -4,7 +4,6 @@ status: backlog
 ticket_number: 8
 type: feature
 priority: 80
-waits_on: TICKET-1
 created: 2026-12-14
 ---
 
@@ -26,4 +25,4 @@ The supervisor hosts Claude Code, through the Agent SDK. Codex and the others go
 
 ## Notes
 
-Waits on the live run (TICKET-1): what that finds about the supervisor comes first. How Codex lets a host answer for it is the thing to find out at plan.
+It waited on the live run (TICKET-1) for what that found about the supervisor. The run's findings are in `docs/live-run.md` and TICKET-34 to TICKET-45, and the plan needs none of their fixes, so it no longer waits (2026-12-15). How Codex lets a host answer for it is the thing to find out at plan.
