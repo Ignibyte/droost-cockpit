@@ -1,6 +1,6 @@
 ---
 title: The pages update as things happen, without asking every few seconds
-status: review
+status: done
 ticket_number: 5
 type: feature
 priority: 50
