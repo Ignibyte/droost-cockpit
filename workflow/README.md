@@ -41,6 +41,7 @@ workflow/bin/workflow status                    where the run is
 workflow/bin/workflow report                    each phase, each gate's verdict and why
 workflow/bin/workflow reset --force             give the run up
 workflow/bin/workflow relay [--all]             send a cockpit the events it has not taken
+workflow/bin/workflow ci                        every gate the levers name, with no run: a push's check
 ```
 
 It exits 0 when it did what was asked, 1 when a gate blocks, and 2 when it
@@ -48,7 +49,8 @@ refuses (and says why). `workflow relay` exits 0 when no event waits, 1
 when the cockpit did not take them, and 2 when no cockpit is named; it says
 how many events the cockpit took, how many still wait, and how many lines
 of the log it passed over. `--all` sends the log again from its first
-event.
+event. `workflow ci` exits 0 when no gate blocks and 1 when one does
+([On a push](#on-a-push)).
 
 ## Tickets
 
@@ -165,6 +167,33 @@ As the run leaves plan, the criteria's words are kept. From then on
 `criteria_as_approved` fails if one is reworded, removed or added: what is
 built is what the person approved. To change a criterion, change it with the
 person and begin again (`workflow reset --force`, then a new run).
+
+## On a push
+
+`workflow ci` is the check a push gets, and `.github/workflows/ci.yml` runs
+it on every push and every pull request, once the repository is on GitHub.
+It runs every command the levers name under `gates` (phpcs, phpstan,
+PHPUnit, the supervisor's tests and the workflow's tests), then
+`versions_agree`, and exits 1 when one of them fails or does not run.
+
+- **`when` is not consulted.** It is measured from the commit a run began
+  at, and a push has none, so every command runs and none is recorded
+  skipped.
+- **A gate that blocks does not stop the others**, and all of what its
+  command printed is shown, not the last 25 lines a run keeps: a push has
+  no terminal to scroll back in.
+- **It needs no run and changes none.** It makes no state folder, writes no
+  event, and leaves an open run, its relay and the tickets as they were. It
+  relays nothing, and says so in one line: with no `cockpit.env`, as on
+  GitHub's runner, that no cockpit is named.
+- **The other checks do not run there.** `spec_shape`, `docs_declared`,
+  `plan_grounded`, `plan_wrote_no_code`, `criteria_as_approved`,
+  `tests_changed`, `criteria_verified`, `docs_changed` and `realized` judge
+  a run's spec against what the run changed, and a push has no run.
+  `versions_agree` reads the checkout alone, so it does.
+
+The gates are written once, in the levers: a gate added there runs on the
+next push, and the CI file names none of their commands.
 
 ## What keeps a run honest
 

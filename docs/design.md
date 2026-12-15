@@ -529,6 +529,36 @@ relays every run to a cockpit, where they are the project `droost-cockpit`.
   on these tickets): the tickets are files, the events a log, and the
   README's commands bring both back.
 
+**The gates on a push run under ddev, through one command that reads the
+levers** (2026-12-15). `workflow ci` runs every command the levers name
+under `gates`, whatever changed, and `versions_agree`; the CI file starts
+this directory's own ddev project on GitHub's runner and calls that one
+command.
+
+- *ddev on the runner*, so a push is checked by the same PHP 8.4 image, the
+  same MySQL 8.4 and the same `ddev exec` lines as a developer's machine.
+  Turned down: PHP and a MySQL service without ddev, which start sooner but
+  would write the gates a second time, would need `.env.test`'s host `db`
+  changed, and would check another build of PHP than the one the gates
+  pass on here.
+- *One command that reads the levers.* A gate added to the levers runs on
+  the next push, and a test fails if the CI file writes a gate's command
+  itself. Turned down: one step for each gate in the CI file (a new gate
+  would not run on a push until someone remembered the file), and a script
+  that both the levers and the CI file call (the levers would no longer say
+  what a gate runs).
+- *Every command, every push.* `when` is measured from a run's base commit,
+  which a push lacks, and "skipped" on a push would read as green. A push
+  that changes only a document pays for the whole check.
+- *`versions_agree` and no other check.* It reads the checkout alone; the
+  others judge a run's spec against its diff.
+- *A failing gate does not stop the others*, and the log shows all a failing
+  command printed, so one push shows everything that is wrong.
+- *What a release will hold is tested here*: every entry `install.yaml`
+  copies is tracked by git, and the cockpit's `Dockerfile` copies nothing
+  `install.yaml` leaves behind (`AddOnTest`). An install of the add-on into
+  a new ddev project on every push is TICKET-48.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -725,7 +755,11 @@ queue.
    person's own agent does, with `cockpit_check`, when asked and by
    itself.
 3. **Where it lives.** A repository of its own, as here, or beside
-   droost/workflow.
+   droost/workflow. Publishing was put off on 2026-12-14 ("CI only, don't
+   publish yet"): the check is built and has run on this machine, and the
+   remote, the first push, the release and the README's install line are
+   TICKET-47, which asks where it is published, whether anyone may read it,
+   who types the commands, and which number the first release is.
 4. ~~**People.** Whether projects need their own members.~~ Decided on
    2026-12-14: yes. A person sees the projects they are let into; an admin
    is in every project and says who is in each ("A person sees the

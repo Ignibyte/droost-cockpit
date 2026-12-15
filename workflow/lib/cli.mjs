@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from './config.mjs';
-import { advance, approve, begin, gate, reportable, reset, SCHEMA, status } from './engine.mjs';
-import { relay, TIMEOUT_MS } from './relay.mjs';
+import { advance, approve, begin, ci, gate, reportable, reset, SCHEMA, status } from './engine.mjs';
+import { cockpit, ENV, relay, TIMEOUT_MS } from './relay.mjs';
 import { findTicket, listTickets, moveTicket, newTicket, queue, STATES } from './tickets.mjs';
 import { Refusal } from './util.mjs';
 
@@ -20,6 +20,7 @@ const HELP = `The workflow: every change is a ticket taken through plan → code
   workflow report [--json]              each phase, each gate's verdict and why
   workflow reset --force                give the run up; its ticket goes back to ready
   workflow relay [--all]                send a cockpit the events it has not taken (--all: the whole log)
+  workflow ci                           every gate the levers name, and versions_agree, with no run: a push's check
 
   workflow ticket list [--status=<s>]   the tickets
   workflow ticket show <id>             one ticket
@@ -278,6 +279,23 @@ async function perform(command, rest, flags, { root, out, err, progress, relayTi
         const result = reset(ctx, { force: flags.force === true });
         say([`The run on ${result.run.ticket} is given up and kept in history. The ticket is ready again. What the run wrote is still in the checkout: git has it.`, ...result.notes]);
         return 0;
+      }
+
+      case 'ci': {
+        const report = ci(ctx, { say: progress });
+        const blocking = report.gates.filter((one) => one.verdict === 'failed' || one.verdict === 'did_not_run');
+        const named = cockpit(ctx);
+        say([
+          ...gateLines(report),
+          '',
+          blocking.length > 0
+            ? `ci: ${blocking.map((one) => `${one.gate} ${one.verdict}`).join(', ')}.`
+            : `ci: no gate blocks (${['passed', 'skipped'].map((verdict) => `${report.gates.filter((one) => one.verdict === verdict).length} ${verdict}`).join(', ')}).`,
+          named === null
+            ? `No cockpit is named in ${ctx.config.state}/${ENV}, so nothing is relayed: workflow ci records no run.`
+            : `workflow ci records no run, so nothing goes to the cockpit at ${named.origin}.`,
+        ]);
+        return report.advance ? 0 : 1;
       }
 
       case 'relay': {

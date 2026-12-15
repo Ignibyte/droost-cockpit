@@ -42,6 +42,10 @@ npm test --prefix droost-cockpit/supervisor
 node --test workflow/test/
 ```
 
+`workflow/bin/workflow ci` runs all of these at once, and the check that
+the version is one number, with no run open: the same command
+`.github/workflows/ci.yml` runs on a push.
+
 ## How it is written
 
 - Rules live in the domain services (`droost-cockpit/src/Domain/`); a page,

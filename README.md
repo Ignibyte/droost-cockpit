@@ -714,6 +714,14 @@ checks of the spec against the diff): [workflow/README.md](workflow/README.md).
 `workflow/bin/workflow next` says what is to be built next; the tickets are
 in `workflow/tickets/`.
 
+`workflow/bin/workflow ci` runs every gate here, with no run open: each
+command the levers name, whatever changed, and the check that the version
+is one number. It exits 1 when one of them fails, and prints all of what a
+failing command printed. `.github/workflows/ci.yml` runs this one command
+on every push and every pull request once the repository is on GitHub, in
+this directory's own ddev project on GitHub's runner, after
+`ddev composer install` and `npm ci` for the supervisor.
+
 The cockpit holds its own tickets. On the development cockpit they are the
 project `droost-cockpit`, beside the demo, and every run of the workflow is
 relayed to it, so its board shows the tickets in their states and its Runs
@@ -738,6 +746,11 @@ the host after `setup` writes it in the container.
 
 ## What is not built
 
+- **Publishing.** The cockpit is not published: the add-on installs from a
+  path, and the check in `.github/workflows/ci.yml` has not run on GitHub.
+  It has run on this machine, in a fresh clone started as a ddev project of
+  its own. A remote, the first push, a release and the install line that
+  names it are TICKET-47.
 - **A whole droost run under the supervisor.** On 2026-12-15 a live
   Claude Code session was given a ticket by the queue three times, in a
   copy of a Drupal project with droost and this cockpit installed

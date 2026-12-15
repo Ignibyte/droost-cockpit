@@ -177,14 +177,14 @@ under Approach for the publishing ticket.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | `workflow/bin/workflow ci` runs every command the levers name under `gates`, whatever has changed: a gate whose `when` paths saw no change is run, and none is recorded skipped | |
-| AC-2 | `workflow ci` exits 0 when every gate passed. When a command fails or cannot be run it exits 1, names that gate with its verdict (`failed` or `did_not_run`), prints all of what the command printed, and still runs the gates after it | |
-| AC-3 | `workflow ci` holds the checkout to `versions_agree` as well: when the places the levers name do not say one version, it exits 1 and says which place says which number | |
-| AC-4 | `workflow ci` needs no run and changes none: with no run open it runs and makes no state folder, and with a run open it leaves the run's state and the tickets exactly as they were | |
-| AC-5 | `.github/workflows/ci.yml` starts on a push to any branch or tag and on a pull request, and runs the gates by `workflow/bin/workflow ci` and nothing else: no command the levers name under `gates` is written in the file | |
-| AC-6 | The CI file asks GitHub for read access to the repository's contents and for no other permission, and names no secret | |
-| AC-7 | A test fails when `install.yaml` lists a file or folder that git does not track, and when the cockpit's `Dockerfile` copies into the image something `install.yaml` does not bring to the project | |
-| AC-8 | A fresh clone of the repository in another folder, given only the steps the CI file runs before the gates (ddev started, `ddev composer install`, `npm ci` for the supervisor), passes `workflow/bin/workflow ci`. This is done by hand on the builder's machine under another ddev project name, since no test can start a second ddev project | |
+| AC-1 | `workflow/bin/workflow ci` runs every command the levers name under `gates`, whatever has changed: a gate whose `when` paths saw no change is run, and none is recorded skipped | `workflow/test/ci.test.mjs::ci runs every gate whatever changed, and records none skipped` |
+| AC-2 | `workflow ci` exits 0 when every gate passed. When a command fails or cannot be run it exits 1, names that gate with its verdict (`failed` or `did_not_run`), prints all of what the command printed, and still runs the gates after it | `workflow/test/ci.test.mjs::ci exits 1 on a gate that failed or did not run, prints all it printed, and runs the gates after it` |
+| AC-3 | `workflow ci` holds the checkout to `versions_agree` as well: when the places the levers name do not say one version, it exits 1 and says which place says which number | `workflow/test/ci.test.mjs::ci exits 1 when the places the levers name do not say one version, and says which says which` |
+| AC-4 | `workflow ci` needs no run and changes none: with no run open it runs and makes no state folder, and with a run open it leaves the run's state and the tickets exactly as they were | `workflow/test/ci.test.mjs::ci needs no run and makes no state folder` `workflow/test/ci.test.mjs::ci leaves an open run, its events, its relay and the tickets exactly as they were` |
+| AC-5 | `.github/workflows/ci.yml` starts on a push to any branch or tag and on a pull request, and runs the gates by `workflow/bin/workflow ci` and nothing else: no command the levers name under `gates` is written in the file | `workflow/test/ci.test.mjs::the CI file starts on every push and pull request, and runs the gates by workflow ci alone` |
+| AC-6 | The CI file asks GitHub for read access to the repository's contents and for no other permission, and names no secret | `workflow/test/ci.test.mjs::the CI file asks for read access to the contents alone, and names no secret` |
+| AC-7 | A test fails when `install.yaml` lists a file or folder that git does not track, and when the cockpit's `Dockerfile` copies into the image something `install.yaml` does not bring to the project | `droost-cockpit/tests/AddOnTest.php::testAnEntryGitDoesNotTrackIsCaught` `droost-cockpit/tests/AddOnTest.php::testCopyingWhatTheAddOnDoesNotBringIsCaught` `droost-cockpit/tests/AddOnTest.php::testEveryEntryTheAddOnCopiesIsTrackedByGit` `droost-cockpit/tests/AddOnTest.php::testTheImageCopiesOnlyWhatTheAddOnBrings` |
+| AC-8 | A fresh clone of the repository in another folder, given only the steps the CI file runs before the gates (ddev started, `ddev composer install`, `npm ci` for the supervisor), passes `workflow/bin/workflow ci`. This is done by hand on the builder's machine under another ddev project name, since no test can start a second ddev project | manual — no test can start a second ddev project. Done on 2026-12-15: a clone of this folder at f7e45bc in ~/tmp/droost-cockpit-clean with the run's files laid over it and committed there, `ddev config --project-name=droost-cockpit-clean`, `ddev start`, `ddev composer install --no-interaction`, `npm ci --prefix droost-cockpit/supervisor`, then `workflow/bin/workflow ci`: phpcs, phpstan, phpunit, supervisor_tests, workflow_tests and versions_agree (0.4.0 in 4 places) passed, "ci: no gate blocks (6 passed, 0 skipped)", exit 0, no workflow/state made. Run twice, at test and again with the documents and tickets laid over (phpunit 140s, then 109s); the project and the folder were then deleted |
 
 ## Test plan
 
@@ -346,3 +346,55 @@ gh release create <version> --target main --title <version> --notes "…"
   `ddev delete -Oy <project>` and
   `docker volume rm droost-cockpit-db-<project> droost-cockpit-state-<project>`:
   the add-on's two volumes are its own, and `ddev delete` leaves them.
+
+## Realized
+
+**Why.** Publishing stays out, by the owner's decision of 2026-12-14:
+nothing in this run left the machine, and the check has not run on
+GitHub. `workflow ci` sets each gate's `when` aside rather than giving it
+an empty list of changes, so a gate with no `when` and one with `when` run
+alike. It keeps all of a failing command's lines, blank ones inside it
+too, and drops only the blank ones at either end. It never relays, even
+when `cockpit.env` names a cockpit: it writes no event, and a relay would
+move the cursor of an open run, which AC-4 forbids; it says so in its last
+line, which on GitHub's runner (no `cockpit.env`) reads that no cockpit is
+named. The commit the spec asked for before the clone (AC-8) was not made,
+since the builder does not commit: the clone was taken of this folder at
+f7e45bc, the run's files were laid over it and committed in the clone, and
+that is the tree the lead's commit will hold. The clone used this
+machine's Node 26, not the CI file's Node 22.
+
+**What.**
+
+- `workflow/lib/engine.mjs`: `ci(ctx)`, beside `gate`. It takes no run,
+  runs `runCommand` for every entry of `gates` with `when` set aside and
+  the whole output kept, then `checks.versions_agree`. `runCommand` takes
+  `{ whole }`; a run's gates still keep the last 25 lines.
+- `workflow/lib/cli.mjs`: `workflow ci` and its line in `help`. It prints
+  each gate's verdict, all of a failing command's output, one line naming
+  the gates that block (or the count passed and skipped), and one line
+  saying nothing is relayed; it exits 0 or 1.
+- `.github/workflows/ci.yml`: on every push and pull request, read access
+  to the contents alone, checkout, Node 22, ddev, `ddev composer install`,
+  `npm ci` for the supervisor, then `workflow/bin/workflow ci`.
+- `workflow/test/ci.test.mjs`: AC-1 to AC-6, over the small projects of
+  `support.mjs` and over the real CI file and levers.
+- `droost-cockpit/tests/AddOnTest.php`: AC-7, over the real `install.yaml`
+  and `Dockerfile`, and over a checkout and a `Dockerfile` made to fail.
+- `README.md`, `workflow/README.md` ("On a push"), `docs/design.md`,
+  `AGENTS.md`.
+- Tickets filed: TICKET-47 (publishing, with the three criteria taken out
+  of this spec, the owner's three questions, the commands and the Node 22
+  note), TICKET-48 (an install on every push), TICKET-49 (a tag that is
+  not the version), TICKET-50 (the contract test under ddev).
+
+**How to check it.**
+
+```bash
+workflow/bin/workflow ci                      # every gate, with no run; exit 0
+node --test workflow/test/ci.test.mjs
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter AddOnTest'
+```
+
+AC-8 again: the commands under Approach, "The clone, AC-8", after the
+commit.

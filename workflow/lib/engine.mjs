@@ -151,7 +151,11 @@ export function begin(ctx, ticketId, { allowDirty = false } = {}) {
   return run;
 }
 
-function runCommand(ctx, gate) {
+/**
+ * Runs one gate's command. `detail` is the last 25 lines of what it
+ * printed, or all of it when `whole` is said.
+ */
+function runCommand(ctx, gate, { whole = false } = {}) {
   if (gate.when && !ctx.changed.some((file) => under(file, gate.when))) {
     return { verdict: 'skipped', why: `nothing under ${gate.when.join(', ')} changed` };
   }
@@ -167,7 +171,8 @@ function runCommand(ctx, gate) {
   const took = `${Math.round((Date.now() - started) / 1000)}s`;
   // eslint-disable-next-line no-control-regex
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '');
-  const detail = output.split('\n').map((line) => line.trimEnd()).filter((line) => line !== '').slice(-25);
+  const lines = output.split('\n').map((line) => line.trimEnd());
+  const detail = whole ? trimBlank(lines) : lines.filter((line) => line !== '').slice(-25);
   if (result.error?.code === 'ETIMEDOUT') {
     return { verdict: 'did_not_run', why: `timed out after ${seconds}s`, detail };
   }
@@ -181,6 +186,50 @@ function runCommand(ctx, gate) {
     return { verdict: 'failed', why: `exit ${result.status ?? result.signal} in ${took}`, detail };
   }
   return { verdict: 'passed', why: `exit 0 in ${took}` };
+}
+
+/**
+ * Lines without the blank ones at either end.
+ */
+function trimBlank(lines) {
+  let first = 0;
+  let last = lines.length;
+  while (first < last && lines[first] === '') {
+    first++;
+  }
+  while (last > first && lines[last - 1] === '') {
+    last--;
+  }
+  return lines.slice(first, last);
+}
+
+/**
+ * The check a push gets: every command the levers name under `gates`, then
+ * versions_agree. It needs no run and records nothing.
+ *
+ * `when` is set aside, since it is measured from the commit a run began at
+ * and a push has none: every gate runs, and none is skipped. A gate that
+ * blocks does not stop the ones after it, and keeps all of what its command
+ * printed. The workflow's other checks read a run's spec and diff, so they
+ * are not run here.
+ */
+export function ci(ctx, { say = () => {} } = {}) {
+  const judged = { ...ctx, changed: [] };
+  const gates = [];
+  for (const [name, gate] of Object.entries(ctx.config.gates)) {
+    say(`  ${name} …`);
+    let answer;
+    try {
+      answer = runCommand(judged, { ...gate, when: undefined }, { whole: true });
+    }
+    catch (error) {
+      answer = { verdict: 'did_not_run', why: error.message };
+    }
+    gates.push({ gate: name, detail: [], ...answer });
+  }
+  say('  versions_agree …');
+  gates.push({ gate: 'versions_agree', detail: [], ...checks.versions_agree(judged) });
+  return { advance: !gates.some((one) => BLOCKS.includes(one.verdict)), gates };
 }
 
 /**

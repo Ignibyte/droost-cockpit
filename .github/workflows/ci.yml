@@ -1,0 +1,23 @@
+# The check on every push and every pull request: this directory's own ddev
+# project on GitHub's runner, its packages, and one command that runs every
+# gate the levers name (workflow/workflow.config.mjs) and versions_agree.
+# The gates are written once, in the levers, and never here.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: ddev/github-action-setup-ddev@v1
+      - run: ddev composer install --no-interaction
+      - run: npm ci --prefix droost-cockpit/supervisor
+      - run: workflow/bin/workflow ci
