@@ -1,6 +1,6 @@
 ---
 title: The workflow refuses a run's end when a criterion's Verified by says it was not seen
-status: review
+status: done
 ticket_number: 46
 type: chore
 priority: 125
