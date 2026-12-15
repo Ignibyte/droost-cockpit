@@ -24,6 +24,9 @@ export function readSpec(ctx) {
   return fs.existsSync(file) ? parseSpec(fs.readFileSync(file, 'utf8')) : null;
 }
 
+// Words a manual Verified by uses to say nothing was seen: such a criterion is not met.
+const NOT_SEEN = /\b(?:not seen|unseen|never seen|not looked at|not verified|unverified)\b/i;
+
 const NO_SPEC = (ctx) => failed(`no spec at ${ctx.run.spec}: write it from workflow/templates/spec.md`);
 
 export const checks = {
@@ -157,11 +160,15 @@ export const checks = {
         continue;
       }
       if (/^manual\b/i.test(row.verified)) {
-        if (/^manual\s*[:—–-]\s*\S/i.test(row.verified)) {
-          manual++;
+        const unseen = NOT_SEEN.exec(row.verified.replace(/^manual\s*[:—–-]?/i, ''));
+        if (!/^manual\s*[:—–-]\s*\S/i.test(row.verified)) {
+          wrong.push(`${row.id}: manual needs its reason: manual — why no test can`);
+        }
+        else if (unseen) {
+          wrong.push(`${row.id}: manual says it was not seen ("${unseen[0]}"): a criterion not seen is not met`);
         }
         else {
-          wrong.push(`${row.id}: manual needs its reason: manual — why no test can`);
+          manual++;
         }
         continue;
       }

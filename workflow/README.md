@@ -113,7 +113,11 @@ evidence, and nor is a spec.
 **Verified by** is empty until test. Then each row names the test that
 proves it, as a file and words under one of the test folders
 (`droost-cockpit/tests/QueueTest.php::testAHeldQueueStartsNothing`), or says
-`manual — why no test can`. The report counts manual as manual.
+`manual — why no test can`, then what was seen, by whom and when. The
+report counts manual as manual. A manual cell that says the criterion was
+not seen (`not seen`, `unseen`, `never seen`, `not looked at`,
+`not verified`, `unverified`) fails `criteria_verified`: a criterion nobody
+saw is not met, and the run does not end on it.
 
 ## The phases and their gates
 
@@ -149,7 +153,7 @@ The checks, in `lib/checks.mjs`:
 | `plan_wrote_no_code` | only the spec and the ticket differ from where the run began |
 | `criteria_as_approved` | the criteria's words are those the run left plan with |
 | `tests_changed` | each part whose code changed (the cockpit, the supervisor, the workflow) has a changed test |
-| `criteria_verified` | every criterion names a test that is there, or an honest manual |
+| `criteria_verified` | every criterion names a test that is there, or a manual that says what was seen, and none says it was not seen |
 | `docs_changed` | each document the spec named differs from where the run began |
 | `realized` | the spec has a `## Realized` |
 | `versions_agree` | the README, `Cockpit.php` and the supervisor's two places say one version |

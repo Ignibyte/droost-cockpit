@@ -22,7 +22,8 @@ file.
 Each one observable: if nobody can say how it would be checked, rewrite it.
 Their words are fixed once the plan is approved. `Verified by` is filled at
 test: the test that proves the row (`file::method`), or `manual — why no
-test can`.
+test can`, then what was seen, by whom and when. A manual cell that says it
+was not seen fails: the criterion is not met.
 
 | ID | Criterion | Verified by |
 |---|---|---|

@@ -42,11 +42,11 @@ Left out, by name:
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | At test, a criterion whose Verified by is `manual — not seen: <anything>` fails `criteria_verified`; its detail names the criterion and the words `not seen`, and the run stays at test | |
-| AC-2 | The same holds for a manual cell holding `not looked at`, `unverified`, `not verified`, `unseen` or `never seen`, in any case and anywhere after `manual —` | |
-| AC-3 | A manual cell that says what was seen, with none of those words, still passes and is counted as manual in the gate's line, as before | |
-| AC-4 | At document, a Verified by changed after test to say it was not seen fails `criteria_verified` and the run does not end | |
-| AC-5 | `workflow/README.md` says a manual cell holds why no test can, then what was seen, by whom and when, and that one saying it was not seen fails `criteria_verified`; `workflow/templates/spec.md` says the same in a line | |
+| AC-1 | At test, a criterion whose Verified by is `manual — not seen: <anything>` fails `criteria_verified`; its detail names the criterion and the words `not seen`, and the run stays at test | `workflow/test/run.test.mjs::manual — not seen: the page did not load, TICKET-9` |
+| AC-2 | The same holds for a manual cell holding `not looked at`, `unverified`, `not verified`, `unseen` or `never seen`, in any case and anywhere after `manual —` | `workflow/test/run.test.mjs::manual — the browser was down, so Not Looked At`, `workflow/test/run.test.mjs::manual - never seen on a live cockpit` |
+| AC-3 | A manual cell that says what was seen, with none of those words, still passes and is counted as manual in the gate's line, as before | `workflow/test/run.test.mjs::seen on 2026-12-15 by Chad, the page says hello` |
+| AC-4 | At document, a Verified by changed after test to say it was not seen fails `criteria_verified` and the run does not end | `workflow/test/run.test.mjs::document does not end a run whose Verified by was changed after test to say it was not seen` |
+| AC-5 | `workflow/README.md` says a manual cell holds why no test can, then what was seen, by whom and when, and that one saying it was not seen fails `criteria_verified`; `workflow/templates/spec.md` says the same in a line | manual — a document's words are read, not run. Read on 2026-12-15 by Claude: `workflow/README.md` under Verified by and in the `criteria_verified` row, and the Verified by line of `workflow/templates/spec.md`, each say a manual cell holds why no test can, then what was seen, by whom and when, and the README names the refused words |
 
 ## Test plan
 
@@ -85,3 +85,41 @@ None. The owner made the ticket ready on 2026-12-15 by choosing it.
    `AC-n: manual says it was not seen ("not seen"): a criterion not seen is not met`.
 2. The tests above.
 3. The README paragraph and table row, and the template line.
+
+## Realized
+
+### Why
+
+- **The words are looked for after `manual` and its separator, anywhere in
+  the reason.** A cell that ends "so not looked at" says what one that
+  begins with it says. The refusal quotes the words it found, so a cell
+  that uses them for something else is reworded quickly.
+- **A missing reason is still named first.** A bare `manual` gets "manual
+  needs its reason" as before. The new refusal is only for a cell that has
+  a reason, and the reason says nothing was seen.
+- **The tests were seen to fail against the gate as it was.** With the
+  previous `checks.mjs` put back for one run, both changed tests failed, and
+  with the new one both pass.
+
+### What
+
+- `workflow/lib/checks.mjs`: `NOT_SEEN`, the six phrases; `criteria_verified`
+  fails a manual cell that holds one, as `AC-n: manual says it was not seen
+  ("<words>"): a criterion not seen is not met`.
+- `workflow/test/run.test.mjs`: the test of test's gates refuses
+  `manual — not seen: …` and each other phrase, in other cases and later in
+  the reason, before an honest manual passes. A new test changes a cell
+  after test and sees document hold the run.
+- `workflow/README.md`: what a manual cell holds, the refused words, and
+  the `criteria_verified` row.
+- `workflow/templates/spec.md`: the Verified by line.
+
+### How to check it
+
+```bash
+node --test workflow/test/*.test.mjs
+```
+
+In an open run at test, write `manual — not seen: why` in a criterion's
+Verified by and run `workflow/bin/workflow advance`: `criteria_verified`
+fails and names the criterion and "not seen".

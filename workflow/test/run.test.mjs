@@ -173,8 +173,30 @@ test('test wants a changed test for changed code, and each criterion tied to a t
   assert.match(detail, /AC-1: `src\/hello.txt` is not among the tests/);
   assert.match(detail, /AC-2: manual needs its reason/);
 
+  verify(root, 'AC-1', '`tests/app.test::testSaysHello`');
+  verify(root, 'AC-2', 'manual — not seen: the page did not load, TICKET-9');
+  result = advance(ctx);
+  assert.equal(result.outcome, 'blocked');
+  assert.equal(result.phase, 'test');
+  assert.deepEqual(result.report.gates.find((one) => one.gate === 'criteria_verified').detail,
+    ['AC-2: manual says it was not seen ("not seen"): a criterion not seen is not met']);
+
+  for (const [cell, words] of [
+    ['manual — the browser was down, so Not Looked At', 'Not Looked At'],
+    ['manual: UNVERIFIED until the next run', 'UNVERIFIED'],
+    ['manual — a person must look, and it was not verified', 'not verified'],
+    ['manual — unseen: no run got that far', 'unseen'],
+    ['manual - never seen on a live cockpit', 'never seen'],
+  ]) {
+    verify(root, 'AC-2', cell);
+    result = advance(ctx);
+    assert.equal(result.outcome, 'blocked', cell);
+    assert.match(result.report.gates.find((one) => one.gate === 'criteria_verified').detail.join('\n'),
+      new RegExp(`^AC-2: manual says it was not seen \\("${words}"\\)`), cell);
+  }
+
   verify(root, 'AC-1', '`tests/app.test::testNotThere`');
-  verify(root, 'AC-2', 'manual — how it looks is for a person');
+  verify(root, 'AC-2', 'manual — how it looks is for a person: seen on 2026-12-15 by Chad, the page says hello');
   result = advance(ctx);
   assert.match(result.report.gates.find((one) => one.gate === 'criteria_verified').detail[0], /does not hold "testNotThere"/);
 
@@ -182,6 +204,24 @@ test('test wants a changed test for changed code, and each criterion tied to a t
   result = advance(ctx);
   assert.equal(result.outcome, 'advanced');
   assert.equal(result.report.gates.find((one) => one.gate === 'criteria_verified').why, '1 by a test, 1 manual');
+});
+
+test('document does not end a run whose Verified by was changed after test to say it was not seen', async () => {
+  const { root, ctx } = await atCode();
+  write(root, 'src/hello.txt', 'hello\n');
+  write(root, 'tests/app.test', 'testHello\ntestSaysHello\n');
+  verify(root, 'AC-1', '`tests/app.test::testSaysHello`');
+  verify(root, 'AC-2', 'manual — how it looks is for a person: seen on 2026-12-15 by Chad');
+  assert.equal(advance(ctx).next, 'test');
+  assert.equal(advance(ctx).next, 'document');
+
+  verify(root, 'AC-2', 'manual — not looked at: there was no time');
+  const result = advance(ctx);
+  assert.equal(result.outcome, 'blocked');
+  assert.equal(result.phase, 'document');
+  assert.equal(verdicts(result.report).criteria_verified, 'failed');
+  assert.match(result.report.gates.find((one) => one.gate === 'criteria_verified').detail.join('\n'),
+    /AC-2: manual says it was not seen \("not looked at"\)/);
 });
 
 test('document wants the named documents changed and what was built written down, then the run ends in review', async () => {
