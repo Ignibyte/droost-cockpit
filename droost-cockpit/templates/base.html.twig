@@ -34,7 +34,7 @@
         <button type="button" class="btn btn--ghost btn--icon theme-toggle" data-theme-toggle aria-label="Theme">{{ icons.icon('sun') }}{{ icons.icon('moon') }}{{ icons.icon('contrast') }}</button>
         {% if app.user %}
           <div class="user-menu">
-            <span class="user-menu__name">{{ app.user.actorName }}</span>
+            <a class="user-menu__account" href="{{ path('cockpit_account') }}" title="Your account">{{ icons.icon('user') }}<span class="user-menu__name">{{ app.user.actorName }}</span></a>
             <a class="btn btn--ghost btn--icon" href="{{ logout_path() }}" aria-label="Sign out" title="Sign out">{{ icons.icon('logout') }}</a>
           </div>
         {% endif %}

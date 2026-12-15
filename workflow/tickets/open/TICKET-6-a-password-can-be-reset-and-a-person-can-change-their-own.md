@@ -1,6 +1,6 @@
 ---
 title: Passwords on a page: a person changes their own, an admin resets one
-status: backlog
+status: review
 ticket_number: 6
 type: feature
 priority: 60

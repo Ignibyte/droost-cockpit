@@ -1,0 +1,31 @@
+{% extends 'base.html.twig' %}
+{% block title %}Your account{% endblock %}
+{% block subtitle %}{{ person.actorName }}, signed in as {{ person.username }}{% if is_granted('ROLE_ADMIN') %}, an admin{% endif %}.{% endblock %}
+{% block crumbs %}<span>Your account</span>{% endblock %}
+{% block body %}
+  <form class="card" method="post" action="{{ path('cockpit_account') }}" id="account">
+    <input type="hidden" name="_token" value="{{ csrf_token('account') }}">
+    {# A password manager keeps the new password under the name beside it. #}
+    <input type="text" name="username" value="{{ person.username }}" autocomplete="username" hidden>
+    <div class="card__header"><div class="card__title">Change your password</div></div>
+    <div class="card__body stack">
+      <div class="grid grid--3">
+        <div class="field">
+          <label class="field__label" for="current">The password you have</label>
+          <input class="input" id="current" name="current" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="field">
+          <label class="field__label" for="new">A new password</label>
+          <input class="input" id="new" name="new" type="password" autocomplete="new-password" minlength="{{ min_password }}" required>
+          <div class="field__help">At least {{ min_password }} characters.</div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="again">The new password, once more</label>
+          <input class="input" id="again" name="again" type="password" autocomplete="new-password" minlength="{{ min_password }}" required>
+        </div>
+      </div>
+      <p class="field__help">Once it is changed, every other browser you are signed in with is signed out. This one stays signed in.</p>
+      <div class="form__actions"><button class="btn btn--primary" type="submit">Change the password</button></div>
+    </div>
+  </form>
+{% endblock %}

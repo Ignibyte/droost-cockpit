@@ -31,6 +31,7 @@
       </div>
       <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
       <div class="form__actions"><button class="btn btn--primary" type="submit">Sign in</button></div>
+      <p class="field__help">Lost your password? Ask an admin of this cockpit for a new one, or run <code>cockpit user:password &lt;name&gt;</code> on its host.</p>
     </div>
   </form>
 </main>

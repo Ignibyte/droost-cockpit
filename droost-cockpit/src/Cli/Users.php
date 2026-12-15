@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Cli;
 
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\People;
 use Droost\Cockpit\Domain\Unit;
 use Droost\Cockpit\Entity\User;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -12,23 +13,15 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 /**
  * The people who sign in to the cockpit's pages, as a terminal adds them.
  *
- * A password is kept only as its hash.
+ * A password is kept only as its hash. The rule for one, and what changes
+ * one, are the people's own (Domain\People).
  */
 final class Users {
-
-  /**
-   * The fewest characters a password has.
-   */
-  public const MIN_PASSWORD = 8;
-
-  /**
-   * The most bytes of a password Symfony's hashers take.
-   */
-  private const MAX_PASSWORD = 4096;
 
   public function __construct(
     private readonly Unit $unit,
     private readonly UserPasswordHasherInterface $hasher,
+    private readonly People $people,
   ) {}
 
   /**
@@ -48,7 +41,7 @@ final class Users {
     if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._@-]{0,99}$/', $username) !== 1) {
       throw CockpitError::invalid('a username is letters, digits, dots, dashes, underscores and @, at most 100.');
     }
-    self::check($password);
+    People::check($password);
     if ($this->find($username) !== NULL) {
       throw CockpitError::conflict(sprintf('there is already a user named %s.', $username));
     }
@@ -60,23 +53,10 @@ final class Users {
   }
 
   /**
-   * Gives a person a new password: the old one stops working.
-   */
-  public function password(string $username, string $password): void {
-    $user = $this->find($username);
-    if ($user === NULL) {
-      throw CockpitError::notFound(sprintf('no user named %s.', trim($username)));
-    }
-    self::check($password);
-    $user->password = $this->hasher->hashPassword($user, $password);
-    $this->unit->atomic(static fn () => NULL);
-  }
-
-  /**
    * A person by the name they sign in with, or NULL.
    */
   public function find(string $username): ?User {
-    return $this->unit->em->getRepository(User::class)->findOneBy(['username' => trim($username)]);
+    return $this->people->find($username);
   }
 
   /**
@@ -86,7 +66,7 @@ final class Users {
    *   The people.
    */
   public function all(): array {
-    return $this->unit->em->getRepository(User::class)->findBy([], ['username' => 'ASC']);
+    return $this->people->all();
   }
 
   /**
@@ -94,15 +74,6 @@ final class Users {
    */
   public function none(): bool {
     return $this->unit->em->getRepository(User::class)->count() === 0;
-  }
-
-  /**
-   * Refuses a password that is too short or too long to keep.
-   */
-  private static function check(string $password): void {
-    if (mb_strlen($password) < self::MIN_PASSWORD || strlen($password) > self::MAX_PASSWORD) {
-      throw CockpitError::invalid(sprintf('a password is at least %d characters.', self::MIN_PASSWORD));
-    }
   }
 
 }

@@ -9,6 +9,7 @@ use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\NavItem;
 use Droost\Cockpit\Extension\NavProviderInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 
 /**
  * The cockpit's own navigation links.
@@ -18,6 +19,7 @@ final class CoreNav implements NavProviderInterface {
   public function __construct(
     private readonly Runs $runs,
     private readonly Sessions $sessions,
+    private readonly Security $security,
   ) {}
 
   /**
@@ -39,6 +41,10 @@ final class CoreNav implements NavProviderInterface {
       yield new NavItem('About', 'cockpit_project', $in, 'settings', $project->name, 40, NULL, 'cockpit_project_');
     }
     yield new NavItem('Projects', 'cockpit_projects', [], 'projects', 'Cockpit', 0);
+    if ($this->security->isGranted('ROLE_ADMIN')) {
+      // Only an admin may open it, so nobody else is shown the link.
+      yield new NavItem('People', 'cockpit_people', [], 'user', 'Cockpit', 5, NULL, 'cockpit_people');
+    }
     yield new NavItem('Extensions', 'cockpit_extensions', [], 'extensions', 'Cockpit', 10);
   }
 

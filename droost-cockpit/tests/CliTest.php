@@ -225,6 +225,11 @@ final class CliTest extends CockpitTestCase {
     self::assertTrue($this->opens('pat', 'battery staple'), 'a refused change leaves the password as it was');
     self::assertSame([1, "a password is at least 8 characters.\n"], [$short['exit'], $short['err']]);
     self::assertSame([1, "no user named nobody.\n"], [$nobody['exit'], $nobody['err']]);
+
+    // The one that was set is in the people's log as the operator's; the
+    // two that were refused are not there, and nor is the password.
+    $log = $this->cockpit->unit->em->getConnection()->fetchAllAssociative('SELECT actor, kind, about_name, user_id, body FROM person_log');
+    self::assertSame([['actor' => 'operator', 'kind' => 'set', 'about_name' => 'pat', 'user_id' => NULL, 'body' => '']], $log);
   }
 
   /**

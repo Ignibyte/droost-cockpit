@@ -151,11 +151,49 @@ this markup. Gin is GPL-2.0-or-later, as this is.
 a pane beside a conversation in a desktop app, where a column of links
 would take a quarter of the width. So the links are two bars: the
 cockpit's own (Dashboard, Questions, Agents, Activity, Projects,
-Extensions), and under it the current project's (Tickets, Queue, Runs,
+Extensions, and People for an admin: a link that answers 403 is not shown),
+and under it the current project's (Tickets, Queue, Runs,
 Specs, Knowledge, About), with the project's name or the switch at its
 start. A bar wider than the pane scrolls sideways and fades at the edge
 that has more; nothing opens or collapses, and nothing about it is kept in
 the browser. Where a page is (its breadcrumb) is a line above its title.
+
+**A third log, for people** (2026-12-14). A password changed on a page had
+to be logged, and neither log could hold it: a ticket-log row must have a
+ticket, and a run event is a run's. So `person_log` is a table of its own
+with the ticket log's shape (when, who did it, whether a person did, what
+kind, about whom), read by `Domain\People` and shown as the third tab of
+Activity to everyone signed in, so a person sees what was done to their own
+sign-in without asking an admin. It has a kind, so later kinds can join
+it. It holds no password and no hash. `cockpit user:password` writes to it
+too, as `operator`: a log of password changes that missed the ones made at
+the host would have its hole where nobody is signed in. Turned down: a
+ticket-log row without a ticket, which every reader of that log would have
+to step round; and one general log for everything that is not about a
+ticket, whose shape is for the run that first needs it (deleting) to
+choose.
+
+**The cockpit makes the password an admin hands on** (2026-12-14). On the
+People page an admin does not type a new password for someone: the cockpit
+makes one from random bytes, shows it on the answer to that request and
+keeps only its hash, as it does with a seat's token and `setup`'s first
+password. It is never put in the session, so no later page has it. Turned
+down: a field for the admin to type one, since they would pick one they
+can remember, which is one others can guess, and "shown once" would be a
+promise about something the admin already knows. An admin does not reset
+their own: their account page changes it and asks for the one they have,
+and the button would be a way round that question. The person is not made
+to choose a new one at their next sign-in; the page that shows the
+password tells the admin to ask them to (TICKET-13 would make them).
+
+**A changed password ends the person's other sign-ins** (2026-12-14).
+Symfony signs a session out when the person's hash is no longer the one
+the session was opened with, and the cockpit relies on that and holds it
+with tests: it is the point of changing a password someone else may know.
+The browser that made the change keeps its session, because the request
+that changes the hash writes the new one into it. So `User` must not
+implement `EquatableInterface` without comparing the hash, and
+`Domain\People` changes the entity the sign-in holds.
 
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
@@ -265,7 +303,10 @@ queue.
    droost/workflow.
 4. **People.** One kind of person today (with or without admin). Whether
    projects need their own members, and how people are added besides the
-   command line.
+   command line. On a page since 2026-12-14: a person changes their own
+   password, and an admin lists the people and resets one's password.
+   Still the command's alone: adding a person, removing one, and making
+   one an admin.
 5. **Sign-in for a remote cockpit's MCP.** Bearer tokens work for Codex and
    Claude Code. Claude's custom connectors want OAuth.
 6. **The site-builder features** of the Drupal cockpit: worktrees,

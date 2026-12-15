@@ -401,6 +401,9 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   text-decoration: none;
 }
 .user-menu > a:not(.btn):hover { background: var(--ck-bg-item-hover); color: var(--ck-primary-hover); }
+/* The person's name is the link to their account. In a narrow pane the name goes and its icon stays. */
+.user-menu > a.user-menu__account { gap: var(--ck-space-xs); width: auto; padding-inline: var(--ck-space-xs); }
+.user-menu__account .icon { flex: none; width: 1.25rem; height: 1.25rem; }
 
 /* Which project the second bar is of: its name, or the switch when there are several. */
 .project-switch { display: flex; flex: none; align-items: center; gap: var(--ck-space-xs); margin: 0; }

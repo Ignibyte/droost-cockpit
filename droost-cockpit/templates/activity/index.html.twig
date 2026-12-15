@@ -2,15 +2,18 @@
 {% import '_icons.html.twig' as icons %}
 {% import '_ui.html.twig' as ui %}
 {% block title %}Activity{% endblock %}
-{% block subtitle %}{{ in ? in.name : 'Every project' }}{% endblock %}
+{% block subtitle %}{{ log == 'people' ? 'Everyone who signs in' : (in ? in.name : 'Every project') }}{% endblock %}
 {% block crumbs %}<span>Activity</span>{% endblock %}
 {% block tabs %}
   <nav class="tabs" aria-label="Sections">
     <a class="tabs__tab{{ log == 'tickets' ? ' is-active' }}" href="{{ path('cockpit_activity', {project: in ? in.slug : ''}) }}">Tickets</a>
     <a class="tabs__tab{{ log == 'runs' ? ' is-active' }}" href="{{ path('cockpit_activity', {log: 'runs', project: in ? in.slug : ''}) }}">Run events</a>
+    <a class="tabs__tab{{ log == 'people' ? ' is-active' }}" href="{{ path('cockpit_activity', {log: 'people'}) }}">People</a>
   </nav>
 {% endblock %}
 {% block body %}
+  {# A person is of no project: the People log has nothing to choose. #}
+  {% if log != 'people' %}
   <form class="form form--inline" method="get">
     {% if log == 'runs' %}<input type="hidden" name="log" value="runs">{% endif %}
     <label class="visually-hidden" for="project">Project</label>
@@ -20,10 +23,35 @@
     </select>
     <noscript><button class="btn" type="submit">Show</button></noscript>
   </form>
+  {% endif %}
   <div class="card" id="activity" data-refresh="20">
     <div class="card__body">
       {% if log == 'tickets' %}
         {% if entries %}{{ ui.timeline(entries, true) }}{% else %}{{ ui.empty('Nothing has happened yet.') }}{% endif %}
+      {% elseif log == 'people' %}
+        {% if people %}
+          <div class="timeline">
+            {% for entry in people %}
+              <div class="timeline__item timeline__item--event">
+                <div class="timeline__time" title="{{ entry.at|when }}">{{ entry.at|ago }}</div>
+                <div class="timeline__actor">{{ entry.actor }}{% if entry.user %} <span class="muted">(person)</span>{% endif %}</div>
+                <div class="timeline__body">
+                  {% if entry.kind == 'changed' %}
+                    changed their own password <span class="muted">· signs in as <span class="mono">{{ entry.aboutName }}</span></span>
+                  {% elseif entry.kind == 'reset' %}
+                    reset the password of <span class="mono">{{ entry.aboutName }}</span>
+                  {% elseif entry.kind == 'set' %}
+                    set the password of <span class="mono">{{ entry.aboutName }}</span> at the command line
+                  {% else %}
+                    {{ entry.kind }} <span class="mono">{{ entry.aboutName }}</span>{% if entry.body %}: {{ entry.body }}{% endif %}
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          {{ ui.empty('No password has been changed yet.') }}
+        {% endif %}
       {% else %}
         {% if events %}
           <div class="timeline">

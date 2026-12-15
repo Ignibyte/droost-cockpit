@@ -7,6 +7,7 @@ namespace Droost\Cockpit;
 use Droost\Cockpit\Domain\Answers;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Lookout;
+use Droost\Cockpit\Domain\People;
 use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Domain\Runs;
@@ -40,6 +41,7 @@ final class Cockpit {
     public readonly Queue $queue,
     public readonly Answers $answers,
     public readonly Lookout $lookout,
+    public readonly People $people,
   ) {}
 
   /**

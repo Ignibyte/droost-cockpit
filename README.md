@@ -93,14 +93,16 @@ files out and keeps the database volume.
 | **Dashboard** | sees every project's queue, the questions waiting, the runs under way, the agents, and what happened lately |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, and retires one |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave; makes a seat and gets its token, once |
-| **Activity** | reads the two logs: what happened to tickets, and the run events |
+| **Activity** | reads the three logs: what happened to tickets, the run events, and each password that was changed, reset or set, with whose it was and who did it |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record |
 | **Specs** | writes and edits specs; every change is a revision; compares revisions; approves |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
 | **Projects** | a project's facts, documents and seats; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own) |
+| **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
 | **Extensions** | what is plugged in to this cockpit |
+| **Your account** | reached from your name in the top bar: changes your own password, after giving the one you have |
 
 The links to these pages run across the top, in two bars: the cockpit's
 own, and under it the current project's. Nothing stands beside a page, so
@@ -113,6 +115,17 @@ every few seconds.
 **People** sign in with a name and a password. Add one on the cockpit's
 host: `ddev cockpit user:add <name>` (`--admin` lets them make seats and
 add projects). What a person does on a page is logged under their name.
+
+A person changes their own password on their account page, after giving
+the one they have. An admin gives a new one to someone who has lost theirs,
+on the **People** page: the cockpit makes the password, shows it on that
+answer once and keeps only its hash, and the admin hands it on.
+`ddev cockpit user:password <name>` sets one from the host. Each of the
+three is an entry in the Activity page's People log, which everyone signed
+in reads: when, whose password, and who did it, never the password. A
+changed password signs the person out of every other browser; the one they
+changed it in stays signed in. A person whose password an admin reset is
+asked by the admin to change it; the cockpit does not make them.
 
 ## Connect a desktop app
 
@@ -491,8 +504,10 @@ in `workflow/tickets/`.
   others go through the runner, which cannot relay a question.
 - **Sign-in for Claude's custom connectors** (OAuth). Bearer tokens only.
 - **More than a name and a password** for people: no single sign-on, no
-  password reset by mail, no per-project permissions (a person signed in
-  sees every project).
+  password reset by mail (the cockpit sends no mail: an admin resets one on
+  the People page), no per-project permissions (a person signed in sees
+  every project). A person is added, removed or made an admin only on the
+  cockpit's host.
 - **Live streams.** The pages poll every few seconds.
 - **Worktrees, snapshots and the design upload** of the Drupal cockpit.
 - **Deleting.** Nothing is deleted through a page, a tool or the command,

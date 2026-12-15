@@ -57,7 +57,7 @@ final class PagesTest extends CockpitTestCase {
     }
     self::assertStringNotContainsString(' onchange=', (string) $response->getContent());
 
-    $out = $this->browser->getCrawler()->filter('.user-menu a')->attr('href');
+    $out = $this->browser->getCrawler()->filter('.user-menu a[aria-label="Sign out"]')->attr('href');
     self::assertIsString($out);
     $this->browser->request('GET', $out);
     self::assertResponseRedirects();
@@ -81,7 +81,17 @@ final class PagesTest extends CockpitTestCase {
 
     $cockpits = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn ($label): string => $label->text());
     // The last is the stand-in extension's: a group of its own in this bar.
-    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Projects', 'Extensions', 'Release calendar'], $cockpits);
+    // People is there for an admin, which the demo's person is.
+    self::assertSame([
+      'Dashboard',
+      'Questions',
+      'Agents',
+      'Activity',
+      'Projects',
+      'People',
+      'Extensions',
+      'Release calendar',
+    ], $cockpits);
     self::assertSame([NULL, 'Cockpit', 'Release'], $crawler->filter('.topbar .nav__list')->each(static fn ($group): ?string => $group->attr('aria-label')));
     $projects = $crawler->filter('.masthead > .projectbar .nav__label')->each(static fn ($label): string => $label->text());
     self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'About'], $projects);
@@ -118,6 +128,9 @@ final class PagesTest extends CockpitTestCase {
       '/agents/new' => 'Make the seat',
       '/activity' => 'handed it to site-agent',
       '/activity?log=runs' => 'phase.attempted',
+      '/activity?log=people' => 'No password has been changed yet.',
+      '/account' => 'Change your password',
+      '/people' => 'signs in as',
       '/projects' => 'Harbour Lights',
       '/extensions' => 'ticket_move',
       '/p/harbour' => 'HR1: New markup lives in an SDC component',
