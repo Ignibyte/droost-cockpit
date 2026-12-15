@@ -906,12 +906,12 @@ queue.
    a long command that was fine. What was missing is someone looking: the
    person's own agent does, with `cockpit_check`, when asked and by
    itself.
-3. **Where it lives.** A repository of its own, as here, or beside
-   droost/workflow. Publishing was put off on 2026-12-14 ("CI only, don't
-   publish yet"): the check is built and has run on this machine, and the
-   remote, the first push, the release and the README's install line are
-   TICKET-47, which asks where it is published, whether anyone may read it,
-   who types the commands, and which number the first release is.
+3. ~~**Where it lives.** A repository of its own, as here, or beside
+   droost/workflow.~~ Decided on 2026-12-15: a repository of its own,
+   `Ignibyte/droost-cockpit`, public, as droost/workflow is. The builder
+   publishes, and the first release is 0.4.0, the version the README
+   named (TICKET-47). `ddev add-on get Ignibyte/droost-cockpit` installs the
+   latest release; a checkout is installed by its path.
 4. ~~**People.** Whether projects need their own members.~~ Decided on
    2026-12-14: yes. A person sees the projects they are let into; an admin
    is in every project and says who is in each ("A person sees the

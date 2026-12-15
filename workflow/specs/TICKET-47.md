@@ -81,6 +81,7 @@ two checks, the release's page, and the output of the install and of
 ## Documentation
 
 - `README.md`: the install line, the line for a checkout, the badge, and the "Publishing" entry of "What is not built" taken out.
+- `docs/design.md`: "Where it lives", among the owner's questions, is decided: the repository, who publishes, the first release. (Added at code: the plan missed that this passage named TICKET-47 as still to come.)
 
 ## Decisions
 

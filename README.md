@@ -1,5 +1,7 @@
 # Droost Cockpit
 
+[![ci](https://github.com/Ignibyte/droost-cockpit/actions/workflows/ci.yml/badge.svg)](https://github.com/Ignibyte/droost-cockpit/actions/workflows/ci.yml)
+
 One database that owns the tickets, the runs, the specs and what is known
 for the projects droost works on. Two faces on it:
 
@@ -41,13 +43,16 @@ The project needs ddev 1.24 or later. droost is needed only for the last
 step.
 
 ```bash
-ddev add-on get /path/to/droost-cockpit   # this directory, until it is published
+ddev add-on get Ignibyte/droost-cockpit   # the latest release
 ddev restart                              # builds and starts the cockpit and its MySQL
 ddev cockpit setup                        # the project, a sign-in for you, two seats
 ddev restart                              # so droost sees its token
 ddev cockpit open                         # the pages, at https://<project>.ddev.site:8787
 ddev cockpit connect                      # what to paste into Claude Desktop and Codex
 ```
+
+To install a checkout of this repository instead, such as a branch not
+released, name its folder: `ddev add-on get /path/to/droost-cockpit`.
 
 The first `ddev restart` builds the cockpit's image, which takes a few
 minutes. `ddev cockpit setup` prints a password for the sign-in `admin`,
@@ -798,7 +803,8 @@ in `workflow/tickets/`.
 command the levers name, whatever changed, and the check that the version
 is one number. It exits 1 when one of them fails, and prints all of what a
 failing command printed. `.github/workflows/ci.yml` runs this one command
-on every push and every pull request once the repository is on GitHub, in
+on every push and every pull request to
+[Ignibyte/droost-cockpit](https://github.com/Ignibyte/droost-cockpit), in
 this directory's own ddev project on GitHub's runner, after
 `ddev composer install` and `npm ci` for the supervisor.
 
@@ -826,11 +832,6 @@ the host after `setup` writes it in the container.
 
 ## What is not built
 
-- **Publishing.** The cockpit is not published: the add-on installs from a
-  path, and the check in `.github/workflows/ci.yml` has not run on GitHub.
-  It has run on this machine, in a fresh clone started as a ddev project of
-  its own. A remote, the first push, a release and the install line that
-  names it are TICKET-47.
 - **A droost run at a project's own level, under the supervisor.** On
   2026-12-15 a live Claude Code session took one ticket of a copy of a
   Drupal project, with droost and this cockpit installed, through droost's
