@@ -29,6 +29,9 @@
   <span class="badge badge--{{ h.status }}">{{ h.status|label }}</span>
 {% endmacro %}
 
+{# A seat's name: a link when its page is the person's to open, and only its name when not. #}
+{% macro seat(seat) %}{% if cockpit_sees(seat) %}<a href="{{ path('cockpit_agent', {name: seat.name}) }}">{{ seat.name }}</a>{% else %}{{ seat.name }}{% endif %}{% endmacro %}
+
 {# A ticket's log, or any list of log entries. #}
 {% macro timeline(entries, with_ticket = false) %}
   <div class="timeline">

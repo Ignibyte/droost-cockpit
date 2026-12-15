@@ -1,16 +1,23 @@
 {% extends 'base.html.twig' %}
 {% block title %}People{% endblock %}
-{% block subtitle %}Everyone who can sign in to the cockpit's pages. A person is added on the cockpit's host, with <code class="nowrap">cockpit user:add</code>.{% endblock %}
+{% block subtitle %}Everyone who can sign in to the cockpit's pages. A person is added on the cockpit's host, with <code class="nowrap">cockpit user:add</code>, and let into a project on the project's About page.{% endblock %}
 {% block crumbs %}<span>People</span>{% endblock %}
 {% block body %}
   <div class="card card--flush" id="people">
     <table class="table table--compact">
-      {# Three columns, so the button is in sight in a narrow pane. #}
-      <thead><tr><th>Person</th><th>Last signed in</th><th class="table__num">Password</th></tr></thead>
+      {# Few columns, so the button is in sight in a narrow pane. #}
+      <thead><tr><th>Person</th><th>Projects</th><th>Last signed in</th><th class="table__num">Password</th></tr></thead>
       <tbody>
       {% for person in people %}
         <tr>
           <td>{{ person.displayName }} <span class="muted">signs in as</span> <span class="mono">{{ person.username }}</span>{% if 'ROLE_ADMIN' in person.roles %} <span class="badge badge--muted">admin</span>{% endif %}</td>
+          <td>
+            {% if person.isAdmin %}
+              <span class="muted">every project</span>
+            {% else %}
+              {% for slug in person.memberships|map(m => m.project.slug)|sort %}<a class="mono" href="{{ path('cockpit_project', {project: slug}) }}#members">{{ slug }}</a>{{ not loop.last ? ', ' }}{% else %}<span class="muted">none yet</span>{% endfor %}
+            {% endif %}
+          </td>
           <td class="muted nowrap"{% if person.lastLoginAt %} title="{{ person.lastLoginAt|when }}"{% endif %}>{{ person.lastLoginAt ? person.lastLoginAt|ago : 'never' }}</td>
           <td class="table__num">
             {% if person.id == app.user.id %}

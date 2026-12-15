@@ -145,13 +145,13 @@ final class PeopleTest extends CockpitTestCase {
 
     $rows = $crawler->filter('#people tbody tr')->each(static fn ($row): array => $row->filter('td')->each(static fn ($cell): string => (string) preg_replace('/\s+/', ' ', trim($cell->text()))));
     // Their name, the name they sign in with, whether they are an admin,
-    // when they last signed in, and the button.
+    // the projects they are in, when they last signed in, and the button.
     self::assertSame([
-      ['Chad signs in as chad admin', 'never', 'Your account'],
-      ['Pat Lee signs in as pat', $rows[1][1] ?? '', 'Reset password'],
+      ['Chad signs in as chad admin', 'every project', 'never', 'Your account'],
+      ['Pat Lee signs in as pat', 'none yet', $rows[1][2] ?? '', 'Reset password'],
     ], $rows);
-    self::assertNotSame('never', $rows[1][1]);
-    self::assertSame('2026-11-30 09:15 UTC', $crawler->filter('#people tbody tr')->eq(1)->filter('td')->eq(1)->attr('title'));
+    self::assertNotSame('never', $rows[1][2]);
+    self::assertSame('2026-11-30 09:15 UTC', $crawler->filter('#people tbody tr')->eq(1)->filter('td')->eq(2)->attr('title'));
 
     // Someone who is not an admin has no such link.
     $this->browser->loginUser($pat);

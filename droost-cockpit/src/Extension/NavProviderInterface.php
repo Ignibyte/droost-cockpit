@@ -20,7 +20,8 @@ interface NavProviderInterface {
    * The links.
    *
    * @param \Droost\Cockpit\Entity\Project|null $project
-   *   The project the person is looking at, when there is one.
+   *   The project the person is looking at, when there is one. It is always
+   *   one they may use.
    *
    * @return iterable<\Droost\Cockpit\Extension\NavItem>
    *   Each link.

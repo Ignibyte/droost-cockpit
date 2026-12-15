@@ -22,6 +22,8 @@ final class UserAddCommand extends CockpitCommand {
 
   /**
    * Adds the person, asking for a password when none is given.
+   *
+   * Someone who is no admin is told that they are in no project yet.
    */
   public function __invoke(
     InputInterface $input,
@@ -38,6 +40,10 @@ final class UserAddCommand extends CockpitCommand {
     return $this->attempt($output, function (Streams $to) use ($input, $output, $username, $name, $password, $admin): int {
       $user = $this->users->add($username, $password ?? self::askPassword($input, $output), $name, $admin);
       $to->say(sprintf('User %s added%s.', $user->username, $admin ? ', an admin' : ''));
+      if (!$admin) {
+        // An admin is in every project; anyone else is let into each.
+        $to->say(sprintf('They are in no project yet. To let them into one: cockpit member:add <project> %s', $user->username));
+      }
       return 0;
     });
   }

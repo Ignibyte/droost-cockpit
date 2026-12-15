@@ -8,6 +8,7 @@ use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Web\Workbench;
 use Twig\Environment;
 
 /**
@@ -19,6 +20,7 @@ final class QuestionsPanel implements DashboardPanelInterface {
     private readonly Environment $twig,
     private readonly Runs $runs,
     private readonly Sessions $sessions,
+    private readonly Workbench $workbench,
   ) {}
 
   /**
@@ -46,9 +48,10 @@ final class QuestionsPanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function render(?Project $project): string {
+    $of = $project === NULL ? $this->workbench->ids() : $project->id;
     return $this->twig->render('panel/questions.html.twig', [
-      'requests' => $this->sessions->waiting($project?->id),
-      'questions' => $this->runs->questionEntities($project?->id, 'open'),
+      'requests' => $this->sessions->waiting($of),
+      'questions' => $this->runs->questionEntities($of, 'open'),
     ]);
   }
 

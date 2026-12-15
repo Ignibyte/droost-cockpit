@@ -1,6 +1,6 @@
 ---
 title: Per-project permissions: a person sees the projects they are let into
-status: backlog
+status: review
 ticket_number: 3
 type: feature
 priority: 30

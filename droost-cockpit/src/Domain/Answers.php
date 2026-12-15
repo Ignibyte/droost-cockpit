@@ -167,15 +167,18 @@ final class Answers {
   /**
    * Answers on record, the latest first.
    *
-   * @param int|null $projectId
-   *   One project, or NULL for every project.
+   * @param int|list<int>|null $projectId
+   *   One project, or some (none finds nothing), or NULL for every project.
    * @param bool $retired
    *   Whether to give the retired ones too.
    *
    * @return list<\Droost\Cockpit\Entity\RecordedAnswer>
    *   The answers.
    */
-  public function entities(?int $projectId, bool $retired = FALSE): array {
+  public function entities(int|array|null $projectId, bool $retired = FALSE): array {
+    if ($projectId === []) {
+      return [];
+    }
     $query = $this->unit->em->createQueryBuilder()
       ->select('a', 'p')
       ->from(RecordedAnswer::class, 'a')
@@ -183,7 +186,7 @@ final class Answers {
       ->orderBy('a.id', 'DESC')
       ->setMaxResults(500);
     if ($projectId !== NULL) {
-      $query->andWhere('a.project = :project')->setParameter('project', $projectId);
+      $query->andWhere('a.project IN (:projects)')->setParameter('projects', (array) $projectId);
     }
     if (!$retired) {
       $query->andWhere('a.retiredAt IS NULL');

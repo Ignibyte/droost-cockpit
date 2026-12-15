@@ -44,6 +44,7 @@ final class Specs {
    *   The spec as it now stands.
    */
   public function save(int $projectId, string $slug, string $title, string $body, ActorInterface $by, string $note = ''): array {
+    Members::within($projectId, $by);
     $title = trim($title);
     $slug = self::slug($slug !== '' ? $slug : $title);
     if ($slug === '') {
@@ -94,6 +95,7 @@ final class Specs {
    *   The spec as it now stands.
    */
   public function mark(int $projectId, string $slug, string $status, ActorInterface $by): array {
+    Members::within($projectId, $by);
     if (!$by->isManager()) {
       throw CockpitError::forbidden('approving or retiring a spec is a manager\'s: an agent\'s seat writes a revision and says so in a comment.');
     }

@@ -12,7 +12,7 @@
   </nav>
 {% endblock %}
 {% block body %}
-  {# A person is of no project: the People log has nothing to choose. #}
+  {# The People log is not kept to one project: it has nothing to choose. #}
   {% if log != 'people' %}
   <form class="form form--inline" method="get">
     {% if log == 'runs' %}<input type="hidden" name="log" value="runs">{% endif %}
@@ -42,6 +42,10 @@
                     reset the password of <span class="mono">{{ entry.aboutName }}</span>
                   {% elseif entry.kind == 'set' %}
                     set the password of <span class="mono">{{ entry.aboutName }}</span> at the command line
+                  {% elseif entry.kind == 'let_in' and entry.project %}
+                    let <span class="mono">{{ entry.aboutName }}</span> into {{ entry.project.name }}
+                  {% elseif entry.kind == 'taken_out' and entry.project %}
+                    took <span class="mono">{{ entry.aboutName }}</span> out of {{ entry.project.name }}
                   {% else %}
                     {{ entry.kind }} <span class="mono">{{ entry.aboutName }}</span>{% if entry.body %}: {{ entry.body }}{% endif %}
                   {% endif %}
@@ -50,7 +54,7 @@
             {% endfor %}
           </div>
         {% else %}
-          {{ ui.empty('No password has been changed yet.') }}
+          {{ ui.empty('No password has been changed yet.', 'And nobody was let into a project or taken out of one.') }}
         {% endif %}
       {% else %}
         {% if events %}

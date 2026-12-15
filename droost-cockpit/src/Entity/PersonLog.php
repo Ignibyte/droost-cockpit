@@ -11,7 +11,9 @@ use Droost\Cockpit\Support\Time;
 /**
  * One thing that happened to a person who signs in. Never rewritten.
  *
- * It holds who did it and to whom, and never a password or its hash.
+ * A password changed, reset or set; or the person let into a project or
+ * taken out of one. It holds who did it and to whom, and never a password
+ * or its hash.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'person_log')]
@@ -32,6 +34,16 @@ class PersonLog {
    * A password set at the command line on the cockpit's host.
    */
   public const SET = 'set';
+
+  /**
+   * A person let into a project, by an admin or the operator.
+   */
+  public const LET_IN = 'let_in';
+
+  /**
+   * A person taken out of a project.
+   */
+  public const TAKEN_OUT = 'taken_out';
 
   /**
    * The row's id.
@@ -56,6 +68,16 @@ class PersonLog {
   public ?User $about = NULL;
 
   /**
+   * The project they were let into or taken out of; none for a password.
+   *
+   * An entry with a project is shown only to those who may use it: its line
+   * names the project, read from here and never kept in the entry's words.
+   */
+  #[ORM\ManyToOne]
+  #[ORM\JoinColumn(onDelete: 'CASCADE')]
+  public ?Project $project = NULL;
+
+  /**
    * When.
    */
   #[ORM\Column]
@@ -68,7 +90,7 @@ class PersonLog {
     #[ORM\Column(length: 190)]
     public string $actor,
     /**
-     * What happened: one of changed, reset, set.
+     * What happened: one of changed, reset, set, let_in, taken_out.
      */
     #[ORM\Column(length: 16)]
     public string $kind,

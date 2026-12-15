@@ -24,7 +24,7 @@ final class WatchTest extends CockpitTestCase {
   private function scene(): array {
     $project = $this->project();
     $seat = $this->agent($project);
-    $person = $this->person();
+    $person = $this->member();
     $this->cockpit->tickets->create($project, 'Fix the footer', 'bug', 'The footer overlaps the content on phones.');
     $this->cockpit->tickets->move($project, 'TICKET-1', 'ready', $person);
     $given = $this->cockpit->queue->next($seat, ['session' => ['cwd' => '/work/site']]);
@@ -180,7 +180,7 @@ final class WatchTest extends CockpitTestCase {
     $this->cockpit->sessions->sync($seat, $id, ['status' => 'running']);
     self::assertSame(['', ''], [$session->stuck, $this->stuck($id)], 'it synced: its supervisor is back');
 
-    $this->cockpit->sessions->command($id, 'stop', [], $this->person('second', 'Second'));
+    $this->cockpit->sessions->command($id, 'stop', [], $this->member('second', 'Second'));
     $session->heartbeatAt = Time::now()->modify('-10 minutes');
     self::assertSame('', $this->stuck($id), 'a session that ended is not stuck');
     self::assertSame(0, $this->cockpit->sessions->lookForSilence());

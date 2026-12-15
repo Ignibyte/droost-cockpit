@@ -8,6 +8,7 @@ use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\Domain\Diff;
 use Droost\Cockpit\Domain\Health;
 use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Http\PageHeaders;
 use Droost\Cockpit\Support\Json;
 use Droost\Cockpit\Support\Time;
@@ -22,6 +23,9 @@ use Twig\TwigFunction;
 
 /**
  * What the cockpit's templates can ask for.
+ *
+ * What is asked for across projects (cockpit_projects(), cockpit_project(),
+ * cockpit_holding()) is kept to the projects the person signed in may use.
  */
 final class CockpitExtension extends AbstractExtension {
 
@@ -60,10 +64,11 @@ final class CockpitExtension extends AbstractExtension {
     return [
       new TwigFunction('cockpit_version', static fn (): string => Cockpit::VERSION),
       new TwigFunction('cockpit_project', $this->workbench->project(...)),
-      new TwigFunction('cockpit_projects', $this->cockpit->projects->all(...)),
+      new TwigFunction('cockpit_projects', $this->workbench->projects(...)),
       new TwigFunction('cockpit_nav', $this->nav(...)),
       new TwigFunction('cockpit_health', $this->health->of(...)),
-      new TwigFunction('cockpit_holding', $this->cockpit->seats->holding(...)),
+      new TwigFunction('cockpit_holding', $this->holding(...)),
+      new TwigFunction('cockpit_sees', $this->workbench->sees(...)),
       new TwigFunction('cockpit_event_line', $this->cockpit->runs->line(...)),
       new TwigFunction('cockpit_ticket_of', $this->cockpit->runs->ticketOf(...)),
       new TwigFunction('cockpit_stuck', $this->cockpit->sessions->stuck(...)),
@@ -112,6 +117,16 @@ final class CockpitExtension extends AbstractExtension {
     $first = array_intersect_key($sections, ['' => TRUE]);
     $own = $project instanceof Project ? array_intersect_key($sections, [$project->name => TRUE]) : [];
     return $first + $own + $sections;
+  }
+
+  /**
+   * The tickets a seat holds, in the projects the person may use.
+   *
+   * @return list<\Droost\Cockpit\Entity\Ticket>
+   *   The tickets.
+   */
+  public function holding(Seat $seat): array {
+    return $this->workbench->theirs($this->cockpit->seats->holding($seat));
   }
 
   /**

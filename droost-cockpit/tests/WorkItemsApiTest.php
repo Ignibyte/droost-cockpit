@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Tests;
 
+use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\Seat;
 
 /**
@@ -146,6 +147,47 @@ final class WorkItemsApiTest extends CockpitTestCase {
     self::assertSame(403, $this->request('GET', self::BASE . '/items', $token)->status);
     self::assertSame(200, $this->request('GET', self::BASE . '/items', $token, NULL, ['x-cockpit-project' => 'one'])->status);
     self::assertSame(404, $this->request('GET', self::BASE . '/items', $token, NULL, ['x-cockpit-project' => 'nine'])->status);
+  }
+
+  /**
+   * What a seat reaches is its binding's, whoever is in the project.
+   */
+  public function testSeatsReachDoesNotDependOnWhoIsInProject(): void {
+    $one = $this->project('one');
+    $two = $this->project('two');
+    $this->cockpit->tickets->create($one, 'In one', 'feature');
+    $this->cockpit->tickets->create($two, 'In two', 'feature');
+    $this->member('rae', 'Rae', 'one');
+    self::assertSame(0, $this->rows('project_members', $two), 'nobody is in the second project');
+    $agent = $this->token('agent-two', Seat::AGENT, $two);
+    $bound = $this->token('bound', Seat::MANAGER, $two);
+    $desk = $this->token('desk', Seat::MANAGER, NULL);
+    $titles = function (string $token, string $named = ''): array {
+      $answer = $this->request('GET', self::BASE . '/items', $token, NULL, $named === '' ? [] : ['x-cockpit-project' => $named]);
+      self::assertSame(200, $answer->status, $answer->body);
+      return array_column((array) self::body($answer)['items'], 'title');
+    };
+
+    // A seat bound to a project reaches that one, whatever it names.
+    foreach ([$agent, $bound] as $token) {
+      self::assertSame(['In two'], $titles($token));
+      self::assertSame(['In two'], $titles($token, 'one'));
+    }
+    // A manager's seat bound to none reaches each project it names, the
+    // one nobody is in included, and files a ticket there.
+    self::assertSame(['In one'], $titles($desk, 'one'));
+    self::assertSame(['In two'], $titles($desk, 'two'));
+    $filed = ['title' => 'Filed by the desk', 'type' => 'bug'];
+    self::assertSame(201, $this->request('POST', self::BASE . '/items', $desk, $filed, ['x-cockpit-project' => 'two'])->status);
+    $filed = ['title' => 'Filed by the agent', 'type' => 'bug'];
+    self::assertSame(201, $this->request('POST', self::BASE . '/items', $agent, $filed)->status);
+    self::assertSame(['In two', 'Filed by the desk', 'Filed by the agent'], $titles($bound));
+
+    // Whoever is in a project, it is the same.
+    $this->cockpit->members->remove($this->cockpit->projects->bySlug('one'), $this->cockpit->people->entity('rae'), new Operator());
+    self::assertSame(0, $this->rows('project_members'));
+    self::assertSame(['In one'], $titles($desk, 'one'));
+    self::assertSame(['In two', 'Filed by the desk', 'Filed by the agent'], $titles($agent));
   }
 
   /**

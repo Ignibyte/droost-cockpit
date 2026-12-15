@@ -18,12 +18,14 @@ final class QuestionController extends WebController {
    */
   #[Route('/questions', name: 'cockpit_questions', methods: ['GET'])]
   public function index(): Response {
-    $answered = $this->cockpit->runs->questionEntities(NULL, 'answered');
+    // Of the person's projects, as every list across projects is.
+    $mine = $this->workbench->ids();
+    $answered = $this->cockpit->runs->questionEntities($mine, 'answered');
     return $this->render('question/index.html.twig', [
-      'requests' => $this->cockpit->sessions->waiting(),
-      'open' => $this->cockpit->runs->questionEntities(NULL, 'open'),
+      'requests' => $this->cockpit->sessions->waiting($mine),
+      'open' => $this->cockpit->runs->questionEntities($mine, 'open'),
       'answered' => array_slice(array_reverse($answered), 0, 30),
-      'recorded' => count($this->cockpit->answers->entities(NULL)),
+      'recorded' => count($this->cockpit->answers->entities($mine)),
     ]);
   }
 
@@ -34,9 +36,9 @@ final class QuestionController extends WebController {
   public function record(Request $request): Response {
     $retired = $request->query->get('retired') === '1';
     return $this->render('question/record.html.twig', [
-      'answers' => $this->cockpit->answers->entities(NULL, $retired),
+      'answers' => $this->cockpit->answers->entities($this->workbench->ids(), $retired),
       'retired' => $retired,
-      'projects' => $this->cockpit->projects->all(),
+      'projects' => $this->workbench->projects(),
       'current' => $this->workbench->project(),
     ]);
   }
@@ -46,11 +48,12 @@ final class QuestionController extends WebController {
    */
   #[Route('/questions/record/add', name: 'cockpit_question_record_add', methods: ['POST'])]
   public function recordAdd(Request $request): Response {
+    $project = $this->theirs(self::field($request, 'project'));
     $this->fromOurForm($request, 'record');
-    $this->attempt(function () use ($request): void {
-      $project = $this->cockpit->projects->bySlug(self::field($request, 'project'));
-      $this->cockpit->answers->save($project, self::field($request, 'question'), self::field($request, 'answer'), $this->person());
-    }, 'On record. An agent\'s session that asks this in that project is answered with it.');
+    $this->attempt(
+      fn () => $this->cockpit->answers->save($project, self::field($request, 'question'), self::field($request, 'answer'), $this->person()),
+      'On record. An agent\'s session that asks this in that project is answered with it.',
+    );
     return $this->redirectToRoute('cockpit_question_record', [], Response::HTTP_SEE_OTHER);
   }
 
@@ -59,6 +62,8 @@ final class QuestionController extends WebController {
    */
   #[Route('/questions/record/{id}/retire', name: 'cockpit_question_record_retire', methods: ['POST'], requirements: ['id' => '\d+'])]
   public function recordRetire(Request $request, int $id): Response {
+    $recorded = $this->found(fn () => $this->cockpit->answers->entity($id));
+    $this->within($recorded->project, sprintf('No answer on record %d.', $id));
     $this->fromOurForm($request, 'record');
     $this->attempt(fn () => $this->cockpit->answers->retire($id, $this->person()), 'Retired. That question comes to a person again.');
     return $this->redirectToRoute('cockpit_question_record', [], Response::HTTP_SEE_OTHER);
@@ -69,6 +74,8 @@ final class QuestionController extends WebController {
    */
   #[Route('/questions/{id}/answer', name: 'cockpit_question_answer', methods: ['POST'], requirements: ['id' => '\d+'])]
   public function answer(Request $request, int $id): Response {
+    $question = $this->found(fn () => $this->cockpit->runs->questionEntity($id));
+    $this->within($question->project, sprintf('No question %d.', $id));
     $this->fromOurForm($request, 'answer');
     $words = trim(self::field($request, 'words'));
     $answer = $words !== '' ? $words : self::field($request, 'option');

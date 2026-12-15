@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Tests;
 
+use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Mcp\Prompts;
 use Droost\Cockpit\Mcp\Server;
@@ -245,6 +246,55 @@ final class LookoutTest extends CockpitTestCase {
       $this->rows('session_commands'),
       $this->rows('session_entries'),
     ]);
+  }
+
+  /**
+   * A look for a person leaves out the projects they are not in.
+   */
+  public function testLookForPersonLeavesOutProjectsTheyAreNotIn(): void {
+    $scene = $this->scene();
+    $other = $this->project('other');
+    // In the other project a ticket may not start, and an agent asks.
+    $this->cockpit->tickets->create($other, 'Elsewhere', 'feature', '');
+    $this->cockpit->tickets->move($other, 'TICKET-1', 'ready', $scene['desk']);
+    $elsewhere = $this->agent($other, 'elsewhere');
+    $opened = $this->cockpit->sessions->open($elsewhere, ['title' => 'Elsewhere', 'cwd' => '/work/other']);
+    $this->cockpit->sessions->request($elsewhere, self::whole($opened['id']), [
+      'kind' => 'question',
+      'questions' => [['question' => 'Which way round?']],
+    ]);
+    $rae = $this->member('rae', 'Rae');
+    $ann = $this->person('ann', 'Ann', TRUE);
+    $kit = $this->person('kit', 'Kit');
+    $long = '2000-01-01T00:00:00Z';
+    $of = static fn (array $look): array => [
+      array_column((array) $look['queues'], 'project'),
+      array_values(array_unique(array_map(self::words(...), array_column((array) $look['needs_you'], 'project')))),
+      array_column((array) $look['under_way'], 'seat'),
+      array_values(array_unique(array_map(self::words(...), array_column((array) $look['happened'], 'project')))),
+    ];
+
+    // An admin, like a manager's seat of every project, is shown both.
+    self::assertSame([['demo', 'other'], ['other'], ['one', 'elsewhere'], ['demo', 'other']], $of($this->cockpit->lookout->look($ann, $long)));
+    self::assertSame($of($this->cockpit->lookout->look($scene['desk'], $long)), $of($this->cockpit->lookout->look($ann, $long)));
+
+    // A person is shown the project they are in: nothing that waits in the
+    // other, none of its agents, its queue or what happened to its tickets.
+    $own = $this->cockpit->lookout->look($rae, $long);
+    self::assertSame([['demo'], [], ['one'], ['demo']], $of($own));
+    self::assertStringNotContainsString('Elsewhere', (string) json_encode($own));
+    self::assertStringNotContainsString('Which way round?', (string) json_encode($own));
+    // Named, the other project is as one that is not there: an empty look.
+    self::assertSame([[], [], [], []], $of($this->cockpit->lookout->look($rae, $long, 'other')));
+    self::assertSame($of($this->cockpit->lookout->look($rae, $long, 'nowhere')), $of($this->cockpit->lookout->look($rae, $long, 'other')));
+    // In no project, a person's look is empty.
+    $none = $this->cockpit->lookout->look($kit, $long);
+    self::assertSame([[], [], [], []], $of($none));
+    self::assertSame([], $none['needs_you']);
+
+    // Let in, it is in their look from then on.
+    $this->cockpit->members->add($this->cockpit->projects->entity($other), $rae, new Operator());
+    self::assertSame([['demo', 'other'], ['other'], ['one', 'elsewhere'], ['demo', 'other']], $of($this->cockpit->lookout->look($rae, $long)));
   }
 
   /**

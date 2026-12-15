@@ -3,8 +3,8 @@
 {% import '_ui.html.twig' as ui %}
 {% set here = path('cockpit_session', {id: session.id}) %}
 {% block title %}{{ session.title }}{% endblock %}
-{% block subtitle %}{{ ui.session_state(session) }} <a href="{{ path('cockpit_agent', {name: session.seat.name}) }}">{{ session.seat.name }}</a>{% if session.ticketKey %} on <a class="mono" href="{{ path('cockpit_ticket', {project: session.project.slug, key: session.ticketKey}) }}">{{ session.ticketKey }}</a>{% endif %} · {{ session.project.name }}{% endblock %}
-{% block crumbs %}<a href="{{ path('cockpit_agents') }}">Agents</a><a href="{{ path('cockpit_agent', {name: session.seat.name}) }}">{{ session.seat.name }}</a><span>Session {{ session.id }}</span>{% endblock %}
+{% block subtitle %}{{ ui.session_state(session) }} {{ ui.seat(session.seat) }}{% if session.ticketKey %} on <a class="mono" href="{{ path('cockpit_ticket', {project: session.project.slug, key: session.ticketKey}) }}">{{ session.ticketKey }}</a>{% endif %} · {{ session.project.name }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_agents') }}">Agents</a>{% if cockpit_sees(session.seat) %}<a href="{{ path('cockpit_agent', {name: session.seat.name}) }}">{{ session.seat.name }}</a>{% else %}<span>{{ session.seat.name }}</span>{% endif %}<span>Session {{ session.id }}</span>{% endblock %}
 {% block actions %}
   {% if session.isOpen %}
     {% if session.status != 'paused' %}

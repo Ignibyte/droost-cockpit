@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Web\Panel;
 use Droost\Cockpit\Domain\Tickets;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Web\Workbench;
 use Twig\Environment;
 
 /**
@@ -17,6 +18,7 @@ final class ActivityPanel implements DashboardPanelInterface {
   public function __construct(
     private readonly Environment $twig,
     private readonly Tickets $tickets,
+    private readonly Workbench $workbench,
   ) {}
 
   /**
@@ -44,7 +46,7 @@ final class ActivityPanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function render(?Project $project): string {
-    return $this->twig->render('panel/activity.html.twig', ['entries' => $this->tickets->activity($project?->id, 12)]);
+    return $this->twig->render('panel/activity.html.twig', ['entries' => $this->tickets->activity($project === NULL ? $this->workbench->ids() : $project->id, 12)]);
   }
 
 }

@@ -22,7 +22,7 @@ final class QueuePagesTest extends CockpitTestCase {
    */
   private function scene(): array {
     $project = $this->project();
-    $person = $this->person();
+    $person = $this->member();
     $token = $this->token('agent', Seat::AGENT, $project);
     $this->cockpit->tickets->create($project, 'First', 'feature', self::TEXT);
     $this->cockpit->tickets->create($project, 'Second', 'feature', self::TEXT);

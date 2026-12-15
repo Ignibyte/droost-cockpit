@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * What happened lately: to tickets, in runs, and to people's passwords.
+ * What happened lately: to tickets, in runs, and to the people who sign in.
  */
 final class ActivityController extends WebController {
 
@@ -18,20 +18,23 @@ final class ActivityController extends WebController {
    */
   #[Route('/activity', name: 'cockpit_activity', methods: ['GET'])]
   public function index(Request $request): Response {
-    $slug = trim((string) $request->query->get('project'));
-    $project = $slug === '' ? NULL : $this->cockpit->projects->find($slug);
     $asked = $request->query->get('log');
     $log = in_array($asked, ['runs', 'people'], TRUE) ? $asked : 'tickets';
-    if ($log === 'people') {
-      // A person is of no project.
-      $project = NULL;
+    // A project that is not the person's is read as none named, and none
+    // named means theirs. The People log is not kept to one project.
+    $slug = strtolower(trim((string) $request->query->get('project')));
+    $mine = $this->workbench->projects();
+    $project = NULL;
+    foreach ($log === 'people' ? [] : $mine as $one) {
+      $project = $one->slug === $slug ? $one : $project;
     }
+    $of = $project === NULL ? $this->workbench->ids() : [$project->id];
     return $this->render('activity/index.html.twig', [
       'in' => $project,
       'log' => $log,
-      'entries' => $log === 'tickets' ? $this->cockpit->tickets->activity($project?->id, 150) : [],
-      'events' => $log === 'runs' ? $this->cockpit->runs->latestEvents($project?->id, 150) : [],
-      'people' => $log === 'people' ? $this->cockpit->people->activity(150) : [],
+      'entries' => $log === 'tickets' ? $this->cockpit->tickets->activity($of, 150) : [],
+      'events' => $log === 'runs' ? $this->cockpit->runs->latestEvents($of, 150) : [],
+      'people' => $log === 'people' ? $this->cockpit->people->activity(150, $of) : [],
     ]);
   }
 

@@ -60,8 +60,9 @@ final class DashboardController extends WebController {
    */
   #[Route('/switch', name: 'cockpit_switch', methods: ['POST'])]
   public function switch(Request $request): Response {
+    $project = $this->theirs(self::field($request, 'project'));
     $this->fromOurForm($request, 'switch');
-    $project = $this->project(self::field($request, 'project'));
+    $this->workbench->remember($project);
     return $this->redirectToRoute('cockpit_tickets', ['project' => $project->slug], Response::HTTP_SEE_OTHER);
   }
 

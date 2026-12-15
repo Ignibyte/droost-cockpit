@@ -184,4 +184,153 @@ final class Demo {
     return ['project' => $project, 'person' => $person, 'desk' => $desk, 'agent' => $agent, 'token' => $made['token']];
   }
 
+  /**
+   * Words of the second project that no other part of the demo holds.
+   *
+   * Lower case. A page that holds one of them shows something of the second
+   * project: its name, a ticket, a question, an entry, a document, a spec,
+   * an answer on record, a seat or what a session said.
+   */
+  public const SECOND_WORDS = [
+    'quayside',
+    'kiosk',
+    'mooring',
+    'moor-',
+    'shutter',
+    'berth',
+    'laminat',
+    'harbourmaster',
+    'waterproof',
+    'thermal',
+    'restock',
+    'regatta',
+    'slipway',
+    'first light',
+    'dunking',
+  ];
+
+  /**
+   * Adds a second project, with words of its own in every corner.
+   *
+   * For tests of who sees what: a person who is not in it must find none
+   * of SECOND_WORDS on any page. Its tickets are MOOR-<n>, so that even a
+   * ticket's id is its own.
+   *
+   * @param \Droost\Cockpit\Cockpit $cockpit
+   *   The cockpit, with the demo in it.
+   * @param \Droost\Cockpit\Entity\User $by
+   *   An admin, who files and answers in it.
+   *
+   * @return array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, document: string, question: int, session: int, request: int, answered: int, answer: int}
+   *   The project and one of each thing in it: its agent's seat and token,
+   *   a ticket, a run, a spec, an entry, a document, a run's open question,
+   *   a session, its open request, a request answered from the record, and
+   *   the answer on record.
+   */
+  public static function second(Cockpit $cockpit, User $by): array {
+    $cockpit->projects->create('quayside', 'Quayside Kiosk', 'Sells the mooring passes by the slipway.', 'git@example.test:quayside/kiosk.git', 'MOOR');
+    $project = $cockpit->projects->id('quayside');
+    $entity = $cockpit->projects->entity($project);
+    $made = $cockpit->seats->create('kiosk-agent', Seat::AGENT, $project, 'claude-code');
+    $seat = $made['seat'];
+
+    $cockpit->specs->save($project, '', 'Mooring pass layout', "## What\n\nThe passes are laminated at the kiosk, one to a berth.", $by, 'First draft');
+    $cockpit->tickets->create($project, 'Print the mooring passes', 'feature', 'All passes carry their berth and are ready before the regatta.', $by);
+    $cockpit->tickets->create($project, 'Kiosk shutters stick', 'bug', 'The left shutter jams.', $seat);
+    $cockpit->tickets->linkSpec($project, 'MOOR-1', $cockpit->specs->entity($project, 'mooring-pass-layout'), $by);
+    $cockpit->tickets->move($project, 'MOOR-1', 'ready', $by, 'Before the regatta.');
+    $cockpit->tickets->move($project, 'MOOR-2', 'ready', $by);
+    $cockpit->tickets->assign($project, 'MOOR-1', $seat, $by);
+    $cockpit->tickets->comment($project, 'MOOR-1', 'Use the harbourmaster stamp on all passes.', $by);
+
+    $recorded = $cockpit->answers->save($entity, 'Which printer does the kiosk use?', 'The thermal one', $by);
+    $opened = $cockpit->sessions->open($seat, [
+      'ticket' => 'MOOR-1',
+      'title' => 'MOOR-1 Print the mooring passes',
+      'cwd' => '/work/kiosk',
+      'host' => 'kiosk.local',
+    ]);
+    $session = is_int($opened['id']) ? $opened['id'] : 0;
+    $answered = $cockpit->sessions->request($seat, $session, [
+      'kind' => 'question',
+      'questions' => [['question' => 'Which printer does the kiosk use?']],
+    ]);
+    $request = $cockpit->sessions->request($seat, $session, [
+      'kind' => 'question',
+      'questions' => [
+        [
+          'question' => 'May I restock the kiosk till?',
+          'options' => [['label' => 'Restock it'], ['label' => 'Leave the till']],
+        ],
+      ],
+    ]);
+    $cockpit->sessions->sync($seat, $session, [
+      'status' => 'waiting',
+      'last_text' => 'Feeding the laminator.',
+      'journal' => [
+        [
+          'kind' => 'progress',
+          'at' => gmdate('Y-m-d\TH:i:s\Z'),
+          'plain' => 'The passes print. The laminator is next.',
+        ],
+      ],
+    ]);
+
+    $at = gmdate('Y-m-d\TH:i:s+00:00', time() - 600);
+    $event = static fn (int $seq, string $type, array $payload): array => [
+      'schema' => 'droost.run-event/1',
+      'event_id' => substr(hash('sha256', 'run-5d1e8a7c3b90:' . $seq), 0, 32),
+      'seq' => $seq,
+      'run_id' => 'run-5d1e8a7c3b90',
+      'work_item_id' => 'MOOR-1',
+      'at' => $at,
+      'type' => $type,
+      'payload' => $payload,
+    ];
+    $cockpit->runs->ingest($project, $seat, [
+      $event(1, 'run.started', ['preset' => 'feature', 'mode' => 'interactive']),
+      $event(2, 'phase.began', ['phase' => 'plan']),
+      $event(3, 'question.asked', [
+        'question_id' => 'q-berth',
+        'question' => [
+          'question' => 'Should the pass show the berth number?',
+          'options' => ['Berth shown', 'Berth left off'],
+        ],
+      ]),
+    ]);
+    $question = $cockpit->runs->questionEntities($project, 'open')[0]->id;
+    $cockpit->seats->report($seat, 'working', 'MOOR-1, at the laminator', ['host' => 'kiosk.local']);
+
+    $entry = $cockpit->knowledge->add($project, 'decision', 'Passes are waterproof', 'Decided with the harbourmaster: all passes survive a dunking.', 'passes', 'Chad');
+    $cockpit->knowledge->putDocument($project, 'KIOSK.md', "# Quayside Kiosk\n\nThe kiosk opens at first light and sells passes.\n");
+    $cockpit->tickets->putDiff($project, 'MOOR-1', implode("\n", [
+      'diff --git a/kiosk_passes.module b/kiosk_passes.module',
+      'index 3f1a2b4..9c8d7e6 100644',
+      '--- a/kiosk_passes.module',
+      '+++ b/kiosk_passes.module',
+      '@@ -1,2 +1,3 @@',
+      ' <?php',
+      '+// Prints the berth.',
+      ' ',
+      '',
+    ]), 'main', 'b2c3d4e', $seat);
+
+    return [
+      'project' => $project,
+      'slug' => 'quayside',
+      'seat' => $seat,
+      'token' => $made['token'],
+      'ticket' => 'MOOR-1',
+      'run' => 'run-5d1e8a7c3b90',
+      'spec' => 'mooring-pass-layout',
+      'entry' => is_int($entry['id']) ? $entry['id'] : 0,
+      'document' => 'KIOSK.md',
+      'question' => $question,
+      'session' => $session,
+      'request' => is_int($request['id']) ? $request['id'] : 0,
+      'answered' => is_int($answered['id']) ? $answered['id'] : 0,
+      'answer' => $recorded->id,
+    ];
+  }
+
 }

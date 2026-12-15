@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Domain\Schema;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\User;
@@ -104,12 +105,45 @@ abstract class CockpitTestCase extends WebTestCase {
   }
 
   /**
-   * A person who signs in to the pages.
+   * Every row of every table, to tell whether a request changed anything.
    */
-  protected function person(string $username = 'chad', string $name = 'Chad'): User {
+  protected function everything(): string {
+    $connection = $this->cockpit->unit->em->getConnection();
+    $held = [];
+    foreach ($connection->fetchFirstColumn('SHOW TABLES') as $table) {
+      $name = self::words($table);
+      $held[$name] = $connection->fetchAllAssociative('SELECT * FROM `' . $name . '` ORDER BY 1');
+    }
+    return hash('sha256', (string) json_encode($held));
+  }
+
+  /**
+   * Several values of one array, by their keys, in the order asked for.
+   *
+   * @return list<mixed>
+   *   The value under each key; NULL where there is none.
+   */
+  protected static function pick(mixed $from, string ...$keys): array {
+    return array_map(static fn (string $key): mixed => self::dig($from, $key), array_values($keys));
+  }
+
+  /**
+   * A person who signs in to the pages: in no project, unless an admin.
+   */
+  protected function person(string $username = 'chad', string $name = 'Chad', bool $admin = FALSE): User {
     $user = new User($username, $name);
+    $user->roles = $admin ? ['ROLE_ADMIN'] : [];
     $this->cockpit->unit->em->persist($user);
     $this->cockpit->unit->em->flush();
+    return $user;
+  }
+
+  /**
+   * A person who is no admin and is in a project, let in by the operator.
+   */
+  protected function member(string $username = 'chad', string $name = 'Chad', string $project = 'demo'): User {
+    $user = $this->person($username, $name);
+    $this->cockpit->members->add($this->cockpit->projects->bySlug($project), $user, new Operator());
     return $user;
   }
 

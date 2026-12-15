@@ -103,7 +103,7 @@
             </select>
             <button class="btn" type="submit">Hand over</button>
           </form>
-          {% if ticket.assignee %}<div class="muted">{{ ui.health(ticket.assignee) }} <a href="{{ path('cockpit_agent', {name: ticket.assignee.name}) }}">{{ ticket.assignee.name }}</a> since {{ ticket.claimedAt|ago }}</div>{% endif %}
+          {% if ticket.assignee %}<div class="muted">{{ ui.health(ticket.assignee) }} {{ ui.seat(ticket.assignee) }} since {{ ticket.claimedAt|ago }}</div>{% endif %}
         </div>
       </div>
 

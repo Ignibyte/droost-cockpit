@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Domain\Queue;
+use Droost\Cockpit\Entity\Membership;
+use Droost\Cockpit\Entity\User;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -16,12 +18,12 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class ProjectController extends WebController {
 
   /**
-   * Every project.
+   * The projects the person is in; every project, for an admin.
    */
   #[Route('/projects', name: 'cockpit_projects', methods: ['GET'])]
   public function index(): Response {
     $projects = [];
-    foreach ($this->cockpit->projects->all() as $project) {
+    foreach ($this->workbench->projects() as $project) {
       $projects[] = ['project' => $project, 'counts' => $this->cockpit->projects->counts($project)];
     }
     return $this->render('project/index.html.twig', ['projects' => $projects]);
@@ -45,13 +47,19 @@ final class ProjectController extends WebController {
   }
 
   /**
-   * One project: what it is, its facts, its documents, its seats.
+   * One project: what it is, its facts, its documents, its seats, its people.
    */
   #[Route('/p/{project}', name: 'cockpit_project', methods: ['GET'])]
   public function show(string $project): Response {
     $in = $this->project($project);
+    $members = $this->cockpit->members->of($in);
+    $listed = array_map(static fn (Membership $membership): int => $membership->user->id, $members);
     return $this->render('project/show.html.twig', [
       'project' => $in,
+      'members' => $members,
+      'admins' => $this->cockpit->members->admins(),
+      // Whom an admin can still let in: an admin is in already.
+      'outside' => array_values(array_filter($this->cockpit->people->all(), static fn (User $person): bool => !$person->isAdmin() && !in_array($person->id, $listed, TRUE))),
       'counts' => $this->cockpit->projects->counts($in),
       'documents' => $this->cockpit->knowledge->documentEntities($in->id),
       'seats' => array_values(array_filter($this->cockpit->seats->all($in->id), static fn ($seat): bool => $seat->project !== NULL)),
@@ -75,6 +83,40 @@ final class ProjectController extends WebController {
       $default ? 'Agents are told the cockpit\'s own words again.' : 'Saved. The next ticket an agent starts is given these words.',
     );
     return $this->redirectToRoute('cockpit_project', ['project' => $in->slug, '_fragment' => 'first-prompt'], Response::HTTP_SEE_OTHER);
+  }
+
+  /**
+   * Lets a person into the project. An admin's.
+   */
+  #[Route('/p/{project}/members/add', name: 'cockpit_project_member_add', methods: ['POST'])]
+  public function memberAdd(Request $request, string $project): Response {
+    // The project first: to whoever is not in it, it is not there. Then
+    // the admin, which says nothing of a project.
+    $in = $this->project($project);
+    $this->denyAccessUnlessGranted('ROLE_ADMIN');
+    $this->fromOurForm($request, 'members');
+    $username = trim(self::field($request, 'person'));
+    $this->attempt(
+      fn () => $this->cockpit->members->add($in, $this->cockpit->people->entity($username), $this->person()),
+      sprintf('%s is in %s now. Its pages open for them at their next click.', $username, $in->name),
+    );
+    return $this->redirectToRoute('cockpit_project', ['project' => $in->slug, '_fragment' => 'members'], Response::HTTP_SEE_OTHER);
+  }
+
+  /**
+   * Takes a person out of the project. An admin's.
+   */
+  #[Route('/p/{project}/members/remove', name: 'cockpit_project_member_remove', methods: ['POST'])]
+  public function memberRemove(Request $request, string $project): Response {
+    $in = $this->project($project);
+    $this->denyAccessUnlessGranted('ROLE_ADMIN');
+    $this->fromOurForm($request, 'members');
+    $username = trim(self::field($request, 'person'));
+    $this->attempt(
+      fn () => $this->cockpit->members->remove($in, $this->cockpit->people->entity($username), $this->person()),
+      sprintf('%s is taken out of %s. Its pages are not there for them from their next click.', $username, $in->name),
+    );
+    return $this->redirectToRoute('cockpit_project', ['project' => $in->slug, '_fragment' => 'members'], Response::HTTP_SEE_OTHER);
   }
 
   /**

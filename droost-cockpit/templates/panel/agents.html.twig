@@ -21,6 +21,6 @@
       </tbody>
     </table>
   {% else %}
-    <div class="card__body">{{ ui.empty('No seat yet.', 'An agent or a desktop app needs a seat to talk to the cockpit.') }}</div>
+    <div class="card__body">{{ is_granted('ROLE_ADMIN') ? ui.empty('No seat yet.', 'An agent or a desktop app needs a seat to talk to the cockpit.') : ui.empty('No seat in your projects.') }}</div>
   {% endif %}
 </div>

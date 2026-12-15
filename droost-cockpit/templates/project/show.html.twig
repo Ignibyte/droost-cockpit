@@ -70,6 +70,44 @@
           <div class="form__actions"><button class="btn" type="submit">Save</button></div>
         </form>
       </div>
+      <div class="card" id="members">
+        <div class="card__header"><div class="card__title">Who is in it</div></div>
+        <div class="card__body stack">
+          {% for member in members %}
+            <div class="row member">
+              <div>
+                <div>{{ member.user.actorName }} <span class="muted">signs in as</span> <span class="mono">{{ member.user.username }}</span>{% if member.user.isAdmin %} <span class="badge badge--muted">admin</span>{% endif %}</div>
+                <div class="muted">let in by {{ member.addedBy }}, <span title="{{ member.addedAt|when }}">{{ member.addedAt|ago }}</span></div>
+              </div>
+              {% if is_granted('ROLE_ADMIN') %}
+                <span class="spacer"></span>
+                <form method="post" action="{{ path('cockpit_project_member_remove', {project: project.slug}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('members') }}">
+                  <input type="hidden" name="person" value="{{ member.user.username }}">
+                  <button class="btn btn--small" type="submit" data-confirm="Take {{ member.user.actorName }} ({{ member.user.username }}) out of {{ project.name }}?{{ member.user.isAdmin ? ' As an admin they still see it.' : ' Its pages are not there for them from then on.' }}">Take out</button>
+                </form>
+              {% endif %}
+            </div>
+          {% else %}
+            <p class="muted">Nobody was let in yet.</p>
+          {% endfor %}
+          <p class="muted" id="members-admins">{% if admins %}An admin is in every project: {% for admin in admins %}{{ admin.actorName }}{{ not loop.last ? ', ' }}{% endfor %}.{% else %}An admin is in every project. The cockpit has none yet.{% endif %}</p>
+          {% if is_granted('ROLE_ADMIN') %}
+            {% if outside %}
+              <form class="form form--inline" method="post" action="{{ path('cockpit_project_member_add', {project: project.slug}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('members') }}">
+                <label class="visually-hidden" for="member-person">Person</label>
+                <select class="select" id="member-person" name="person">
+                  {% for person in outside %}<option value="{{ person.username }}">{{ person.actorName }} ({{ person.username }})</option>{% endfor %}
+                </select>
+                <button class="btn" type="submit">Let in</button>
+              </form>
+            {% else %}
+              <p class="muted">Everyone who can sign in is in it. A person is added on the host: <code class="nowrap">cockpit user:add</code>.</p>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
       <div class="card">
         <div class="card__header"><div class="card__title">Its seats</div></div>
         <div class="card__body stack">

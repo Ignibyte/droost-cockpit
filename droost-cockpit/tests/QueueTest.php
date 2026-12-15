@@ -160,7 +160,7 @@ final class QueueTest extends CockpitTestCase {
     self::assertNull($none);
     self::assertStringContainsString('3 ready tickets may not start yet', $why);
 
-    $this->cockpit->specs->mark($id, 'footer', 'approved', $this->person());
+    $this->cockpit->specs->mark($id, 'footer', 'approved', $this->member());
     self::assertSame('TICKET-3', $this->next($scene['two'])[0], 'approved, its spec lets it start');
     self::assertFalse($this->cockpit->queue->passes($this->cockpit->tickets->entity($id, 'TICKET-2')), 'what it waits on is in progress, not done');
   }
@@ -197,7 +197,7 @@ final class QueueTest extends CockpitTestCase {
     $this->cockpit->tickets->move($id, 'TICKET-1', 'in_progress', $scene['desk']);
     $this->cockpit->tickets->move($id, 'TICKET-1', 'review', $scene['desk']);
     self::assertFalse($this->cockpit->queue->passes($this->cockpit->tickets->entity($id, 'TICKET-2')));
-    $this->cockpit->tickets->move($id, 'TICKET-1', 'done', $this->person());
+    $this->cockpit->tickets->move($id, 'TICKET-1', 'done', $this->member());
     self::assertTrue($this->cockpit->queue->passes($this->cockpit->tickets->entity($id, 'TICKET-2')), 'done, it holds nothing up');
   }
 

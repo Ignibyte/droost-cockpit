@@ -20,13 +20,16 @@ final class CoreNav implements NavProviderInterface {
     private readonly Runs $runs,
     private readonly Sessions $sessions,
     private readonly Security $security,
+    private readonly Workbench $workbench,
   ) {}
 
   /**
    * {@inheritdoc}
    */
   public function items(?Project $project): iterable {
-    $open = count($this->sessions->waiting()) + count($this->runs->questionEntities(NULL, 'open'));
+    // What waits in the person's projects, and in no other.
+    $mine = $this->workbench->ids();
+    $open = count($this->sessions->waiting($mine)) + count($this->runs->questionEntities($mine, 'open'));
     yield new NavItem('Dashboard', 'cockpit_dashboard', [], 'dashboard', '', 0);
     yield new NavItem('Questions', 'cockpit_questions', [], 'questions', '', 10, $open > 0 ? $open : NULL, 'cockpit_question');
     yield new NavItem('Agents', 'cockpit_agents', [], 'agents', '', 20, NULL, 'cockpit_agent');

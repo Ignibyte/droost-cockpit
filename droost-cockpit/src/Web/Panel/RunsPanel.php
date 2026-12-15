@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Web\Panel;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Web\Workbench;
 use Twig\Environment;
 
 /**
@@ -17,6 +18,7 @@ final class RunsPanel implements DashboardPanelInterface {
   public function __construct(
     private readonly Environment $twig,
     private readonly Runs $runs,
+    private readonly Workbench $workbench,
   ) {}
 
   /**
@@ -44,7 +46,7 @@ final class RunsPanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function render(?Project $project): string {
-    return $this->twig->render('panel/runs.html.twig', ['runs' => $this->runs->entities($project?->id, 'active', NULL, 20)]);
+    return $this->twig->render('panel/runs.html.twig', ['runs' => $this->runs->entities($project === NULL ? $this->workbench->ids() : $project->id, 'active', NULL, 20)]);
   }
 
 }

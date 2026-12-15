@@ -460,8 +460,8 @@ final class Sessions {
   /**
    * Sessions, the latest first.
    *
-   * @param int|null $projectId
-   *   One project, or NULL for every project.
+   * @param int|list<int>|null $projectId
+   *   One project, or some (none finds nothing), or NULL for every project.
    * @param bool $openOnly
    *   Only the ones that have not ended.
    * @param \Droost\Cockpit\Entity\Seat|null $seat
@@ -474,14 +474,17 @@ final class Sessions {
    * @return list<\Droost\Cockpit\Entity\AgentSession>
    *   The sessions.
    */
-  public function entities(?int $projectId, bool $openOnly = FALSE, ?Seat $seat = NULL, ?string $ticket = NULL, int $limit = 100): array {
+  public function entities(int|array|null $projectId, bool $openOnly = FALSE, ?Seat $seat = NULL, ?string $ticket = NULL, int $limit = 100): array {
+    if ($projectId === []) {
+      return [];
+    }
     $query = $this->unit->em->createQueryBuilder()
       ->select('s')
       ->from(AgentSession::class, 's')
       ->orderBy('s.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projectId !== NULL) {
-      $query->andWhere('s.project = :project')->setParameter('project', $projectId);
+      $query->andWhere('s.project IN (:projects)')->setParameter('projects', (array) $projectId);
     }
     if ($openOnly) {
       $query->andWhere('s.status IN (:open)')->setParameter('open', AgentSession::OPEN);
@@ -498,13 +501,16 @@ final class Sessions {
   /**
    * The requests waiting on a person, the oldest first.
    *
-   * @param int|null $projectId
-   *   One project, or NULL for every project.
+   * @param int|list<int>|null $projectId
+   *   One project, or some (none finds nothing), or NULL for every project.
    *
    * @return list<\Droost\Cockpit\Entity\SessionRequest>
    *   The requests.
    */
-  public function waiting(?int $projectId = NULL): array {
+  public function waiting(int|array|null $projectId = NULL): array {
+    if ($projectId === []) {
+      return [];
+    }
     $query = $this->unit->em->createQueryBuilder()
       ->select('r', 's')
       ->from(SessionRequest::class, 'r')
@@ -512,7 +518,7 @@ final class Sessions {
       ->where("r.status = 'open'")
       ->orderBy('r.id', 'ASC');
     if ($projectId !== NULL) {
-      $query->andWhere('s.project = :project')->setParameter('project', $projectId);
+      $query->andWhere('s.project IN (:projects)')->setParameter('projects', (array) $projectId);
     }
     return $query->getQuery()->getResult();
   }

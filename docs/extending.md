@@ -205,6 +205,29 @@ project, and form checking; extend `base.html.twig` in its template to get
 the shell. A path under `/` needs a person signed in, by the cockpit's
 `access_control`.
 
+**Who sees which project.** A person sees the projects they are let into,
+and an admin every project. An extension has that rule without code of its
+own, when it asks the cockpit and not the database:
+
+| It asks | It is given |
+|---|---|
+| `WebController::project($slug)` in a page of its own | the project, or a 404 when the person is not in it: the same answer as for a project that is not there. Call it before anything else, a form's check included |
+| `WebController::theirs($slug)` | the same, without making the project the one the person looks at |
+| `WebController::within($project, 'No … .')` | for a thing reached by its number: a 404 with those words when its project is not the person's |
+| `Droost\Cockpit\Web\Workbench::projects()`, `ids()` | the projects the person may use, or their ids; none for a person who is in none |
+| `Workbench::project()` | the project they look at, which is one of theirs, or `NULL` |
+| `cockpit_projects()` and `cockpit_project()` in Twig | the same two |
+| the `?Project` handed to `NavProviderInterface::items()` | a project the person may use, or `NULL` |
+| `DashboardPanelInterface::render(NULL)` | `NULL` still means every project: ask `Workbench::projects()` which those are |
+| `$actor->mayUse($projectId)` on an `ActorInterface` | whether that person or seat may use the project: the rule itself |
+| `cockpit_sees(seat)` in Twig, `Workbench::sees($seat)` | whether the person is shown the seat: an admin every seat, anyone else the seats of their projects |
+
+What an extension reads by itself is not filtered. `Projects::all()`,
+`Tickets::entities()` and a Doctrine query answer for every project,
+whoever is signed in: a page or a panel that reads that way narrows it to
+`Workbench::ids()` itself. A `TicketPanelInterface` panel is shown on a
+ticket's page, which only someone in its project opens.
+
 ## Read and change things
 
 Ask for the cockpit's services in a constructor, by class:
@@ -216,6 +239,8 @@ Ask for the cockpit's services in a constructor, by class:
 | `Specs` | specs and their revisions |
 | `Knowledge` | entries and the projects' documents |
 | `Seats`, `Projects` | the seats and the projects |
+| `Members` | who is in a project: `of()`, `add()` and `remove()` (an admin's or the operator's, each an entry in the People log), `projects($actor)` and `ids($actor)` for what an actor may use, `sees()` and `seats()` for the seats they are shown |
+| `People` | the people who sign in, their passwords, and the People log |
 | `Health` | how a seat is |
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |
@@ -224,7 +249,9 @@ Ask for the cockpit's services in a constructor, by class:
 Change things through these services and not by writing to the entities:
 the rules (who may move a ticket, that a ticket's log is never rewritten,
 that a move is one of the table's) are in the services, and so are the
-events. Reading through Doctrine (`EntityManagerInterface`, the entities in
+events. `Tickets` and `Specs` refuse an actor who may not use the project,
+as if the project were not there; hand them the person signed in
+(`WebController::person()`) and the rule holds for your page too. Reading through Doctrine (`EntityManagerInterface`, the entities in
 `Droost\Cockpit\Entity`) is fine.
 
 **Data of its own.** A bundle maps its own entities and ships its own
@@ -236,6 +263,7 @@ Doctrine migrations; they may refer to the cockpit's entities. A class in
 The cockpit's rules themselves: an agent's seat never moves a ticket, never
 answers for a person and never puts an answer on record; `done` is never a
 run's; a question the workflow asks is never answered from the record; a
-seat sees only its project. An extension adds rules
+seat sees only its project; a person sees only the projects they are in,
+and only an admin says who is in one. An extension adds rules
 (`TicketMoving`) and cannot take these away, short of replacing a service,
 which is then no longer this cockpit.

@@ -17,11 +17,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class AgentController extends WebController {
 
   /**
-   * Every seat, with its health.
+   * The seats the person is shown, each with its health.
    */
   #[Route('/agents', name: 'cockpit_agents', methods: ['GET'])]
   public function index(): Response {
-    return $this->render('agent/index.html.twig', ['seats' => $this->cockpit->seats->all()]);
+    return $this->render('agent/index.html.twig', ['seats' => $this->workbench->seats()]);
   }
 
   /**
@@ -62,7 +62,7 @@ final class AgentController extends WebController {
     $seat = $this->seat($name);
     return $this->render('agent/show.html.twig', [
       'seat' => $seat,
-      'holding' => $this->cockpit->seats->holding($seat),
+      'holding' => $this->workbench->theirs($this->cockpit->seats->holding($seat)),
       'sessions' => $this->cockpit->sessions->entities($seat->projectId(), FALSE, $seat, NULL, 15),
       'runs' => array_values(array_filter($this->cockpit->runs->entities($seat->projectId(), NULL, NULL, 200), static fn ($run): bool => $run->seat?->id === $seat->id)),
       'activity' => $this->cockpit->tickets->activity($seat->projectId(), 40, $seat),
@@ -97,10 +97,12 @@ final class AgentController extends WebController {
 
   /**
    * A seat by its name, or the page's "not found".
+   *
+   * A seat the person is not shown is answered as one that is not there.
    */
   private function seat(string $name): Seat {
     $seat = $this->cockpit->seats->byName($name);
-    if ($seat === NULL) {
+    if ($seat === NULL || !$this->workbench->sees($seat)) {
       throw new NotFoundHttpException(sprintf('No seat named %s.', $name));
     }
     return $seat;

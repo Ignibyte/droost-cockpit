@@ -35,7 +35,9 @@ interface DashboardPanelInterface {
    * The panel's HTML, or NULL when it has nothing to show now.
    *
    * @param \Droost\Cockpit\Entity\Project|null $project
-   *   One project's dashboard, or NULL for the cockpit's.
+   *   One project's dashboard, or NULL for the cockpit's. For the cockpit's,
+   *   a panel shows the projects the person may use and no other:
+   *   Workbench::projects() gives them, and Workbench::ids() their ids.
    */
   public function render(?Project $project): ?string;
 

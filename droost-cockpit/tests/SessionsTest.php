@@ -54,7 +54,7 @@ final class SessionsTest extends CockpitTestCase {
    */
   public function testPersonsAnswerReachesSupervisor(): void {
     $scene = $this->scene();
-    $person = $this->person();
+    $person = $this->member();
     $token = $scene['token'];
 
     [$status, $opened] = $this->api($token, 'POST', '/sessions', [
@@ -139,7 +139,7 @@ final class SessionsTest extends CockpitTestCase {
     $answered = $strict->answer($request, [
       'decision' => 'deny',
       'message' => 'Not on the shared database.',
-    ], $this->person());
+    ], $this->member());
     self::assertSame(['deny', 'Not on the shared database.', TRUE], [
       $answered['decision'],
       $answered['message'],
@@ -152,7 +152,7 @@ final class SessionsTest extends CockpitTestCase {
     ]);
 
     try {
-      $this->cockpit->sessions->answer($request, ['decision' => 'allow'], $this->person('second', 'Second'));
+      $this->cockpit->sessions->answer($request, ['decision' => 'allow'], $this->member('second', 'Second'));
       self::fail('a request is answered once');
     }
     catch (CockpitError $refused) {
@@ -190,7 +190,7 @@ final class SessionsTest extends CockpitTestCase {
    */
   public function testCommandsWaitForSupervisor(): void {
     $scene = $this->scene();
-    $person = $this->person();
+    $person = $this->member();
     $token = $scene['token'];
     [, $opened] = $this->api($token, 'POST', '/sessions', ['ticket' => 'TICKET-1']);
     $id = self::whole(self::dig($opened, 'session', 'id'));
@@ -321,7 +321,7 @@ final class SessionsTest extends CockpitTestCase {
       ],
       ],
     ]);
-    $this->browser->loginUser($this->person());
+    $this->browser->loginUser($this->member());
 
     $this->browser->request('GET', '/questions');
     self::assertSelectorTextContains('.question', 'Approve this plan?');

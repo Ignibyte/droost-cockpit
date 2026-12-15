@@ -14,7 +14,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  *
  * A password is kept only as its hash. Each one that is changed, reset or
  * set is an entry in the people's log, which says who did it and to whom
- * and never holds the password.
+ * and never holds the password. The same log holds who was let into a
+ * project and taken out of one (Members).
  */
 final class People {
 
@@ -68,7 +69,7 @@ final class People {
    *   The new password. It is answered this once and kept only as its hash.
    */
   public function reset(string $username, ActorInterface $by): string {
-    if ($by instanceof User && !in_array('ROLE_ADMIN', $by->roles, TRUE)) {
+    if ($by instanceof User && !$by->isAdmin()) {
       throw CockpitError::forbidden('only an admin resets a password.');
     }
     $person = $this->entity($username);
@@ -138,12 +139,26 @@ final class People {
    *
    * @param int $limit
    *   At most this many.
+   * @param list<int>|null $projects
+   *   The projects of whoever reads: the entries of no project and of these
+   *   are given, since an entry of a project names it. NULL for every entry.
    *
    * @return list<\Droost\Cockpit\Entity\PersonLog>
    *   The entries.
    */
-  public function activity(int $limit = 50): array {
-    return $this->unit->em->getRepository(PersonLog::class)->findBy([], ['id' => 'DESC'], max(1, min(500, $limit)));
+  public function activity(int $limit = 50, ?array $projects = NULL): array {
+    $query = $this->unit->em->createQueryBuilder()
+      ->select('l')
+      ->from(PersonLog::class, 'l')
+      ->orderBy('l.id', 'DESC')
+      ->setMaxResults(max(1, min(500, $limit)));
+    if ($projects === []) {
+      $query->andWhere('l.project IS NULL');
+    }
+    elseif ($projects !== NULL) {
+      $query->andWhere('l.project IS NULL OR l.project IN (:projects)')->setParameter('projects', $projects);
+    }
+    return $query->getQuery()->getResult();
   }
 
   /**

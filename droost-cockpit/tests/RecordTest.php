@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\SessionEntry;
 
@@ -26,7 +27,7 @@ final class RecordTest extends CockpitTestCase {
     $project = $this->project();
     $seat = $this->agent($project);
     $desk = $this->manager();
-    $person = $this->person();
+    $person = $this->member();
     $this->cockpit->tickets->create($project, 'Add the news page', 'feature', 'A page that lists the news, newest first.');
     $this->cockpit->tickets->move($project, 'TICKET-1', 'ready', $person);
     $given = $this->cockpit->queue->next($seat, ['session' => ['cwd' => '/work/site']]);
@@ -147,6 +148,7 @@ final class RecordTest extends CockpitTestCase {
 
     self::assertSame('answered', $this->ask($seat, $id, self::ASKED, [])['status'], 'with no options, the words alone decide');
     $other = $this->project('other');
+    $this->cockpit->members->add($this->cockpit->projects->entity($other), $person, new Operator());
     $this->cockpit->tickets->create($other, 'Elsewhere', 'feature', 'A page that lists the news, newest first.');
     $this->cockpit->tickets->move($other, 'TICKET-1', 'ready', $person);
     $given = $this->cockpit->queue->next($this->agent($other, 'other-agent'), ['session' => ['cwd' => '/work/other']]);

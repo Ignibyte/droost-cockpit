@@ -121,7 +121,7 @@ final class RunnerTest extends CockpitTestCase {
       self::event(2, 'question.asked', ['question_id' => 'q-1', 'question' => ['question' => 'Carry on or stop?']]),
     ]);
     $question = self::whole($this->cockpit->runs->questions($project)[0]['id']);
-    $this->cockpit->runs->answer($question, $answer, $byPerson ? $this->person() : $desk);
+    $this->cockpit->runs->answer($question, $answer, $byPerson ? $this->member() : $desk);
     return ['project' => $project, 'token' => $token];
   }
 

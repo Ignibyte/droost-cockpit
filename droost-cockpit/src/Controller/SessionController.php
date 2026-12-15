@@ -21,6 +21,7 @@ final class SessionController extends WebController {
   #[Route('/sessions/{id}', name: 'cockpit_session', methods: ['GET'], requirements: ['id' => '\d+'])]
   public function show(int $id): Response {
     $session = $this->found(fn () => $this->cockpit->sessions->entity($id));
+    $this->within($session->project, sprintf('No session %d.', $id));
     $this->workbench->remember($session->project);
     $requests = $this->cockpit->sessions->requests($session);
     return $this->render('session/show.html.twig', [
@@ -37,8 +38,9 @@ final class SessionController extends WebController {
    */
   #[Route('/requests/{id}/answer', name: 'cockpit_request_answer', methods: ['POST'], requirements: ['id' => '\d+'])]
   public function answer(Request $request, int $id): Response {
-    $this->fromOurForm($request, 'request');
     $asked = $this->found(fn () => $this->cockpit->sessions->requestEntity($id));
+    $this->within($asked->session->project, sprintf('No request %d.', $id));
+    $this->fromOurForm($request, 'request');
     if ($asked->kind === SessionRequest::QUESTION) {
       // For each question: the person's own words when they gave some, else
       // the option they chose (or the options, for one that takes several).
@@ -69,8 +71,9 @@ final class SessionController extends WebController {
    */
   #[Route('/requests/{id}/overrule', name: 'cockpit_request_overrule', methods: ['POST'], requirements: ['id' => '\d+'])]
   public function overrule(Request $request, int $id): Response {
-    $this->fromOurForm($request, 'request');
     $asked = $this->found(fn () => $this->cockpit->sessions->requestEntity($id));
+    $this->within($asked->session->project, sprintf('No request %d.', $id));
+    $this->fromOurForm($request, 'request');
     $right = trim(self::field($request, 'right'));
     $this->attempt(
       fn () => $this->cockpit->sessions->overrule($id, $right, self::field($request, 'record') === '1', $this->person()),
@@ -84,6 +87,8 @@ final class SessionController extends WebController {
    */
   #[Route('/sessions/{id}/command', name: 'cockpit_session_command', methods: ['POST'], requirements: ['id' => '\d+'])]
   public function command(Request $request, int $id): Response {
+    $session = $this->found(fn () => $this->cockpit->sessions->entity($id));
+    $this->within($session->project, sprintf('No session %d.', $id));
     $this->fromOurForm($request, 'session');
     $type = self::field($request, 'type');
     $payload = [];

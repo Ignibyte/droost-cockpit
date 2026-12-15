@@ -42,7 +42,7 @@
                 {% set s = at.session %}
                 {% set st = s ? stuck[s.id] : null %}
                 <tr>
-                  <td><a href="{{ path('cockpit_agent', {name: at.seat.name}) }}">{{ at.seat.name }}</a></td>
+                  <td>{{ ui.seat(at.seat) }}</td>
                   <td>{% if at.ticket %}<a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: at.ticket}) }}">{{ at.ticket }}</a>{% else %}<span class="muted">none</span>{% endif %}</td>
                   <td>{% if s %}<a href="{{ path('cockpit_session', {id: s.id}) }}">{{ ui.session_state(s) }}</a>{% else %}<span class="badge badge--warn">no session</span>{% endif %}</td>
                   <td>{% if st %}{{ st.detail }}{% elseif s %}<span class="muted">{{ s.lastText ? s.lastText|slice(0, 140) : 'Working.' }}</span>{% else %}In progress with no session on it. Move it on, or put it back in the queue: until then {{ at.seat.name }} takes no other ticket.{% endif %}</td>
@@ -77,7 +77,7 @@
                       </ul>
                     {% endif %}
                   </td>
-                  <td>{% if t.assignee %}<a href="{{ path('cockpit_agent', {name: t.assignee.name}) }}">{{ t.assignee.name }}</a>{% else %}<span class="muted">nobody: the first free agent takes it</span>{% endif %}</td>
+                  <td>{% if t.assignee %}{{ ui.seat(t.assignee) }}{% else %}<span class="muted">nobody: the first free agent takes it</span>{% endif %}</td>
                   <td class="nowrap">
                     <form class="btn-group" method="post" action="{{ path('cockpit_queue_place', {project: project.slug}) }}">
                       <input type="hidden" name="_token" value="{{ csrf_token('queue') }}"><input type="hidden" name="ticket" value="{{ t.key }}">

@@ -5,7 +5,12 @@
 {% block crumbs %}<span>Dashboard</span>{% endblock %}
 {% block body %}
   {% if cockpit_projects() is empty %}
-    {{ ui.empty('No project yet.', 'Add one under Projects, or on the host: cockpit setup <slug>.') }}
+    {% if is_granted('ROLE_ADMIN') %}
+      {{ ui.empty('No project yet.', 'Add one under Projects, or on the host: cockpit setup <slug>.') }}
+    {% else %}
+      {# The same words whether the cockpit has projects or none: what they are not in is not there. #}
+      {{ ui.empty('You are in no project yet.', 'An admin lets you into one: on the project\'s About page, or on the host with cockpit member:add <project> ' ~ app.user.username ~ '.') }}
+    {% endif %}
   {% endif %}
   <div class="dashboard" id="dashboard" data-refresh="15">
     {% for panel in panels %}

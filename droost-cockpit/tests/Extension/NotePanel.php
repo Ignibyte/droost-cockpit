@@ -6,11 +6,14 @@ namespace Droost\Cockpit\Tests\Extension;
 
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Web\Workbench;
 
 /**
  * An extension's dashboard panel.
  */
 final class NotePanel implements DashboardPanelInterface {
+
+  public function __construct(private readonly Workbench $workbench) {}
 
   /**
    * {@inheritdoc}
@@ -37,7 +40,12 @@ final class NotePanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function render(?Project $project): string {
-    return '<div class="card"><div class="card__body">The next release is on 1 December.</div></div>';
+    // Given no project it speaks of every one, and asks which those are.
+    $names = array_map(static fn (Project $one): string => $one->name, $project === NULL ? $this->workbench->projects() : [$project]);
+    return sprintf(
+      '<div class="card"><div class="card__body">The next release is on 1 December.<span id="release-for">%s</span></div></div>',
+      htmlspecialchars($names === [] ? '' : ' For ' . implode(', ', $names) . '.'),
+    );
   }
 
 }

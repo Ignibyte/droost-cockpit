@@ -74,6 +74,7 @@ final class Tickets {
    *   The ticket.
    */
   public function create(int $projectId, string $title, string $type, string $body = '', ?ActorInterface $by = NULL, int $priority = 0, array $extra = []): array {
+    Members::within($projectId, $by);
     $title = trim($title);
     $type = strtolower(trim($type));
     if ($title === '' || $type === '') {
@@ -267,6 +268,7 @@ final class Tickets {
    *   The ticket as it now stands.
    */
   public function move(int $projectId, string $key, string $to, ActorInterface $by, string $reason = ''): array {
+    Members::within($projectId, $by);
     if (!$by->isManager()) {
       throw CockpitError::forbidden('a ticket moves on its run\'s events or on a manager\'s word: an agent\'s seat does not move one. Run it (droost run --ticket=<id>) and the cockpit moves it.');
     }
@@ -325,6 +327,7 @@ final class Tickets {
    *   The ticket as it now stands.
    */
   public function update(int $projectId, string $key, array $changes, ActorInterface $by): array {
+    Members::within($projectId, $by);
     $ticket = $this->entity($projectId, $key);
     // Ready is the person's word to build it as it reads: from then on its
     // text is a manager's to change, so what starts is what they approved.
@@ -392,6 +395,7 @@ final class Tickets {
    *   The ticket.
    */
   public function comment(int $projectId, string $key, string $text, ActorInterface $by): array {
+    Members::within($projectId, $by);
     if (trim($text) === '') {
       throw CockpitError::invalid('a comment needs its text.');
     }
@@ -478,6 +482,7 @@ final class Tickets {
    *   The queue as it now stands: the ready tickets' ids, the next first.
    */
   public function place(int $projectId, string $key, string $where, ActorInterface $by): array {
+    Members::within($projectId, $by);
     if (!$by->isManager()) {
       throw CockpitError::forbidden('the order of the queue is a manager\'s: an agent\'s seat does not arrange it.');
     }
@@ -533,6 +538,7 @@ final class Tickets {
    *   The ticket.
    */
   public function assign(int $projectId, string $key, ?Seat $to, ActorInterface $by): array {
+    Members::within($projectId, $by);
     if (!$by->isManager()) {
       throw CockpitError::forbidden('handing a ticket to a seat is a manager\'s: an agent claims one for itself.');
     }
@@ -558,6 +564,7 @@ final class Tickets {
    *   The ticket.
    */
   public function release(int $projectId, string $key, ActorInterface $by, string $reason = ''): array {
+    Members::within($projectId, $by);
     $ticket = $this->entity($projectId, $key);
     if ($ticket->assignee === NULL) {
       return $this->shape($ticket);
@@ -594,6 +601,7 @@ final class Tickets {
    *   The ticket.
    */
   public function linkSpec(int $projectId, string $key, ?Spec $spec, ActorInterface $by): array {
+    Members::within($projectId, $by);
     $ticket = $this->entity($projectId, $key);
     if ($spec !== NULL && $spec->project->id !== $projectId) {
       throw CockpitError::invalid(sprintf('the spec %s is another project\'s.', $spec->slug));
@@ -629,6 +637,7 @@ final class Tickets {
    *   The diff's numbers: files, additions, deletions, truncated.
    */
   public function putDiff(int $projectId, string $key, string $diff, string $base, string $head, ActorInterface $by): array {
+    Members::within($projectId, $by);
     $ticket = $this->entity($projectId, $key);
     $truncated = strlen($diff) > TicketDiff::MAX_BYTES;
     if ($truncated) {
@@ -698,8 +707,8 @@ final class Tickets {
   /**
    * The latest things that happened to tickets, newest first.
    *
-   * @param int|null $projectId
-   *   One project, or NULL for every project.
+   * @param int|list<int>|null $projectId
+   *   One project, or some (none finds nothing), or NULL for every project.
    * @param int $limit
    *   At most this many.
    * @param \Droost\Cockpit\Entity\Seat|null $seat
@@ -708,7 +717,10 @@ final class Tickets {
    * @return list<\Droost\Cockpit\Entity\TicketLog>
    *   The entries, each with its ticket.
    */
-  public function activity(?int $projectId, int $limit = 50, ?Seat $seat = NULL): array {
+  public function activity(int|array|null $projectId, int $limit = 50, ?Seat $seat = NULL): array {
+    if ($projectId === []) {
+      return [];
+    }
     $query = $this->unit->em->createQueryBuilder()
       ->select('l', 't')
       ->from(TicketLog::class, 'l')
@@ -716,7 +728,7 @@ final class Tickets {
       ->orderBy('l.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projectId !== NULL) {
-      $query->andWhere('t.project = :project')->setParameter('project', $projectId);
+      $query->andWhere('t.project IN (:projects)')->setParameter('projects', (array) $projectId);
     }
     if ($seat !== NULL) {
       $query->andWhere('l.seat = :seat')->setParameter('seat', $seat);

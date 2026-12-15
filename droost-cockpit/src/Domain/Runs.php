@@ -127,8 +127,8 @@ final class Runs {
   /**
    * Runs as entities, newest first.
    *
-   * @param int|null $projectId
-   *   One project, or NULL for every project.
+   * @param int|list<int>|null $projectId
+   *   One project, or some (none finds nothing), or NULL for every project.
    * @param string|null $status
    *   One of running, waiting, completed, reset or abandoned; `active` for
    *   running and waiting; NULL for all.
@@ -140,7 +140,10 @@ final class Runs {
    * @return list<\Droost\Cockpit\Entity\Run>
    *   The runs.
    */
-  public function entities(?int $projectId, ?string $status = NULL, ?string $ticket = NULL, int $limit = 50): array {
+  public function entities(int|array|null $projectId, ?string $status = NULL, ?string $ticket = NULL, int $limit = 50): array {
+    if ($projectId === []) {
+      return [];
+    }
     $query = $this->unit->em->createQueryBuilder()
       ->select('r', 's')
       ->from(Run::class, 'r')
@@ -148,7 +151,7 @@ final class Runs {
       ->orderBy('r.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projectId !== NULL) {
-      $query->andWhere('r.project = :project')->setParameter('project', $projectId);
+      $query->andWhere('r.project IN (:projects)')->setParameter('projects', (array) $projectId);
     }
     if ($status === 'active') {
       $query->andWhere("r.status IN ('running', 'waiting')");
@@ -218,15 +221,18 @@ final class Runs {
   /**
    * The latest events of every run, newest first.
    *
-   * @param int|null $projectId
-   *   One project, or NULL for every project.
+   * @param int|list<int>|null $projectId
+   *   One project, or some (none finds nothing), or NULL for every project.
    * @param int $limit
    *   At most this many.
    *
    * @return list<\Droost\Cockpit\Entity\RunEvent>
    *   The events.
    */
-  public function latestEvents(?int $projectId, int $limit = 50): array {
+  public function latestEvents(int|array|null $projectId, int $limit = 50): array {
+    if ($projectId === []) {
+      return [];
+    }
     return $this->unit->em->getRepository(RunEvent::class)->findBy($projectId === NULL ? [] : ['project' => $projectId], ['id' => 'DESC'], max(1, min(500, $limit)));
   }
 
@@ -255,8 +261,9 @@ final class Runs {
   /**
    * The questions agents have asked, as entities, oldest first.
    *
-   * @param int|null $projectId
-   *   One project's, or NULL for every project's.
+   * @param int|list<int>|null $projectId
+   *   One project's, or some projects' (none finds nothing), or NULL for
+   *   every project's.
    * @param string $status
    *   One of open, answered, withdrawn, or all.
    * @param string|null $runId
@@ -265,7 +272,10 @@ final class Runs {
    * @return list<\Droost\Cockpit\Entity\Question>
    *   The questions.
    */
-  public function questionEntities(?int $projectId, string $status = 'open', ?string $runId = NULL): array {
+  public function questionEntities(int|array|null $projectId, string $status = 'open', ?string $runId = NULL): array {
+    if ($projectId === []) {
+      return [];
+    }
     $criteria = [];
     if ($projectId !== NULL) {
       $criteria['project'] = $projectId;

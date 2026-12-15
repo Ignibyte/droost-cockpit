@@ -21,6 +21,12 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * A page's controller reads through the cockpit's services and changes
  * things only through them, as the person signed in: the rules that hold
  * for an agent's tool hold for a click.
+ *
+ * A person sees the projects they are in. A page reaches a project through
+ * project(), by its slug, or through within(), for a thing reached by its
+ * number; both answer "not found" for a project that is not the person's,
+ * in the words they have for one that is not there. No page checks
+ * otherwise.
  */
 abstract class WebController extends AbstractController {
 
@@ -42,14 +48,44 @@ abstract class WebController extends AbstractController {
 
   /**
    * The project a page is under, remembered as the one being looked at.
+   *
+   * A project the person is not in is answered as one that is not there.
    */
   protected function project(string $slug): Project {
-    $project = $this->cockpit->projects->find($slug);
-    if ($project === NULL) {
-      throw new NotFoundHttpException(sprintf('No project %s.', $slug));
-    }
+    $project = $this->theirs($slug);
     $this->workbench->remember($project);
     return $project;
+  }
+
+  /**
+   * A project of the person's by its slug, or the page's "not found".
+   *
+   * For a form that names a project in a field: what the person is looking
+   * at stays as it was.
+   */
+  protected function theirs(string $slug): Project {
+    $project = $this->cockpit->projects->find($slug);
+    if ($project === NULL || !$this->person()->mayUse($project->id)) {
+      throw new NotFoundHttpException(sprintf('No project %s.', $slug));
+    }
+    return $project;
+  }
+
+  /**
+   * Answers "not found" for a thing of a project that is not the person's.
+   *
+   * For a thing reached by its number: a session, a request, a question, an
+   * entry, an answer on record. Called before anything is done to it.
+   *
+   * @param \Droost\Cockpit\Entity\Project $project
+   *   The project the thing is in.
+   * @param string $missing
+   *   What the page says of such a thing that is not there.
+   */
+  protected function within(Project $project, string $missing): void {
+    if (!$this->person()->mayUse($project->id)) {
+      throw new NotFoundHttpException($missing);
+    }
   }
 
   /**

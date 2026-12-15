@@ -2,7 +2,7 @@
 {% import '_icons.html.twig' as icons %}
 {% import '_ui.html.twig' as ui %}
 {% block title %}Agents{% endblock %}
-{% block subtitle %}Every seat: each agent, runner and desktop app that talks to the cockpit, here or on another machine.{% endblock %}
+{% block subtitle %}{{ is_granted('ROLE_ADMIN') ? 'Every seat' : 'The seats of your projects' }}: each agent, runner and desktop app that talks to the cockpit, here or on another machine.{% endblock %}
 {% block crumbs %}<span>Agents</span>{% endblock %}
 {% block actions %}{% if is_granted('ROLE_ADMIN') %}<a class="btn btn--primary" href="{{ path('cockpit_agent_new') }}">{{ icons.icon('plus') }} New seat</a>{% endif %}{% endblock %}
 {% block body %}
@@ -27,6 +27,6 @@
       </table>
     </div>
   {% else %}
-    {{ ui.empty('No seat yet.', 'An agent or a desktop app needs a seat, and its token, to talk to the cockpit.') }}
+    {{ is_granted('ROLE_ADMIN') ? ui.empty('No seat yet.', 'An agent or a desktop app needs a seat, and its token, to talk to the cockpit.') : ui.empty('No seat in your projects.', 'A person is shown the seats of the projects they are in.') }}
   {% endif %}
 {% endblock %}

@@ -195,6 +195,64 @@ that changes the hash writes the new one into it. So `User` must not
 implement `EquatableInterface` without comparing the hash, and
 `Domain\People` changes the entity the sign-in holds.
 
+**A person sees the projects they are in** (2026-12-14). `project_members`
+holds who was let into which project, by whom and when, and the rule is one
+method: `User::mayUse()` answers yes for an admin, and for anyone else when
+they have a row for the project. It was the question a seat was already
+asked, so the pages, the services and the Lookout had the gate in place
+and only the person's answer changed.
+
+- *In or not in.* A member does in the project all a person does. Turned
+  down: roles inside a project, a second set of rules beside manager and
+  agent that nobody asked for.
+- *An admin is in every project without a row.* A new project has no
+  member, and someone has to reach it to let people in; an admin already
+  adds projects and makes seats. Turned down: an owner for each project.
+- *Not in it means 404, never 403.* A 403 says the project is there. A page
+  under the project's slug, a thing reached by its number (a session, a
+  request, a question, an entry, an answer on record) and a form all answer
+  as for something the cockpit does not have, in the same words, and the
+  form changes nothing. The page asks about the project before it looks at
+  the form's token, so the answer is 404 with or without one. What only an
+  admin does (make a seat, add a project, say who is in one) keeps its 403:
+  it says nothing of a project.
+- *Asked in the services too.* `Tickets` and `Specs` refuse an actor who
+  may not use the project (`Members::within()`), with the refusal for a
+  project that is not there. A page gate alone is one forgotten call away
+  from a leak. Lists are narrowed where they are read: the list methods
+  take the ids of the person's projects, and an empty list finds nothing.
+- *People who were there are let into every project that was there.* The
+  migration adds those rows, said to be let in by `cockpit`. Turned down:
+  starting with nobody in, which locks every person who is no admin out on
+  update; and making everyone an admin, which hands out the making of
+  seats. From then on a new person is in no project and a new project has
+  no member, and `cockpit user:add` and the Dashboard say what to do.
+- *It holds from the next request.* The person is read from the database
+  on each request and their rows with them, so nobody signs in again. The
+  session keeps the person's own columns and not their rows.
+- *A seat bound to no project is an admin's to see.* What it holds, runs
+  and did spans every project, and its health is worked out by checks that
+  are not told who is looking. A person is shown a seat when they may use
+  its project; any other seat's page is 404 and its name is words, not a
+  link.
+- *What a seat reaches is not a person's.* A seat reaches what it is bound
+  to, whoever is in the project. So a manager's seat bound to no project
+  still reaches every project, and is an admin's to hand out; tying a seat
+  to a person is a ticket of its own.
+- *The log does not leak.* Letting in and taking out are entries of the
+  People log, with their project. One is shown to the admins and to that
+  project's members, because its line names the project. A password's
+  entry is of no project and is read by everyone, as before.
+- *Extensions keep their interfaces.* A panel is still handed `NULL` for
+  every project, and asks `Workbench::projects()` which those are. The
+  project handed to a navigation provider or given by `cockpit_project()`
+  is one the person may use.
+- *An entry written for every project stays everyone's.* It belongs to no
+  project, so it is no project's secret.
+
+Members are kept on the project's About page, where an admin asks who is
+in it, and with `cockpit member:add`, `member:remove` and `member:list`.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -301,12 +359,16 @@ queue.
    itself.
 3. **Where it lives.** A repository of its own, as here, or beside
    droost/workflow.
-4. **People.** One kind of person today (with or without admin). Whether
-   projects need their own members, and how people are added besides the
-   command line. On a page since 2026-12-14: a person changes their own
-   password, and an admin lists the people and resets one's password.
-   Still the command's alone: adding a person, removing one, and making
-   one an admin.
+4. ~~**People.** Whether projects need their own members.~~ Decided on
+   2026-12-14: yes. A person sees the projects they are let into; an admin
+   is in every project and says who is in each ("A person sees the
+   projects they are in", above). A manager's seat bound to no project
+   keeps reaching every project, and the people a cockpit had were let
+   into every project it had. On a page since 2026-12-14: a person changes
+   their own password, an admin lists the people and resets one's password,
+   and an admin lets a person into a project and takes one out. Still open:
+   how people are added besides the command line. Adding a person, removing
+   one, and making one an admin are the command's alone.
 5. **Sign-in for a remote cockpit's MCP.** Bearer tokens work for Codex and
    Claude Code. Claude's custom connectors want OAuth.
 6. **The site-builder features** of the Drupal cockpit: worktrees,

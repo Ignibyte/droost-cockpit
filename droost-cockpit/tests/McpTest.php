@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Tests;
 
+use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Mcp\Server;
 
@@ -290,6 +291,89 @@ final class McpTest extends CockpitTestCase {
     $refused = $this->tool($outsider, 'ticket_list', ['project' => 'one']);
     self::assertTrue($refused['error']);
     self::assertStringContainsString('is not in the project one', $refused['text']);
+  }
+
+  /**
+   * What a seat reaches is its binding's, whoever is in the project.
+   */
+  public function testSeatsReachDoesNotDependOnWhoIsInProject(): void {
+    $one = $this->project('one');
+    $two = $this->project('two');
+    $this->cockpit->tickets->create($one, 'In one', 'feature');
+    $this->cockpit->tickets->create($two, 'In two', 'feature');
+    $rae = $this->member('rae', 'Rae', 'one');
+    self::assertSame(0, $this->rows('project_members', $two), 'nobody is in the second project');
+    $desk = $this->manager();
+    $bound = $this->manager('bound', $two);
+    $agent = $this->agent($two, 'agent-two');
+
+    $reach = function () use ($desk, $bound, $agent): void {
+      // A manager's seat bound to no project reaches every project, the
+      // one nobody is in included.
+      self::assertSame(['In one'], $this->titles($desk, ['project' => 'one']));
+      self::assertSame(['In two'], $this->titles($desk, ['project' => 'two']));
+      $overview = $this->tool($desk, 'cockpit_overview')['data']['projects'];
+      self::assertIsArray($overview);
+      self::assertSame(['one', 'two'], array_column($overview, 'slug'));
+      // A seat bound to a project reaches that one and no other.
+      foreach ([$bound, $agent] as $seat) {
+        self::assertSame(['In two'], $this->titles($seat));
+        $refused = $this->tool($seat, 'ticket_list', ['project' => 'one']);
+        self::assertTrue($refused['error']);
+        self::assertStringContainsString('is not in the project one', $refused['text']);
+      }
+    };
+    $reach();
+    // And they write there, with nobody in it.
+    $commented = $this->tool($agent, 'ticket_comment', ['ticket' => 'TICKET-1', 'text' => 'Seen.']);
+    self::assertFalse($commented['error'], $commented['text']);
+    $moved = $this->tool($desk, 'ticket_move', ['project' => 'two', 'ticket' => 'TICKET-1', 'to' => 'ready']);
+    self::assertSame('ready', $moved['data']['status']);
+    self::assertSame('ready', $this->tool($bound, 'ticket_get', ['ticket' => 'TICKET-1'])['data']['status']);
+
+    // Whoever is let in or taken out, it is the same.
+    $this->cockpit->members->add($this->cockpit->projects->entity($two), $rae, new Operator());
+    $reach();
+    $this->cockpit->members->remove($this->cockpit->projects->entity($one), $rae, new Operator());
+    $this->cockpit->members->remove($this->cockpit->projects->entity($two), $rae, new Operator());
+    self::assertSame(0, $this->rows('project_members'));
+    $reach();
+
+    // No tool lets a person in or takes one out, or says who is in.
+    foreach ([$desk, $bound, $agent] as $seat) {
+      $listed = $this->rpc($seat, 'tools/list')['result'] ?? NULL;
+      self::assertIsArray($listed);
+      self::assertIsArray($listed['tools']);
+      $names = array_column($listed['tools'], 'name');
+      self::assertContains('ticket_list', $names);
+      self::assertSame([], array_values(array_filter($names, static fn (mixed $name): bool => preg_match('/member|let_?in|take[n_]*out|people|person|user/', self::words($name)) === 1)));
+    }
+    $unknown = $this->rpc($desk, 'tools/call', [
+      'name' => 'member_add',
+      'arguments' => ['project' => 'two', 'person' => 'rae'],
+    ]);
+    self::assertArrayHasKey('error', $unknown, 'a tool by such a name is not there');
+    self::assertArrayNotHasKey('result', $unknown);
+    self::assertSame(0, $this->rows('project_members'));
+  }
+
+  /**
+   * The titles of the tickets a seat is listed.
+   *
+   * @param \Droost\Cockpit\Entity\Seat $seat
+   *   Who asks.
+   * @param array<string, mixed> $arguments
+   *   What ticket_list is given.
+   *
+   * @return list<mixed>
+   *   Each ticket's title.
+   */
+  private function titles(Seat $seat, array $arguments = []): array {
+    $listed = $this->tool($seat, 'ticket_list', $arguments);
+    self::assertFalse($listed['error'], $listed['text']);
+    $tickets = $listed['data']['tickets'];
+    self::assertIsArray($tickets);
+    return array_column($tickets, 'title');
   }
 
   /**

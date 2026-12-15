@@ -44,6 +44,10 @@ final class KnowledgeController extends WebController {
     $in = $this->project($project);
     $supersedes = $request->query->getInt('supersedes');
     $old = $supersedes > 0 ? $this->found(fn () => $this->cockpit->knowledge->entity($supersedes)) : NULL;
+    if ($old !== NULL && $old->project !== NULL && $old->project->id !== $in->id) {
+      // Another project's entry is not read here, as on the entry's page.
+      throw new NotFoundHttpException(sprintf('No entry %d.', $supersedes));
+    }
     $values = [
       'kind' => $old === NULL ? 'note' : $old->kind,
       'title' => $old === NULL ? '' : $old->title,

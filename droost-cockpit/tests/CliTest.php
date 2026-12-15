@@ -203,7 +203,7 @@ final class CliTest extends CockpitTestCase {
     self::assertSame(0, $added['exit'], $added['err']);
     self::assertTrue($this->opens('pat', 'typed at the prompt'));
     self::assertStringNotContainsString('typed at the prompt', $added['out'] . $added['err']);
-    self::assertSame("User pat added.\n", $added['out'], 'the question is not on stdout');
+    self::assertSame("User pat added.\nThey are in no project yet. To let them into one: cockpit member:add <project> pat\n", $added['out'], 'the question is not on stdout');
 
     $changed = $this->cockpit(['user:password', 'pat'], ['typed a second time'], TRUE);
     self::assertSame(0, $changed['exit'], $changed['err']);
@@ -230,6 +230,90 @@ final class CliTest extends CockpitTestCase {
     // two that were refused are not there, and nor is the password.
     $log = $this->cockpit->unit->em->getConnection()->fetchAllAssociative('SELECT actor, kind, about_name, user_id, body FROM person_log');
     self::assertSame([['actor' => 'operator', 'kind' => 'set', 'about_name' => 'pat', 'user_id' => NULL, 'body' => '']], $log);
+  }
+
+  /**
+   * A person is let into a project, listed there, and taken out again.
+   */
+  public function testPersonIsLetIntoProjectAndTakenOut(): void {
+    $site = $this->project('site');
+    $this->project('shop');
+    $this->person('pat', 'Pat Lee');
+    $this->person('ann', 'Ann', TRUE);
+
+    $added = $this->cockpit(['member:add', 'site', 'pat']);
+    self::assertSame([0, "pat is in the project site.\n", ''], [$added['exit'], $added['out'], $added['err']]);
+    $pat = $this->user('pat');
+    self::assertNotNull($pat);
+    self::assertTrue($pat->mayUse($site));
+    $database = $this->cockpit->unit->em->getConnection();
+    $rows = 'SELECT p.slug, u.username, m.added_by FROM project_members m JOIN projects p ON p.id = m.project_id JOIN users u ON u.id = m.user_id ORDER BY m.id';
+    self::assertSame([['site', 'pat', 'operator']], $database->fetchAllNumeric($rows));
+
+    // Who is in it and who let each in; and the admins, who were not.
+    $list = $this->cockpit(['member:list', 'site']);
+    self::assertSame([0, ''], [$list['exit'], $list['err']]);
+    self::assertMatchesRegularExpression('/\Apat\s+Pat Lee\s+let in by operator, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\nAn admin is in every project: ann\.\n\z/', $list['out']);
+    self::assertSame("An admin is in every project: ann.\n", $this->cockpit(['member:list', 'shop'])['out']);
+
+    // Each refusal is one line that names what it could not find or do,
+    // on stderr, with exit 1 and nothing changed.
+    $refused = [
+      'member:add nowhere pat' => 'no project nowhere.',
+      'member:add site nobody' => 'no user named nobody.',
+      'member:add site pat' => 'pat is already in the project site.',
+      'member:remove shop pat' => 'pat is not in the project shop.',
+      'member:remove nowhere pat' => 'no project nowhere.',
+      'member:remove site nobody' => 'no user named nobody.',
+      'member:list nowhere' => 'no project nowhere.',
+    ];
+    foreach ($refused as $typed => $why) {
+      $before = $this->everything();
+      $answer = $this->cockpit(explode(' ', $typed));
+      self::assertSame([1, '', $why . "\n"], [$answer['exit'], $answer['out'], $answer['err']], 'cockpit ' . $typed);
+      self::assertSame($before, $this->everything(), 'cockpit ' . $typed . ' changed nothing');
+    }
+
+    $removed = $this->cockpit(['member:remove', 'site', 'pat']);
+    self::assertSame([0, "pat is out of the project site.\n", ''], [$removed['exit'], $removed['out'], $removed['err']]);
+    self::assertSame([], $database->fetchAllNumeric($rows));
+    $this->cockpit->unit->em->clear();
+    self::assertFalse($this->user('pat')?->mayUse($site));
+    // An admin can be let in as well; taken out, they still see it.
+    $this->cockpit(['member:add', 'site', 'ann']);
+    $removed = $this->cockpit(['member:remove', 'site', 'ann']);
+    self::assertSame("ann is out of the project site; as an admin they still see it.\n", $removed['out']);
+
+    // Each is in the people's log as the operator's, and of its project;
+    // what was refused is not there.
+    $log = $database->fetchAllNumeric('SELECT l.actor, l.kind, l.about_name, p.slug, l.user_id FROM person_log l LEFT JOIN projects p ON p.id = l.project_id ORDER BY l.id');
+    self::assertSame([
+      ['operator', 'let_in', 'pat', 'site', NULL],
+      ['operator', 'taken_out', 'pat', 'site', NULL],
+      ['operator', 'let_in', 'ann', 'site', NULL],
+      ['operator', 'taken_out', 'ann', 'site', NULL],
+    ], $log);
+  }
+
+  /**
+   * A person who is added is told to be in no project, unless an admin.
+   */
+  public function testPersonAddedIsInNoProjectAndIsToldHowToBe(): void {
+    $this->project('site');
+    $made = bin2hex(random_bytes(8));
+
+    $added = $this->cockpit(['user:add', 'pat', '--password=' . $made]);
+    $told = "User pat added.\nThey are in no project yet. To let them into one: cockpit member:add <project> pat\n";
+    self::assertSame([0, $told], [$added['exit'], $added['out']]);
+    $admin = $this->cockpit(['user:add', 'ann', '--password=' . $made, '--admin']);
+    self::assertSame([0, "User ann added, an admin.\n"], [$admin['exit'], $admin['out']], 'an admin is in every project');
+    self::assertSame(0, $this->rows('project_members'));
+    $site = $this->cockpit->projects->id('site');
+    self::assertSame([FALSE, TRUE], [$this->user('pat')?->mayUse($site), $this->user('ann')?->mayUse($site)]);
+
+    // What the line says to type is what lets them in.
+    self::assertSame(0, $this->cockpit(['member:add', 'site', 'pat'])['exit']);
+    self::assertTrue($this->user('pat')?->mayUse($site));
   }
 
   /**
