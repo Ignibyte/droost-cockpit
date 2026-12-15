@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { GateGuard } from './guard.mjs';
 import { narrate, report } from './narrator.mjs';
+import { worktreeNote } from './worktree.mjs';
 
 export const MODES = ['default', 'acceptEdits', 'auto'];
 const MAX_DIFF = 1_048_576;
@@ -47,13 +48,18 @@ export class SupervisedSession {
     cockpit, queryFn, cwd, ticket = null, title = '', prompt, mode = 'auto', model, host = '',
     narrator = true, narratorModel = 'haiku', narratorEvery = 60_000, idleMs = 240 * 60_000, syncMs = 1500,
     claudePath, maxCostUsd, log = () => {}, guard, git = gitIn, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), opened = null,
+    worktree = null,
   }) {
     if (!MODES.includes(mode)) throw new Error(`a session runs in ${MODES.join(', ')}, not "${mode}": none of them skips permissions.`);
     Object.assign(this, { cockpit, queryFn, cwd, ticket, title, prompt, mode, model, host, narratorModel, narratorEvery, idleMs, syncMs, claudePath, maxCostUsd, log, git, sleep });
     this.narratorOn = narrator;
+    // With --worktrees: { dir, cwd, branch, base, checkout } of the ticket's
+    // own worktree, which cwd is in; null when it works in the checkout.
+    this.worktree = worktree;
+    if (worktree) this.cwd = worktree.cwd;
     this.budgetStep = maxCostUsd; // what one allotment is, when a person hands back a session over its cost
     this.overBudget = false;
-    this.guard = guard ?? new GateGuard(cwd);
+    this.guard = guard ?? new GateGuard(this.cwd);
     this.id = opened?.id ?? null; // the cockpit's id for this session; set when the queue opened it with the ticket
     this.status = 'starting';
     this.sessionId = null; // the agent session's own id
@@ -225,6 +231,9 @@ export class SupervisedSession {
         journal,
         ack_commands: ackCommands,
         ack_answers: ackAnswers,
+        // Where it works: the queue opened it with the checkout, before the
+        // ticket was known.
+        ...(this.worktree ? { cwd: this.cwd } : {}),
         ...extra,
       });
     } catch (err) {
@@ -359,12 +368,15 @@ export class SupervisedSession {
   // The change the work has made, sent when a turn ends.
   async sendDiff() {
     if (!this.ticket) return;
-    const diff = this.git(this.cwd, 'diff', '--no-color', '--no-ext-diff', 'HEAD', '--');
+    // In a worktree the change is everything on the ticket's branch, what is
+    // committed and what is not, against the commit the branch began at.
+    const base = this.worktree ? this.worktree.base : 'HEAD';
+    const diff = this.git(this.cwd, 'diff', '--no-color', '--no-ext-diff', base, '--');
     if (!diff) return;
     const head = (this.git(this.cwd, 'rev-parse', '--short', 'HEAD') || '').trim();
     try {
       // One byte over the limit tells the cockpit the diff was cut.
-      await this.cockpit.putDiff(this.ticket, diff.length > MAX_DIFF ? diff.slice(0, MAX_DIFF + 1) : diff, 'HEAD', head);
+      await this.cockpit.putDiff(this.ticket, diff.length > MAX_DIFF ? diff.slice(0, MAX_DIFF + 1) : diff, base, head);
     } catch {
       // The diff is a courtesy: the session does not depend on it.
     }
@@ -384,7 +396,7 @@ export class SupervisedSession {
         cwd: this.cwd,
         resume: this.sessionId || undefined,
         settingSources: ['user', 'project', 'local'],
-        systemPrompt: { type: 'preset', preset: 'claude_code', append: SUPERVISED_NOTE },
+        systemPrompt: { type: 'preset', preset: 'claude_code', append: this.worktree ? `${SUPERVISED_NOTE} ${worktreeNote(this.worktree)}` : SUPERVISED_NOTE },
         permissionMode: this.mode,
         model: this.model,
         canUseTool: this.canUseTool,
@@ -433,6 +445,10 @@ export class SupervisedSession {
         ticket: this.ticket ?? undefined, title: this.title, cwd: this.cwd, host: this.host, model: this.model, permission_mode: this.mode,
       });
       this.id = opened.id;
+    }
+    if (this.worktree) {
+      const { branch, base } = this.worktree;
+      this.event('result', `works in the git worktree ${this.cwd}, on the branch ${branch}, which began at ${base}`);
     }
     let alive = true;
     const syncing = (async () => {

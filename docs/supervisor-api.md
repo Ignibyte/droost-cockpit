@@ -131,6 +131,7 @@ has for it. Everything in the body is optional.
   "last_text": "Running the test gate.",
   "cost_usd": 1.42, "narrator_cost_usd": 0.01, "turns": 37,
   "break_glass": "cd /Users/me/Projects/site && claude --resume 0f3c…",
+  "cwd": "/Users/me/Projects/site/.worktrees/TICKET-12",
   "events": [
     {"type": "tool", "at": "2026-11-23T02:10:00Z", "summary": "Bash droost workflow:run"},
     {"type": "tool_error", "at": "…", "summary": "Bash failed: …"},
@@ -153,6 +154,12 @@ has for it. Everything in the body is optional.
   `kind` is one of `progress`, `problem`, `workaround`, `decision`,
   `needs-you`, `done`.
 - `report` is sent once, as the session ends.
+- `cwd` is where the session works, at most 500 characters. The queue opens
+  a session with the folder the supervisor asked from, before either knows
+  the ticket; a supervisor that then works the ticket somewhere else (its
+  worktree) sends the folder here, and the session's page, `session_get`
+  and `GET /sessions` say that one from then on. A sync without `cwd`, or
+  with an empty one, leaves it as it was.
 - `ack_commands` and `ack_answers` name what the supervisor has taken, so the
   cockpit stops sending it.
 
@@ -295,9 +302,38 @@ These are its own business, and the cockpit only sees their results:
   anyway), and a command of the person's own that has to succeed
   (`--preflight='…'`). An unfit checkout is reported as the seat's state,
   `blocked`, with the reason, and the queue is not asked.
-- It works one session for a checkout at a time, and lets go of a ticket
-  whose session started no run. The queue then keeps that ticket back until
-  a manager has looked.
+- It works one session at a time, and lets go of a ticket whose session
+  started no run. The queue then keeps that ticket back until a manager has
+  looked.
+- **One supervisor for a checkout**, unless both use worktrees. One started
+  without `--worktrees` holds the checkout from the first time it finds it
+  fit until it exits, with the file `cockpit-supervisor.lock` in the
+  checkout's git folder (its process id, host and seat). A second one
+  started there without `--worktrees` reports `blocked`, with a reason that
+  names the first one's seat and says to start both with `--worktrees`, and
+  takes a ticket by itself once the first has stopped. A file left by a
+  process of the same host that is gone is replaced. A supervisor started
+  with `--worktrees` neither holds the checkout nor is held back by it.
+- **A worktree for each ticket**, with `--worktrees`: the folder
+  `.worktrees/<ticket id>` at the top of the checkout, on the branch
+  `cockpit/<ticket id>`, which begins at the checkout's commit (kept in the
+  checkout's git config as `branch.cockpit/<ticket id>.cockpit-base`).
+  `.worktrees/` goes into the checkout's `.git/info/exclude`. Uncommitted
+  changes in the checkout do not stop a ticket and are not in its worktree.
+  The session runs in the worktree, in the same subfolder as `--dir` names
+  in the checkout. A ticket given again goes on in the worktree it has, and
+  a branch without a worktree gets one. The supervisor removes and merges
+  nothing. A person's own `--worktree-setup='…'` runs in a new worktree
+  before the session starts (with `COCKPIT_TICKET`, `COCKPIT_WORKTREE` and
+  `COCKPIT_CHECKOUT`) until it has succeeded once for that worktree, for at
+  most fifteen minutes. When the worktree cannot be made or set up, no agent
+  starts: the session the queue opened is ended with `status: "error"` and
+  an `error` event that says why, and the seat lets go of the ticket.
+- A session in a worktree sends its folder as `cwd` in each sync, a
+  `result` event that names the folder, the branch and the commit the branch
+  began at, and a `break_glass` that changes into the worktree. It is told,
+  besides its first words, that it works in that worktree, commits on its
+  branch and leaves the checkout's own files and branch alone.
 - It runs the session in the permission mode it was given (`auto` unless
   told otherwise), with the project's own settings and hooks loaded, so the
   project's gates and allow rules hold. Whatever those do not allow becomes
@@ -310,4 +346,7 @@ These are its own business, and the cockpit only sees their results:
 - It writes the journal with a small, cheap, tool-less model call that never
   touches the agent's session, and can be told not to.
 - It sends the working tree's diff for the ticket (`PUT /items/{id}/diff`)
-  when a turn ends.
+  when a turn ends: against `HEAD` in the checkout, and in a worktree against
+  the commit the ticket's branch began at, so what the agent committed is in
+  it with what it has not, and `base` names that commit. Files git does not
+  track are in neither.

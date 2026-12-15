@@ -3,7 +3,9 @@
 // Nothing here calls a real model, runs git or opens a socket.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budget, checkout, firstWords, FIRST_WORDS, look } from '../lib/dispatch.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { budget, checkout, firstWords, FIRST_WORDS, look, work } from '../lib/dispatch.mjs';
 import { SupervisedSession } from '../lib/session.mjs';
 import { GateGuard } from '../lib/guard.mjs';
 
@@ -161,8 +163,9 @@ class FakeCockpit {
   }
 }
 
-function fakeQuery(script) {
+function fakeQuery(script, calls = []) {
   return ({ prompt, options }) => {
+    calls.push(options);
     const run = script({ prompt, options });
     return {
       [Symbol.asyncIterator]: () => run,
@@ -286,4 +289,191 @@ test('handed back over its cost, a session goes on with the same amount again, n
   assert.equal(pauses(), 2);
   assert.ok(cockpit.syncs.flatMap((s) => s.events || []).some((e) => e.summary.includes('it may now cost $4.40 in all')));
   assert.equal(ended.status, 'stopped');
+});
+
+// A ticket's worktree, as lib/worktree.mjs places one.
+const worktree = {
+  dir: '/work/site/.worktrees/TICKET-1',
+  cwd: '/work/site/.worktrees/TICKET-1/web',
+  branch: 'cockpit/TICKET-1',
+  base: '3f9a1c2d4e5b6a7980c1d2e3f4a5b6c7d8e9f001',
+  checkout: '/work/site',
+  made: true,
+};
+
+test('the agent works in the ticket\'s worktree with --worktrees, and in the checkout without', async () => {
+  for (const [given, where] of [[worktree, worktree.cwd], [null, '/work/site']]) {
+    const calls = [];
+    const cockpit = new FakeCockpit();
+    await new SupervisedSession({
+      cockpit,
+      queryFn: fakeQuery(async function* () {
+        yield init;
+        yield result(0.1);
+      }, calls),
+      cwd: '/work/site',
+      worktree: given,
+      ticket: 'TICKET-1',
+      prompt: 'Build TICKET-1.',
+      narrator: false,
+      syncMs: 5,
+      git: () => null,
+      guard: new GateGuard('/work/site', { fingerprint: () => 'tree-a' }),
+    }).run({ once: true });
+    assert.equal(calls[0].cwd, where);
+  }
+});
+
+test('a session in a worktree says where it works in each sync, in a line of its own and in the command for working by hand', async () => {
+  const cockpit = new FakeCockpit();
+  let stretches = 0;
+  const supervised = session(cockpit, async function* () {
+    stretches++;
+    if (stretches === 1) {
+      yield init;
+      cockpit.toCommand.push({ id: 1, type: 'pause', by: 'Chad' });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return;
+    }
+    yield result(0.2);
+  }, { worktree });
+  let seen = '';
+  const handBack = setInterval(() => {
+    if (cockpit.last()?.status === 'paused' && !cockpit.toCommand.some((c) => c.id === 2)) {
+      seen = cockpit.last().break_glass;
+      cockpit.toCommand.push({ id: 2, type: 'resume', text: 'Go on.' });
+    }
+  }, 5);
+
+  await supervised.run({ once: true });
+  clearInterval(handBack);
+
+  assert.ok(cockpit.syncs.length > 2);
+  assert.ok(cockpit.syncs.every((s) => s.cwd === worktree.cwd), 'every sync carries the worktree\'s folder');
+  const lines = cockpit.syncs.flatMap((s) => s.events || []).map((e) => `${e.type}: ${e.summary}`);
+  assert.ok(lines.includes(`result: works in the git worktree ${worktree.cwd}, on the branch cockpit/TICKET-1, which began at ${worktree.base}`), lines.join('\n'));
+  assert.equal(seen, `cd "${worktree.cwd}" && claude --resume sess-1`);
+
+  // Without a worktree, nothing of the kind.
+  const plain = new FakeCockpit();
+  await session(plain, async function* () {
+    yield init;
+    yield result(0.1);
+  }).run({ once: true });
+  assert.ok(plain.syncs.every((s) => !('cwd' in s)), 'a sync without a worktree carries no cwd');
+  assert.ok(!plain.syncs.flatMap((s) => s.events || []).some((e) => /worktree/.test(e.summary)));
+});
+
+test('a session in a worktree is told where it works and what to leave alone, whatever its first words', async () => {
+  for (const prompt of ['Build TICKET-1 the way this project does.', firstWords({ own: 'Do {ticket} now.', ticket: { id: 'TICKET-1', title: 'Footer' } })]) {
+    const calls = [];
+    await session(new FakeCockpit(), async function* () {
+      yield init;
+      yield result(0.1);
+    }, { worktree, prompt, queryFn: fakeQuery(async function* () {
+      yield init;
+      yield result(0.1);
+    }, calls) }).run({ once: true });
+    const told = calls[0].systemPrompt.append;
+    assert.match(told, /^You are running under a supervisor/, 'the supervisor\'s own note stays');
+    assert.ok(told.includes('You work in a git worktree of its own: the folder /work/site/.worktrees/TICKET-1, on the branch cockpit/TICKET-1.'), told);
+    assert.ok(told.includes('It belongs to the checkout at /work/site.'));
+    assert.ok(told.includes('Commit your work on the branch cockpit/TICKET-1.'));
+    assert.match(told, /Leave the checkout's own files and its branch alone/);
+  }
+
+  const calls = [];
+  await session(new FakeCockpit(), null, { queryFn: fakeQuery(async function* () {
+    yield init;
+    yield result(0.1);
+  }, calls) }).run({ once: true });
+  assert.doesNotMatch(calls[0].systemPrompt.append, /worktree|checkout's own files/, 'a session without a worktree is told none of it');
+});
+
+// A cockpit for one ticket's work: the syncs, what the queue says of the
+// ticket and the releases.
+class WorkDesk extends FakeCockpit {
+  constructor(item) {
+    super();
+    this.state = item;
+    this.released = [];
+  }
+
+  async item() {
+    return this.state;
+  }
+
+  async release(id, reason) {
+    this.released.push([id, reason]);
+  }
+}
+
+test('when the worktree cannot be made or set up, no agent starts, the queue\'s session ends as an error that says why, and the seat lets go', async () => {
+  const given = { ticket: { id: 'TICKET-1', title: 'Fix the footer' }, session: { id: 31 } };
+  const cases = [
+    { placeFn: () => ({ ok: false, reason: 'No worktree for TICKET-1: git refused: fatal: invalid reference: HEAD' }), why: /git refused: fatal: invalid reference: HEAD$/ },
+    { placeFn: () => ({ ok: true, worktree }), setUpFn: async () => ({ ok: false, reason: 'The worktree\'s setup (composer install) failed: Your lock file is out of date' }), why: /failed: Your lock file is out of date$/ },
+  ];
+  for (const { placeFn, setUpFn, why } of cases) {
+    const desk = new WorkDesk({ status: 'ready', assignee: 'agent' });
+    const calls = [];
+    let made = 0;
+    const ended = await work({
+      cockpit: desk, given, seat: { name: 'agent' }, dir: '/work/site', worktrees: true, setup: 'composer install', placeFn, setUpFn,
+      makeSession: (wt) => {
+        made++;
+        return session(desk, null, { worktree: wt, queryFn: fakeQuery(async function* () {}, calls) });
+      },
+    });
+    assert.equal(made, 0);
+    assert.equal(calls.length, 0, 'the query is never called');
+    assert.equal(ended.status, 'error');
+    assert.equal(desk.syncs.length, 1);
+    assert.deepEqual([desk.syncs[0].id, desk.syncs[0].status, desk.syncs[0].events[0].type], [31, 'error', 'error']);
+    assert.match(desk.syncs[0].events[0].summary, why);
+    assert.equal(desk.released.length, 1);
+    assert.equal(desk.released[0][0], 'TICKET-1');
+  }
+
+  // Set up, the session is made in the worktree; a ticket a run has taken
+  // is not let go of.
+  const desk = new WorkDesk({ status: 'in_progress', assignee: 'agent' });
+  let into = null;
+  await work({
+    cockpit: desk, given, seat: { name: 'agent' }, dir: '/work/site', worktrees: true,
+    placeFn: () => ({ ok: true, worktree }), setUpFn: async () => ({ ok: true, ran: true, reason: '' }),
+    makeSession: (wt) => {
+      into = wt;
+      return { run: async () => ({ status: 'done' }) };
+    },
+  });
+  assert.equal(into, worktree);
+  assert.deepEqual(desk.released, []);
+
+  // Without --worktrees nothing is placed: the session is made in the checkout.
+  let placed = 0;
+  await work({
+    cockpit: desk, given, seat: { name: 'agent' }, dir: '/work/site',
+    placeFn: () => { placed++; return { ok: true, worktree }; },
+    makeSession: (wt) => {
+      into = wt;
+      return { run: async () => ({ status: 'done' }) };
+    },
+  });
+  assert.equal(placed, 0);
+  assert.equal(into, null);
+});
+
+test('--worktree-setup without --worktrees is refused as the supervisor starts, before it looks for claude or the cockpit', () => {
+  const script = fileURLToPath(new URL('../bin/supervisor.mjs', import.meta.url));
+  const ran = spawnSync(process.execPath, [script, '--url=http://127.0.0.1:9', '--worktree-setup=composer install'], {
+    env: { PATH: '/nowhere', HOME: process.env.HOME ?? '/' },
+    timeout: 10_000,
+  });
+  assert.equal(ran.status, 2);
+  assert.equal(ran.stderr.toString().trim(), 'cockpit-supervisor: --worktree-setup makes a ticket\'s worktree fit to work in, and there is none without --worktrees: give both, or neither.');
+
+  const help = spawnSync(process.execPath, [script, '--help'], { timeout: 10_000 });
+  assert.match(help.stdout.toString(), /--worktrees/);
+  assert.match(help.stdout.toString(), /--worktree-setup=/);
 });

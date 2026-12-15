@@ -1,6 +1,6 @@
 ---
 title: Worktrees, snapshots and the design upload of the Drupal cockpit
-status: backlog
+status: review
 ticket_number: 11
 type: feature
 priority: 110

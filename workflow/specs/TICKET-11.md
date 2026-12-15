@@ -167,17 +167,17 @@ repository with an extension that an older git refuses to open at all.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | Started with `--worktrees`, a supervisor works each ticket the queue gives it in a git worktree of the checkout: the folder `.worktrees/<ticket id>` at the top of the checkout, on a branch `cockpit/<ticket id>` that begins at the commit the checkout is at. The agent's session runs in that folder, or in the same subfolder of it when `--dir` names a subfolder of the checkout. | |
-| AC-2 | The checkout is left as it was: making a worktree changes none of its tracked files, its branch or its commit, and `git status` in the checkout does not list `.worktrees/`. Changes in the checkout that are not committed do not stop a ticket from starting with `--worktrees`, and they are not in the worktree. | |
-| AC-3 | Without `--worktrees` a supervisor makes no worktree and no branch: the session runs in the checkout itself, and a checkout with changes that are not committed starts no ticket, as before. | |
-| AC-4 | A worktree and its branch stay when a session ends, however it ended: the supervisor removes neither. A ticket given again is worked in the worktree it has, with the commits and the uncommitted changes left there. A ticket whose branch `cockpit/<ticket id>` is there without a worktree gets a worktree on that branch. | |
-| AC-5 | When the worktree cannot be made (git refuses, `.worktrees/<ticket id>` is there and is not a worktree of the checkout, or the ticket's id holds anything but letters, digits, dots, dashes and underscores), no agent session is started: the session the queue opened ends as `error` with an event that says why, and the seat lets go of the ticket. | |
-| AC-6 | A command given as `--worktree-setup='…'` runs in a ticket's worktree before the agent's session starts, with `COCKPIT_TICKET`, `COCKPIT_WORKTREE` and `COCKPIT_CHECKOUT` in its environment, and runs for that worktree again only until it has succeeded once. When it fails, or does not end in fifteen minutes, no agent session is started: the session the queue opened ends as `error` with an event that holds the command's last line, and the seat lets go of the ticket. `--worktree-setup` without `--worktrees` is refused as the supervisor starts, and says why. | |
-| AC-7 | For a session in a worktree the supervisor tells the cockpit where it is: each call to `sync` carries the worktree's folder as `cwd`, the session's events hold a line that names the folder, the branch and the commit the branch began at, and the command given for working in a paused session by hand changes into the worktree's folder. | |
-| AC-8 | A call to `sync` that carries a `cwd` changes where the cockpit says the session works: on the session's page (Works in), in `session_get` and in `GET /sessions`. A call without one leaves it as it was. | |
-| AC-9 | The diff sent for a ticket worked in a worktree is the whole change since the commit its branch began at, what the agent has committed and what it has not, and names that commit as its base. Without `--worktrees` the diff is, as before, the checkout's change against `HEAD`. | |
-| AC-10 | A session in a worktree is told, whatever its first words are, that it works in a git worktree, the worktree's folder and branch and the checkout it belongs to, that it commits its work on that branch, and that it leaves the checkout's own files and branch alone. A session without a worktree is told none of this. | |
-| AC-11 | While a supervisor started without `--worktrees` runs in a checkout, a second one started there without `--worktrees` takes no ticket from the queue: its seat shows as blocked, with a reason that names the first one's seat and says to start both with `--worktrees`. Once the first has stopped, the second takes a ticket by itself. A supervisor started with `--worktrees` is not held back this way. | |
+| AC-1 | Started with `--worktrees`, a supervisor works each ticket the queue gives it in a git worktree of the checkout: the folder `.worktrees/<ticket id>` at the top of the checkout, on a branch `cockpit/<ticket id>` that begins at the commit the checkout is at. The agent's session runs in that folder, or in the same subfolder of it when `--dir` names a subfolder of the checkout. | `droost-cockpit/supervisor/test/worktree.test.mjs::a ticket gets .worktrees/<id> on cockpit/<id>`, `droost-cockpit/supervisor/test/dispatch.test.mjs::worktree with --worktrees, and in the checkout without` |
+| AC-2 | The checkout is left as it was: making a worktree changes none of its tracked files, its branch or its commit, and `git status` in the checkout does not list `.worktrees/`. Changes in the checkout that are not committed do not stop a ticket from starting with `--worktrees`, and they are not in the worktree. | `droost-cockpit/supervisor/test/worktree.test.mjs::a ticket gets .worktrees/<id> on cockpit/<id>`, `droost-cockpit/supervisor/test/worktree.test.mjs::uncommitted changes in the checkout do not hold a ticket back with --worktrees` |
+| AC-3 | Without `--worktrees` a supervisor makes no worktree and no branch: the session runs in the checkout itself, and a checkout with changes that are not committed starts no ticket, as before. | `droost-cockpit/supervisor/test/worktree.test.mjs::without --worktrees a checkout with uncommitted changes starts no ticket, as before`, `droost-cockpit/supervisor/test/dispatch.test.mjs::worktree with --worktrees, and in the checkout without` |
+| AC-4 | A worktree and its branch stay when a session ends, however it ended: the supervisor removes neither. A ticket given again is worked in the worktree it has, with the commits and the uncommitted changes left there. A ticket whose branch `cockpit/<ticket id>` is there without a worktree gets a worktree on that branch. | `droost-cockpit/supervisor/test/worktree.test.mjs::a worktree and its branch stay, and a ticket given again goes on in what it has` |
+| AC-5 | When the worktree cannot be made (git refuses, `.worktrees/<ticket id>` is there and is not a worktree of the checkout, or the ticket's id holds anything but letters, digits, dots, dashes and underscores), no agent session is started: the session the queue opened ends as `error` with an event that says why, and the seat lets go of the ticket. | `droost-cockpit/supervisor/test/worktree.test.mjs::a worktree that cannot be made is refused, and says why`, `droost-cockpit/supervisor/test/worktree.test.mjs::a worktree that cannot be made starts no agent`, `droost-cockpit/supervisor/test/dispatch.test.mjs::when the worktree cannot be made or set up, no agent starts` |
+| AC-6 | A command given as `--worktree-setup='…'` runs in a ticket's worktree before the agent's session starts, with `COCKPIT_TICKET`, `COCKPIT_WORKTREE` and `COCKPIT_CHECKOUT` in its environment, and runs for that worktree again only until it has succeeded once. When it fails, or does not end in fifteen minutes, no agent session is started: the session the queue opened ends as `error` with an event that holds the command's last line, and the seat lets go of the ticket. `--worktree-setup` without `--worktrees` is refused as the supervisor starts, and says why. | `droost-cockpit/supervisor/test/worktree.test.mjs::setup runs in a new worktree with three variables, and again only until it has succeeded once`, `droost-cockpit/supervisor/test/worktree.test.mjs::a setup that does not end in fifteen minutes is stopped`, `droost-cockpit/supervisor/test/worktree.test.mjs::a setup that fails starts no agent`, `droost-cockpit/supervisor/test/dispatch.test.mjs::--worktree-setup without --worktrees is refused as the supervisor starts` |
+| AC-7 | For a session in a worktree the supervisor tells the cockpit where it is: each call to `sync` carries the worktree's folder as `cwd`, the session's events hold a line that names the folder, the branch and the commit the branch began at, and the command given for working in a paused session by hand changes into the worktree's folder. | `droost-cockpit/supervisor/test/dispatch.test.mjs::a session in a worktree says where it works in each sync` |
+| AC-8 | A call to `sync` that carries a `cwd` changes where the cockpit says the session works: on the session's page (Works in), in `session_get` and in `GET /sessions`. A call without one leaves it as it was. | `droost-cockpit/tests/SessionsTest.php::testSyncSaysWhereSessionWorks` |
+| AC-9 | The diff sent for a ticket worked in a worktree is the whole change since the commit its branch began at, what the agent has committed and what it has not, and names that commit as its base. Without `--worktrees` the diff is, as before, the checkout's change against `HEAD`. | `droost-cockpit/supervisor/test/worktree.test.mjs::the diff of a ticket in a worktree is everything since its branch began` |
+| AC-10 | A session in a worktree is told, whatever its first words are, that it works in a git worktree, the worktree's folder and branch and the checkout it belongs to, that it commits its work on that branch, and that it leaves the checkout's own files and branch alone. A session without a worktree is told none of this. | `droost-cockpit/supervisor/test/dispatch.test.mjs::a session in a worktree is told where it works and what to leave alone` |
+| AC-11 | While a supervisor started without `--worktrees` runs in a checkout, a second one started there without `--worktrees` takes no ticket from the queue: its seat shows as blocked, with a reason that names the first one's seat and says to start both with `--worktrees`. Once the first has stopped, the second takes a ticket by itself. A supervisor started with `--worktrees` is not held back this way. | `droost-cockpit/supervisor/test/worktree.test.mjs::a second supervisor without worktrees in one checkout is blocked` |
 
 ## Test plan
 
@@ -278,3 +278,87 @@ Advice, not criteria.
 - Nothing is relied on from an earlier ticket. TICKET-3 makes the session's
   page a member's: the test signs in as one.
 - The version stays 0.4.0.
+
+## Realized
+
+**Why, beyond the diff.**
+
+- The Approach's places held: nothing the seven tickets built since the plan
+  touched the supervisor's loop, and `Sessions::sync` had no `cwd`. TICKET-3
+  only meant the page test signs in as a member, as the Approach said.
+- A `cwd` in a sync raises no event of its own. `SessionChanged` says a
+  state changed, and where a session works is not a state in
+  `docs/extending.md`'s sense. The supervisor's line that names the folder
+  comes in the same sync and raises `lines`, which refreshes the session's
+  page; the lists of sessions refresh as they did. A `cwd` that is empty or
+  only spaces is ignored, as one that is missing.
+- A ticket's id is refused also when it begins with a dot or a dash, holds
+  `..` or ends `.lock`: git would refuse each as a branch, and `..` would put
+  the folder outside `.worktrees/`. The criterion's refusal (anything but
+  letters, digits, dots, dashes and underscores) holds as worded.
+- `--worktree-setup` runs in the session's folder of the worktree (the
+  subfolder `--dir` names), where `--preflight` runs in the checkout, so a
+  `composer install` lands where the session works. `COCKPIT_WORKTREE` is the
+  worktree's top folder. It runs asynchronously, in a process group of its
+  own that is killed at fifteen minutes.
+- The line of AC-7 is sent at the start of `run()`, so it is in the first
+  sync with the first `cwd`. Its commit is the full hash.
+- The checkout's lock is taken in `fitness()` in `lib/dispatch.mjs`, not in
+  `checkout()`, so the tests that hand `checkout()` a git answering `true`
+  are untouched, and the lock is let go of on `exit`. A supervisor killed
+  with SIGKILL leaves its file; the next one on the same host replaces it
+  because the process is gone, and one on another host is told the file's
+  path.
+- The diff in a worktree is `git diff <base>`: tracked files, committed and
+  not. A new file the agent has not added is in neither diff, as before.
+- The by-hand trial of the Test plan (two seats, two worktrees, `ddev
+  describe` inside one) was not run: it needs a signed-in agent working two
+  tickets. The README's words on ddev are what the Grounding found.
+
+**What was built, and where.**
+
+- `droost-cockpit/supervisor/lib/worktree.mjs` (new): `place()` makes or
+  finds `.worktrees/<id>` on `cockpit/<id>` (`git worktree add`, never
+  `--force`, `--relative-paths` or `lock`), writes `/.worktrees/` to
+  `info/exclude` once, keeps the base as `branch.cockpit/<id>.cockpit-base`;
+  `setUp()` runs `--worktree-setup` and keeps `cockpit-setup-done` in the
+  worktree's git folder; `hold()` and `letGo()` keep
+  `cockpit-supervisor.lock` in the checkout's git folder; `worktreeNote()` is
+  what the session is told.
+- `lib/dispatch.mjs`: `work()` is one ticket from placing to letting go;
+  `fitness()` is the loop's look at the checkout, uncommitted changes not
+  counting with worktrees, and the lock without.
+- `lib/session.mjs`: a `worktree` option sets the session's folder, sends
+  `cwd` in each sync, the `result` line, the diff against the base and the
+  note appended to the system prompt.
+- `bin/supervisor.mjs`: `--worktrees`, `--worktree-setup` (refused without
+  `--worktrees` before `claude` or the cockpit is looked for), the help;
+  `commands/host/cockpit-supervisor`'s usage line.
+- `droost-cockpit/src/Domain/Sessions.php::sync` takes `cwd`, cut to 500
+  characters. No migration.
+- Tests: `supervisor/test/worktree.test.mjs` (new, real git in a temporary
+  checkout), `supervisor/test/dispatch.test.mjs`,
+  `tests/SessionsTest.php::testSyncSaysWhereSessionWorks`.
+- Documents: `README.md` (*A worktree for each ticket*, the queue's look at
+  the checkout, the "Tickets at once" row, four lines in "What is not
+  built"), `docs/design.md` (the decision, the Dropped row, item 6),
+  `docs/supervisor-api.md` (`cwd` in the sync, the worktree, the diff's base,
+  one supervisor for a checkout).
+- Follow-ups filed: TICKET-28 (a snapshot as a ticket starts), TICKET-29
+  (files on a ticket), TICKET-30 (a site for each worktree under ddev),
+  TICKET-31 (landing a ticket's worktree).
+
+**How to check it.**
+
+```bash
+npm test --prefix droost-cockpit/supervisor
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter testSyncSaysWhereSessionWorks'
+node droost-cockpit/supervisor/bin/supervisor.mjs --url=http://localhost --worktree-setup=true   # exits 2, says why
+```
+
+By hand: with "Tickets at once" at 2 and two agent seats, start
+`ddev cockpit-supervisor --worktrees` twice, the second with
+`--token-file=` for the second seat. Each session's page says *Works in*
+`.worktrees/<ticket id>`, and `git worktree list` in the checkout shows both.
+Without `--worktrees`, the second shows as blocked under Agents, naming the
+first one's seat.

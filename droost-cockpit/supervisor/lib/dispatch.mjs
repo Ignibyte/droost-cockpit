@@ -3,6 +3,7 @@
 // start. The queue decides the order, the limits and whether a ticket is
 // ready; the checkout is the one thing only this machine can see.
 import { execFileSync, spawnSync } from 'node:child_process';
+import { hold, place, setUp } from './worktree.mjs';
 
 function gitIn(cwd, ...args) {
   try {
@@ -49,6 +50,26 @@ export function checkout(cwd, { allowDirty = false, command = '', git = gitIn, s
   return { ok: true, reason: '' };
 }
 
+// The loop's look at the checkout, as a function it calls before each look
+// for work. With worktrees, changes that are not committed do not count: a
+// worktree begins at the checkout's commit and holds none of them. Without,
+// the supervisor holds the checkout from the first time it is found fit,
+// so a second one there without worktrees is blocked; fit.held() is the
+// file to let go of as it exits.
+export function fitness({ dir, worktrees = false, allowDirty = false, command = '', seat = '', holdFn = hold, git, shell }) {
+  let held = null;
+  const fit = () => {
+    const found = checkout(dir, { allowDirty: worktrees || allowDirty, command, ...(git ? { git } : {}), ...(shell ? { shell } : {}) });
+    if (!found.ok || worktrees || held) return found;
+    const taken = holdFn(dir, { seat });
+    if (!taken.ok) return { ok: false, reason: taken.reason };
+    held = taken.file;
+    return found;
+  };
+  fit.held = () => held;
+  return fit;
+}
+
 // One look for work. Answers what the queue gave: { ticket, session,
 // run_budget_usd } with a ticket to start, or { ticket: null, why } with the
 // reason there is none. The seat's state at the cockpit says the same.
@@ -82,6 +103,60 @@ export function firstWords({ own, given, ticket }) {
     .replaceAll('{body}', body)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+// One ticket the queue gave, worked from start to end: with worktrees it is
+// placed in its own and set up there first; then a session works it, or,
+// when the worktree could not be made or set up, the session the queue
+// opened ends as an error that says why, and no agent starts. Either way a
+// ticket that is still ready afterwards started no run, and the seat lets go
+// of it, so it is not started again and again. Answers { status, headline }.
+export async function work({
+  cockpit, given, seat, dir, worktrees = false, setup = '', makeSession, log = () => {}, once = false,
+  placeFn = place, setUpFn = setUp,
+}) {
+  const ticket = given.ticket;
+  let ended = { status: 'error' };
+  let worktree = null;
+  let why = '';
+  if (worktrees) {
+    const placed = placeFn(dir, ticket.id);
+    if (placed.ok) {
+      worktree = placed.worktree;
+      log(`${ticket.id}: ${worktree.made ? 'made' : 'in'} the worktree ${worktree.dir} on ${worktree.branch}.`);
+      const fit = await setUpFn(worktree, setup, ticket.id);
+      if (!fit.ok) why = fit.reason;
+    } else {
+      why = placed.reason;
+    }
+  }
+  if (why) {
+    log(`${ticket.id}: ${why}`);
+    if (given.session?.id) {
+      const line = { type: 'error', at: new Date().toISOString(), summary: why.slice(0, 500) };
+      await cockpit.sync(given.session.id, { status: 'error', events: [line] }).catch(() => {});
+    }
+  } else {
+    const session = makeSession(worktree);
+    try {
+      ended = await session.run({ once });
+    } catch (err) {
+      log(`${ticket.id}: the session failed: ${err.message}`);
+    }
+  }
+  log(`${ticket.id}: the session ended ${ended.status}${ended.headline ? `. ${ended.headline}` : ''}`);
+  try {
+    const now = await cockpit.item(ticket.id);
+    if (now.status === 'ready' && now.assignee === seat.name) {
+      await cockpit.release(ticket.id, why
+        ? `no worktree to work it in: ${why}`.slice(0, 500)
+        : `the agent's session ended ${ended.status} and no run started`);
+      log(`${ticket.id}: no run started, so the seat let go of it.`);
+    }
+  } catch {
+    // The cockpit will show how it stands.
+  }
+  return ended;
 }
 
 // What a session may cost: the smaller of what the person who started the

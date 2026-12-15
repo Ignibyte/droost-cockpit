@@ -177,6 +177,12 @@ final class Sessions {
           $session->{$property} = mb_substr($given[$key], 0, $property === 'lastText' ? 4000 : ($property === 'breakGlass' ? 500 : 100));
         }
       }
+      // Where it works: a supervisor that gives a ticket a worktree of its
+      // own says so here, since the queue opened the session before it knew
+      // the ticket.
+      if (is_string($given['cwd'] ?? NULL) && trim($given['cwd']) !== '') {
+        $session->cwd = mb_substr($given['cwd'], 0, 500);
+      }
       if (is_string($given['permission_mode'] ?? NULL) && in_array($given['permission_mode'], self::MODES, TRUE)) {
         $session->permissionMode = $given['permission_mode'];
       }

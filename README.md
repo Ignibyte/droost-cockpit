@@ -478,8 +478,65 @@ leave how work is started to the project's `AGENTS.md`. `--prompt` puts one
 supervisor's own words in their place.
 
 `--once`, `--ticket=ID`, `--mode`, `--model`, `--prompt`, `--allow-dirty`,
-`--preflight` and the rest are in `--help`. [docs/supervisor-api.md](docs/supervisor-api.md) is the contract
+`--preflight`, `--worktrees`, `--worktree-setup` and the rest are in
+`--help`. [docs/supervisor-api.md](docs/supervisor-api.md) is the contract
 between it and the cockpit.
+
+### A worktree for each ticket
+
+Without it, a supervisor works in the checkout itself, and only one
+supervisor does: a second one started in the same checkout shows as
+blocked under Agents, names the first one's seat, and takes a ticket by
+itself once the first has stopped. To have two agents work at once
+("Tickets at once" set to 2), start both with `--worktrees`:
+
+```bash
+ddev cockpit-supervisor --worktrees --worktree-setup='composer install'
+```
+
+- **Each ticket gets a folder and a branch of its own**: `.worktrees/<ticket
+  id>` at the top of the checkout, on the branch `cockpit/<ticket id>`,
+  which begins at the commit the checkout is at. The session works there
+  (in the same subfolder, when `--dir` names one), is told so, and commits
+  on that branch. Its page says *Works in* that folder, its events name the
+  branch and the commit it began at, and *Pause* gives the command to work
+  in it by hand there. The ticket's diff is everything on the branch since
+  that commit, committed or not.
+- **The checkout is left as it was.** Its files, branch and commit do not
+  change, `.worktrees/` is left out of its `git status` (through
+  `.git/info/exclude`), and changes in it that are not committed do not stop
+  a ticket from starting and are not in the worktree.
+- **A worktree has the project's tracked files and nothing else**: no
+  `vendor/`, no `node_modules/`, nothing git ignores. `--worktree-setup='…'`
+  is a command of yours that makes a new worktree fit to work in. It runs in
+  the worktree, with `COCKPIT_TICKET`, `COCKPIT_WORKTREE` and
+  `COCKPIT_CHECKOUT` set, before the session starts, and again for that
+  worktree only until it has succeeded once. When it fails, does not end in
+  fifteen minutes, or the worktree cannot be made, no agent starts: the
+  session ends as an error that says why, and the seat lets go of the
+  ticket, which then waits until a manager has looked.
+- **Under ddev a worktree is not a site.** The web container serves the
+  checkout, there is one database, and `ddev exec` runs in `/var/www/html`
+  wherever it is typed: a command for a worktree's files needs
+  `ddev exec -d /var/www/html/.worktrees/<ticket id> …`. git in the
+  container cannot read a worktree the host made, so droost, which runs in
+  the web container, cannot work a Drupal site's ticket from a worktree yet.
+  `--worktrees` suits work that is judged from files, and is off unless
+  asked for.
+- **A second seat's supervisor**: make an agent seat for the project
+  (`ddev cockpit seat:add agent-2 --role=agent --project=<project>`, which
+  prints its token once), put `DROOST_COCKPIT_TOKEN=<the token>` in a file
+  git ignores, and start the second supervisor with
+  `--token-file=<that file>`, which takes the place of the add-on's own.
+- **The worktree and its branch stay** when the session ends, however it
+  ended, and a ticket given again goes on in what is there. Merging and
+  removing are yours, with git:
+
+  ```bash
+  git merge cockpit/TICKET-12
+  git worktree remove .worktrees/TICKET-12
+  git branch -d cockpit/TICKET-12
+  ```
 
 ### The queue
 
@@ -501,8 +558,10 @@ page says what it is missing and what to do. An extension adds a check of
 its own ([docs/extending.md](docs/extending.md)).
 
 The supervisor looks at its own checkout first, since only it can: the
-folder is a git checkout with no uncommitted changes to tracked files, and a
-command of yours succeeds (`--preflight='ddev drush status'`). When the
+folder is a git checkout with no uncommitted changes to tracked files (with
+`--worktrees` those do not count), no other supervisor without worktrees
+works there, and a command of yours succeeds
+(`--preflight='ddev drush status'`). When the
 checkout is not fit, the agent shows as **blocked** under Agents with the
 reason, and nothing is taken from the queue.
 
@@ -511,7 +570,7 @@ Limits, per project, on the Queue page (or `queue_limits`):
 | Limit | What it does |
 |---|---|
 | Hold the queue | nothing new starts; what is being worked goes on |
-| Tickets at once | how many agents work at the same time. An agent never works two; one that left a ticket in progress with no session takes no other until you move that ticket on |
+| Tickets at once | how many agents work at the same time. An agent never works two; one that left a ticket in progress with no session takes no other until you move that ticket on. Two agents in one checkout need their supervisors started with `--worktrees` (*A worktree for each ticket*, above); without it the second waits |
 | A day may cost | when today's sessions have cost this much, nothing new starts until tomorrow (UTC) |
 | One session may cost | a session that reaches it is paused for you |
 
@@ -674,7 +733,16 @@ in `workflow/tickets/`.
 - **Content in the stream.** It says that something changed and the page
   fetches the part again: an opened "the whole record" in a part closes
   when the part is replaced.
-- **Worktrees, snapshots and the design upload** of the Drupal cockpit.
+- **A site for each worktree.** A ticket's worktree is its files and a
+  branch: under ddev it has no address, database or settings of its own,
+  so a droost run in a Drupal site cannot be worked in one yet.
+- **Landing a worktree.** The supervisor never merges a ticket's branch or
+  removes its worktree; a person does both with git.
+- **A snapshot of the site's database** as a ticket starts, to go back to
+  by a person's command.
+- **Files on a ticket**: a design a person attaches, given to the agent that
+  works it. The Drupal cockpit's design upload and intake flow are not
+  rebuilt.
 - **Putting back** what was removed, on a page. A removed ticket, spec or
   project is kept, and whoever runs the cockpit can put it back in the
   database; nobody else can yet.

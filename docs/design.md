@@ -76,7 +76,7 @@ data model that droost already speaks to.
 | The chat workspace and its live stream | the desktop app is where the person talks |
 | The bridge, tmux and typed triggers | the desktop app starts and steers its own agents, or the runner starts a person's command |
 | The mailbox | a ticket handed to a seat, and its log, carry what the mail did |
-| Worktrees, snapshots, the design upload | not judged unwanted: not rebuilt yet |
+| A worktree with a site of its own, snapshots, the design upload | all three wanted (2026-12-15): a worktree for each ticket is built as files and a branch; a site for each worktree, a snapshot as a ticket starts and files on a ticket are tickets of their own |
 
 ## Decisions
 
@@ -578,6 +578,63 @@ as the smallest thing that keeps a person in charge:
   what a later decision to let an answer be given by itself to near
   questions would rest on.
 
+### A worktree for each ticket
+
+**Worktrees, snapshots and the design upload are all wanted; the worktree
+is built first, as files and a branch** (2026-12-15). The queue's "Tickets
+at once" let two agents work at once, and both worked in one checkout: the
+second started whenever the first had not yet changed a tracked file, and
+from then on their work was mixed. A supervisor started with `--worktrees`
+works each ticket in `.worktrees/<ticket id>` of the checkout, on the
+branch `cockpit/<ticket id>` from the checkout's commit, and the diff is
+everything on that branch against the commit it began at. A snapshot of
+the site's database as a ticket starts, and files on a ticket for the agent
+that works it, are wanted as tickets of their own; going back to a snapshot
+stays a person's command, since it destroys what came after.
+
+- **The worktree is the supervisor's, not the cockpit's.** The cockpit's
+  container has the project read-only and may be on another machine; the
+  supervisor runs on the host, in the checkout. The Drupal cockpit made
+  worktrees from inside its own container, as the seat user, in a detached
+  tmux job; none of that carries over. The cockpit only hears where a
+  session works: `cwd` in the sync, since the queue opens the session with
+  the ticket in one step, before the supervisor knows which ticket it is.
+  Turned down: asking the queue without a session and opening one
+  afterwards, which gives up the one step that makes "Tickets at once" hold.
+- **Files and a branch, not a site.** Under ddev the web container serves
+  the checkout, there is one database, and git in the container cannot
+  read a worktree the host made, so droost, which runs there, cannot work a
+  ticket from one yet. So `--worktrees` is asked for, and off by default.
+  Turned down: on by default, since a droost run in a Drupal site would
+  fail in it; a setting of the project on the Queue page, a column and a
+  page for what only the machine with the checkout can do.
+- **Inside the checkout, under the Drupal cockpit's names.** ddev mounts
+  the project's folder into the web container, so a command there can be
+  pointed at a worktree's files, and the site for each worktree, when it is
+  built, needs them there. `.worktrees/` goes into `.git/info/exclude`, so no
+  tracked file changes. Turned down: a folder beside the project, which no
+  container would have; a path of the person's choosing.
+- **Kept, never merged or removed by the supervisor.** A ticket taken again
+  goes on in its worktree. Landing a branch (the Drupal cockpit's `land`
+  took a database dump, merged, ran the gates and undid all three on
+  failure) is a ticket of its own; until then a person merges and removes
+  with git. The commit a branch began at is kept in the checkout's git
+  config, where it outlives the worktree.
+- **The person's own command makes a worktree fit** (`--worktree-setup`),
+  as `--preflight` checks a checkout: the supervisor knows nothing of
+  composer, npm or a settings file. It runs until it has succeeded once for
+  a worktree, for fifteen minutes at most. A worktree that cannot be made
+  or set up ends the queue's session as an error and the seat lets go, so
+  the queue's own rule keeps the ticket back until a manager has looked;
+  nothing is tried again and again.
+- **One checkout, one supervisor, unless both use worktrees.** A supervisor
+  without worktrees holds the checkout with a file in its git folder.
+  Turned down: the cockpit refusing by host and folder, a queue rule made
+  of a path the cockpit cannot see.
+- **No relative-path worktrees.** git 2.48 can write a worktree's links
+  relative, which would let git in the container read one, but it marks the
+  repository with an extension an older git refuses to open at all.
+
 One thing changed on the way: a ready ticket nobody holds is now given to
 the first agent that asks. Before, the supervisor took only tickets handed
 to its seat. Handing a ticket to a seat still works, and still means that
@@ -632,7 +689,12 @@ queue.
    Anthropic's apps are let in unless `COCKPIT_CONNECTOR_HOSTS` says
    otherwise, and every person signed in may let one in. Bearer tokens work
    as before.
-6. **The site-builder features** of the Drupal cockpit: worktrees,
-   snapshots, the design upload and intake.
+6. ~~**The site-builder features** of the Drupal cockpit: worktrees,
+   snapshots, the design upload and intake.~~ Decided on 2026-12-15: all
+   three are wanted. A worktree for each ticket is built, as files and a
+   branch ("A worktree for each ticket", above); a site for each worktree,
+   landing a worktree, a snapshot of the site's database as a ticket starts
+   and files on a ticket are tickets of their own. The intake flow was not
+   asked about.
 7. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are
    untouched. The add-on refuses to install beside the old one.

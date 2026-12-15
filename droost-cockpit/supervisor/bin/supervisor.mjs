@@ -7,8 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Cockpit } from '../lib/cockpit.mjs';
-import { budget, checkout, firstWords, look } from '../lib/dispatch.mjs';
+import { budget, firstWords, fitness, look, work } from '../lib/dispatch.mjs';
 import { MODES, SupervisedSession } from '../lib/session.mjs';
+import { letGo } from '../lib/worktree.mjs';
 
 const HELP = `cockpit-supervisor --url=<the cockpit> --token-file=<file> [options]
 
@@ -35,6 +36,16 @@ session.
   --allow-dirty       start a ticket though the checkout has uncommitted changes
   --preflight='…'     a command of your own that has to succeed in the checkout
                       before a ticket starts (the site is up, the branch is right)
+  --worktrees         work each ticket in a git worktree of its own: the folder
+                      .worktrees/<ticket id> of the checkout, on the branch
+                      cockpit/<ticket id>, kept when the session ends. Files and
+                      a branch, not a site: under ddev the site still serves the
+                      checkout. Uncommitted changes in the checkout do not hold
+                      a ticket back, and two supervisors may share the checkout.
+  --worktree-setup='…'  a command of your own that makes a new worktree fit to
+                      work in (e.g. composer install), run in it until it has
+                      succeeded once; it has COCKPIT_TICKET, COCKPIT_WORKTREE and
+                      COCKPIT_CHECKOUT. Only with --worktrees.
   --no-narrator       no plain-words journal (it is a small extra model call)
   --narrator-model=…  default haiku
   --idle-minutes=240  end a session this long after its last turn
@@ -63,6 +74,10 @@ const fail = (line) => {
 if (!options.url) fail('name the cockpit: --url=…');
 const mode = options.mode ?? 'auto';
 if (!MODES.includes(mode)) fail(`--mode is ${MODES.join(', ')}. There is no mode that skips permissions.`);
+const worktrees = Boolean(options.worktrees);
+if (options['worktree-setup'] !== undefined && !worktrees) {
+  fail('--worktree-setup makes a ticket\'s worktree fit to work in, and there is none without --worktrees: give both, or neither.');
+}
 
 let token = process.env.DROOST_COCKPIT_TOKEN ?? '';
 if (options['token-file']) {
@@ -114,7 +129,9 @@ process.on('SIGINT', () => {
   current?.end('stop');
 });
 
-const fit = () => checkout(cwd, { allowDirty: Boolean(options['allow-dirty']), command: options.preflight ?? '' });
+const fit = fitness({ dir: cwd, worktrees, allowDirty: Boolean(options['allow-dirty']), command: options.preflight ?? '', seat: seat.name });
+// The checkout a supervisor without worktrees held is let go of as it exits.
+process.on('exit', () => letGo(fit.held()));
 let lastWhy = '';
 
 for (;;) {
@@ -146,43 +163,39 @@ for (;;) {
   lastWhy = '';
   const maxCostUsd = budget(options['max-cost'] ? Number(options['max-cost']) : undefined, given.run_budget_usd);
   say(`${ticket.id}: opening a session for "${ticket.title}"${maxCostUsd ? `, to cost $${maxCostUsd.toFixed(2)} at most before it is paused` : ''}.`);
-  current = new SupervisedSession({
+  const ended = await work({
     cockpit,
-    queryFn: query,
-    cwd,
-    ticket: ticket.id,
-    title: `${ticket.id} ${ticket.title}`,
-    prompt: firstWords({ own: options.prompt, given: given.first_prompt, ticket }),
-    mode,
-    model: options.model,
-    host: os.hostname(),
-    claudePath,
-    narrator: !options['no-narrator'],
-    narratorModel: options['narrator-model'] ?? 'haiku',
-    idleMs: Math.max(1, Number(options['idle-minutes'] ?? 240)) * 60_000,
-    maxCostUsd,
-    opened: given.session,
+    given,
+    seat,
+    dir: cwd,
+    worktrees,
+    setup: options['worktree-setup'] ?? '',
+    once: Boolean(options.once),
     log: say,
+    makeSession: (worktree) => {
+      current = new SupervisedSession({
+        cockpit,
+        queryFn: query,
+        cwd,
+        worktree,
+        ticket: ticket.id,
+        title: `${ticket.id} ${ticket.title}`,
+        prompt: firstWords({ own: options.prompt, given: given.first_prompt, ticket }),
+        mode,
+        model: options.model,
+        host: os.hostname(),
+        claudePath,
+        narrator: !options['no-narrator'],
+        narratorModel: options['narrator-model'] ?? 'haiku',
+        idleMs: Math.max(1, Number(options['idle-minutes'] ?? 240)) * 60_000,
+        maxCostUsd,
+        opened: given.session,
+        log: say,
+      });
+      return current;
+    },
   });
-  let ended = { status: 'error' };
-  try {
-    ended = await current.run({ once: Boolean(options.once) });
-  } catch (err) {
-    say(`${ticket.id}: the session failed: ${err.message}`);
-  }
   current = null;
-  say(`${ticket.id}: the session ended ${ended.status}${ended.headline ? `. ${ended.headline}` : ''}`);
-  // A ticket that is still ready started no run: let go of it, so it is not
-  // started again and again.
-  try {
-    const now = await cockpit.item(ticket.id);
-    if (now.status === 'ready' && now.assignee === seat.name) {
-      await cockpit.release(ticket.id, `the agent's session ended ${ended.status} and no run started`);
-      say(`${ticket.id}: no run started, so the seat let go of it.`);
-    }
-  } catch {
-    // The cockpit will show how it stands.
-  }
   if (options.once) process.exit(ended.status === 'error' ? 1 : 0);
 }
 process.exit(0);

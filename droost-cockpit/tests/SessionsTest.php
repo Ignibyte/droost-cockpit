@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Tests;
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Seat;
+use Droost\Cockpit\Mcp\Server;
 
 /**
  * Agent sessions: what a supervisor syncs, and what waits on a person.
@@ -468,6 +469,58 @@ final class SessionsTest extends CockpitTestCase {
     self::assertSelectorTextContains('.page-body', 'A person stepped in');
     $this->browser->request('GET', '/sessions/999');
     self::assertResponseStatusCodeSame(404);
+  }
+
+  /**
+   * A sync that says where the session works changes where the cockpit says.
+   */
+  public function testSyncSaysWhereSessionWorks(): void {
+    $scene = $this->scene();
+    $token = $scene['token'];
+    [, $opened] = $this->api($token, 'POST', '/sessions', [
+      'ticket' => 'TICKET-1',
+      'title' => 'TICKET-1 Fix the footer',
+      'cwd' => '/work/site',
+      'host' => 'studio.local',
+    ]);
+    $id = self::whole(self::dig($opened, 'session', 'id'));
+    $worktree = '/work/site/.worktrees/TICKET-1';
+    $this->browser->loginUser($this->member());
+    $where = function () use ($token, $id, $scene): array {
+      [, $listed] = $this->api($token, 'GET', '/sessions');
+      $got = self::service(Server::class)->handle([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'session_get', 'arguments' => ['session' => $id]],
+      ], $scene['desk']);
+      $read = json_decode(self::words(self::dig($got, 'result', 'content', 0, 'text')), TRUE);
+      $this->browser->request('GET', '/sessions/' . $id);
+      self::assertResponseIsSuccessful();
+      return [
+        self::dig($listed, 'sessions', 0, 'cwd'),
+        self::dig($read, 'cwd'),
+        trim($this->browser->getCrawler()->filterXPath('//dt[.="Works in"]/following-sibling::dd[1]')->text()),
+      ];
+    };
+    self::assertSame(['/work/site', '/work/site', '/work/site'], $where());
+
+    [$status, $synced] = $this->api($token, 'POST', '/sessions/' . $id . '/sync', [
+      'status' => 'running',
+      'cwd' => $worktree,
+    ]);
+    self::assertSame(200, $status);
+    self::assertSame($worktree, self::dig($synced, 'session', 'cwd'));
+    self::assertSame([$worktree, $worktree, $worktree], $where());
+
+    // A sync without one, or with nothing in it, leaves it as it was.
+    $this->api($token, 'POST', '/sessions/' . $id . '/sync', ['status' => 'idle']);
+    $this->api($token, 'POST', '/sessions/' . $id . '/sync', ['status' => 'idle', 'cwd' => '  ']);
+    self::assertSame([$worktree, $worktree, $worktree], $where());
+
+    // As long as open() allows, and no longer.
+    $this->api($token, 'POST', '/sessions/' . $id . '/sync', ['cwd' => '/' . str_repeat('a', 600)]);
+    self::assertSame(500, mb_strlen(self::words(self::dig($where(), 0))));
   }
 
 }
