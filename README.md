@@ -91,7 +91,10 @@ The cockpit has a database of its own, and not a schema in the project's
 database back to an earlier state, and the tickets must not go back with it.
 
 Installing it again updates the code and keeps the database, the seat's
-token and your extensions. `ddev add-on remove droost-cockpit` takes the
+token and your extensions; `ddev restart` then brings the database up to
+the new code. In a project that keeps `.ddev/` in git, the add-on's new
+files are changes that are not committed, and the supervisor takes no
+ticket until they are. `ddev add-on remove droost-cockpit` takes the
 files out and keeps the database volume.
 
 ## The pages
@@ -828,20 +831,23 @@ the host after `setup` writes it in the container.
   It has run on this machine, in a fresh clone started as a ddev project of
   its own. A remote, the first push, a release and the install line that
   names it are TICKET-47.
-- **A whole droost run under the supervisor.** On 2026-12-15 a live
-  Claude Code session was given a ticket by the queue three times, in a
-  copy of a Drupal project with droost and this cockpit installed
-  ([docs/live-run.md](docs/live-run.md)). Seen: a checkout not fit to start
-  in takes no ticket, the queue gives the ready ticket to the agent seat,
-  the session starts with the project's own words, the run's start moves
-  the ticket, its events reach the cockpit within a second, the run's page
-  names the phase as it goes, and the agent's questions are answered on the
-  Questions page and reach it. No run got past droost's code phase, so a
-  ticket moved to review by its run, the human-led hold released by a
-  click, and the diff of a finished ticket have not been seen; what stopped
-  the runs is TICKET-34, TICKET-41 and TICKET-42. The answers on
-  record and the stuck-session watch have run under tests and on pages, not
-  yet with a live agent.
+- **A droost run at a project's own level, under the supervisor.** On
+  2026-12-15 a live Claude Code session took one ticket of a copy of a
+  Drupal project, with droost and this cockpit installed, through droost's
+  plan, code, test and complete to review, at droost's `low` level and
+  human-led ([docs/live-run.md](docs/live-run.md), attempt 4, after three
+  attempts that stopped at code). Seen: a checkout not fit to start in takes
+  no ticket, the queue gives the ready ticket to the agent seat, the session
+  starts with the project's own words, the run moves the ticket to in
+  progress and to review, every event reaches the cockpit within a second,
+  the run's page names each phase and gate, the agent's questions are
+  answered on the Questions page and reach it, droost's last hold is
+  released by a click there, and the ticket's diff names the files the work
+  added. Not yet seen: a run at a project's own level, with its browser
+  suite and the seeker (TICKET-43; at `low` droost deferred its test phase
+  for want of a Playwright setup, TICKET-61); the answers on record and the
+  stuck-session watch with a live agent (TICKET-44); and the add-on
+  installed over 0.3.0 in a project under git (TICKET-45).
 - **Judging what a question means.** An answer on record is given by itself
   to the same words only, and offered to a question whose words are near.
   Nothing judges meaning: a question that means the same in other words

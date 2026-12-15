@@ -165,22 +165,22 @@ written to his answers.
 
 | Asked | Found | Evidence |
 |---|---|---|
-| Has a ticket been taken through droost's phases under the supervisor? | No. One live session ran, with a question and an approval answered on the Questions page. | `README.md::A full ticket through droost's phases to review has not been` |
-| How does the supervisor sign Claude Code in? | It finds the `claude` command on the PATH and gives its path to the Agent SDK. It handles no key: the session is whoever is signed in to `claude` on that machine. | `droost-cockpit/supervisor/bin/supervisor.mjs::command -v claude`, `droost-cockpit/supervisor/lib/session.mjs::pathToClaudeCodeExecutable: this.claudePath`, `none: ANTHROPIC_API_KEY` |
-| What may the session do unattended, and whose settings does it load? | Three modes, none of which skips permissions; `auto` unless told. It loads the person's own settings, the project's and the local ones. | `droost-cockpit/supervisor/lib/session.mjs::export const MODES = ['default', 'acceptEdits', 'auto']`, `droost-cockpit/supervisor/lib/session.mjs::settingSources: ['user', 'project', 'local']` |
-| What does `--max-cost` do? | The smaller of it and the project's limit; a session that reaches it is paused, and handed back it may cost the same again. | `droost-cockpit/supervisor/lib/dispatch.mjs::export function budget`, `droost-cockpit/supervisor/lib/session.mjs::paused for a person to decide` |
+| Has a ticket been taken through droost's phases under the supervisor? | Not to its end. Three attempts on 2026-12-15 reached droost's code phase and stopped; what stopped them is in `docs/live-run.md` and TICKET-34 to TICKET-45, and TICKET-35, TICKET-36 and TICKET-37 are fixed since. This is the fourth attempt, by the owner's word of 2026-12-15. | `docs/live-run.md::Attempts and what they cost`, `workflow/tickets/closed/TICKET-35-the-supervisor-ends-a-session-only-when-the-cockpit-itself-s.md` |
+| How does the supervisor sign Claude Code in? | It finds the `claude` command on the PATH and gives its path to the Agent SDK. It handles no key: the session is whoever is signed in to `claude` on that machine. | `droost-cockpit/supervisor/bin/supervisor.mjs::command -v ${name}`, `droost-cockpit/supervisor/lib/claude.mjs::pathToClaudeCodeExecutable: s.claudePath` |
+| What may the session do unattended, and whose settings does it load? | Three modes, none of which skips permissions; `auto` unless told. It loads the person's own settings, the project's and the local ones. | `droost-cockpit/supervisor/lib/session.mjs::export const MODES = ['default', 'acceptEdits', 'auto']`, `droost-cockpit/supervisor/lib/claude.mjs::settingSources: ['user', 'project', 'local']` |
+| What does `--max-cost` do? | The smaller of it and the project's limit; a session that reaches it is paused, and handed back it may cost the same again. | `droost-cockpit/supervisor/lib/dispatch.mjs::export function budget`, `droost-cockpit/supervisor/lib/claude.mjs::paused for a person to decide` |
 | What does `--once` do to a session? | It closes the session when the first turn ends. | `droost-cockpit/supervisor/lib/session.mjs::if (this.once) {` |
 | What must the checkout be before a ticket is taken? | A git checkout with no uncommitted change to a tracked file. None of the three candidate projects is a git checkout. | `droost-cockpit/supervisor/lib/dispatch.mjs::is not a git checkout` |
 | Where do the first words come from, and are the words a session was given kept where a person can read them? | The queue fills in the project's words, or the cockpit's. The supervisor puts them into the session and makes no event of them, so no page shows them: they are read from the session's own transcript. | `droost-cockpit/src/Domain/Queue.php::function firstPromptFor`, `droost-cockpit/supervisor/bin/supervisor.mjs::prompt: firstWords({ own: options.prompt, given: given.first_prompt, ticket })`, `droost-cockpit/supervisor/lib/session.mjs::this.push(firstPrompt)` |
 | Where does droost find the cockpit? | In two variables the add-on sets in the web container. The supervisor hosts the session on the host and passes it neither, so droost run on the host by the agent may not reach the cockpit. To be seen live. | `docker-compose.droost-cockpit.yaml::DROOST_COCKPIT_URL=http://droost-cockpit:8787`, `commands/host/cockpit-supervisor::--token-file="${DDEV_APPROOT}/.ddev/droost-cockpit/seat.env"` |
-| How does a person's answer reach the agent's question? | The supervisor returns it as the result of the agent's own AskUserQuestion, which is where droost takes a human's answer from. An agent's seat may not answer. | `droost-cockpit/supervisor/lib/session.mjs::return { behavior: 'allow', updatedInput: { ...input, answers } };`, `docs/design.md::droost already takes a`, `docs/supervisor-api.md::An agent's seat never may` |
+| How does a person's answer reach the agent's question? | The supervisor returns it as the result of the agent's own AskUserQuestion, which is where droost takes a human's answer from. An agent's seat may not answer. | `droost-cockpit/supervisor/lib/claude.mjs::return { behavior: 'allow', updatedInput: { ...input, answers } };`, `docs/design.md::droost already takes a`, `docs/supervisor-api.md::An agent's seat never may` |
 | What does the Questions page list? | A session's requests and a run's questions, as two lists. A hold may show in both. | `droost-cockpit/templates/question/index.html.twig::for r in requests`, `droost-cockpit/templates/question/index.html.twig::for q in open` |
 | How do run events become a run's phase and gates, and the ticket's moves? | Each event is read as it is taken in; the run's page lists every event with its whole record; the run's completion moves the ticket to review. Each event keeps the time it was taken in. | `droost-cockpit/src/Domain/Runs.php::case 'phase.attempted':`, `droost-cockpit/templates/run/show.html.twig::the whole record`, `droost-cockpit/src/Domain/Runs.php::moveByRun($project->id, $ticket, 'review'`, `droost-cockpit/src/Entity/RunEvent.php::receivedAt` |
-| What diff does the supervisor send? | `git diff HEAD` when a turn ends (since TICKET-11, `git diff <base>` of the ticket's branch in a worktree). A new file that git does not know of is not in it. | `droost-cockpit/supervisor/lib/session.mjs::const base = this.worktree ? this.worktree.base : 'HEAD';`, `droost-cockpit/supervisor/lib/session.mjs::'diff', '--no-color', '--no-ext-diff', base, '--'`, `README.md::so a new file shows once git knows of it` |
+| What diff does the supervisor send? | `git diff HEAD` when a turn ends (since TICKET-11, `git diff <base>` of the ticket's branch in a worktree). Since TICKET-36 a new file git does not know of is in it, after the changes to tracked files. | `droost-cockpit/supervisor/lib/session.mjs::const base = this.worktree ? this.worktree.base : 'HEAD';`, `droost-cockpit/supervisor/lib/session.mjs::'diff', '--no-color', '--no-ext-diff', base, '--'`, `README.md::work added that git does not know of, as a new file after the changes to` |
 | What does installing the add-on again keep? | The database, the seat's token, the extensions, and the supervisor's installed packages, which are installed only when missing. It refuses beside the Drupal cockpit's add-on. | `install.yaml::supervisor/bin supervisor/lib`, `commands/host/cockpit-supervisor::node_modules/@anthropic-ai/claude-agent-sdk`, `install.yaml::.ddev/docker-compose.cockpit.yaml` |
 | How is a sign-in made without a terminal? | `cockpit user:add` takes `--password` and `--admin`. | `droost-cockpit/src/Command/UserAddCommand.php::Their password; asked for, hidden, when left out.` |
 | Can a test prove any of this? | The supervisor's tests put a stand-in in the SDK's place; no suite starts Claude Code. A criterion seen live is recorded as manual with its reason. | `droost-cockpit/supervisor/test/session.test.mjs::fakeQuery`, `workflow/lib/checks.mjs::manual needs its reason` |
-| Is there a written record of a live run? | None. | `none: live-run` |
+| Is there a written record of a live run? | Yes, of the three attempts of 2026-12-15; this attempt adds to it. | `docs/live-run.md` |
 | Does a change under `docs/` start a suite? | Yes, PHPUnit. | `workflow/workflow.config.mjs::when: [...APP, 'docs/']` |
 
 ## Acceptance criteria
@@ -190,17 +190,17 @@ Each is seen in one live run, by the builder, and its evidence is in
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | In the live run, a supervisor started in the run project's folder while that folder is not fit to start in (it is not a git checkout, or a tracked file has uncommitted changes) takes no ticket though one is ready: its output says why, the Agents page shows the project's agent seat as blocked with the same reason, and the ticket is still ready and held by no seat. | manual — a live run, seen once on 2026-12-15: `docs/live-run.md`, "AC-1: a folder not fit to start in takes no ticket" |
-| AC-2 | In the live run, a ticket that a person moved to ready and that no seat holds is given by the queue to the supervisor in the project's agent seat: the supervisor's output has a line that names the ticket as it opens a session, the cockpit's database has one session for that ticket in that seat, and the ticket is then held by that seat. | manual — a live run, seen on 2026-12-15 in attempt 1 and again in attempts 2 and 3: `docs/live-run.md`, "What was seen, criterion by criterion", AC-2 |
-| AC-3 | The first message of that session is the project's own first words, as set on the project's page before the run, with the ticket's id, title and text in the places of `{ticket}`, `{title}` and `{body}`: read from the transcript Claude Code keeps for the session id the cockpit shows. | manual — a live run, seen on 2026-12-15 for all three sessions, byte for byte: `docs/live-run.md`, "What was seen, criterion by criterion", AC-3 |
-| AC-4 | The ticket moves to in_progress when droost's run starts and to review when it completes, each by the run's event: the ticket's log in the cockpit gives the run as the reason for both moves, no person moved it to either state, and the ticket is not done. | manual — not seen: the move to review, since no run completed (TICKET-34, TICKET-35, TICKET-41, TICKET-42); the move to in progress by each run's event was seen on 2026-12-15: `docs/live-run.md`, AC-4 |
-| AC-5 | Every event droost wrote for the run is in the cockpit, as it happened: when the run has ended the cockpit holds as many events for the run as droost's own log of it, droost reports none waiting to be relayed, and each was taken in less than 60 seconds after the time the event itself carries. | manual — a live run, seen on 2026-12-15 for the two runs that ended (by reset, at code), 8 of 8 events each, each within a second; a completed run was not seen: `docs/live-run.md`, AC-5 |
-| AC-6 | The run's page in the cockpit shows each phase and each gate: fetched when the run has ended, it holds an event for every phase droost's own report of the run names and names every gate of that report with the verdict droost gave it; fetched at least once while the run is under way, it names the phase droost's own status names at that moment. | manual — not seen: the page after a run through complete, since no run completed (TICKET-34, TICKET-35, TICKET-41, TICKET-42), and the ended run's page names off gates as failing (TICKET-37); the phase under way was seen three times on 2026-12-15: `docs/live-run.md`, AC-6 |
-| AC-7 | A question the live agent asks with AskUserQuestion appears on the Questions page with the agent's words and option labels unchanged, and the session shows as waiting; the answer a person gives on that page is the answer the agent's question gets: the session's transcript holds it as the result of that question, and the cockpit's record of the request says who answered and when the supervisor took the answer. | manual — a live run, seen on 2026-12-15 in attempts 1 and 2 (page, transcript and `session_requests`): `docs/live-run.md`, AC-7 |
-| AC-8 | The hold droost puts on a human-led run at its last phase is released by that click and by nothing typed in a terminal: the run's events in the cockpit show the hold asked, then answered with the option chosen on the page, then the run completed. | manual — not seen: no run reached its complete hold (TICKET-34, TICKET-35, TICKET-41, TICKET-42): `docs/live-run.md`, AC-8 |
-| AC-9 | The ticket's page in the cockpit shows the diff of the work: every file the run added or changed in the checkout the session worked in is named in it. | manual — not seen: the diff leaves out the files the work added that git does not know of (TICKET-36), and no run finished: `docs/live-run.md`, AC-9 |
-| AC-10 | Nothing in the run went round the person: every request the session raised was answered by a person or from the record and none by an agent's seat, the session's record says it ran in a mode that asks (`auto`, `default` or `acceptEdits`), and the session cost no more than the supervisor was told it may without being paused for a person. | manual — a live run, seen on 2026-12-15 for sessions 1, 2 and 3: `docs/live-run.md`, AC-10 |
-| AC-11 | Everything that went wrong on the way (in the install, the setup, the queue, the supervisor, the session, the relay, the pages, or the README's own steps) is written in `docs/live-run.md` and filed as a ticket in this repository's backlog, and the document names each ticket's id; a criterion above that was not seen is written there as not seen, with the fault that stopped it. | manual — seen on 2026-12-15: `docs/live-run.md`, "What went wrong", TICKET-34 to TICKET-42, and the follow-ups TICKET-43 to TICKET-45 |
+| AC-1 | In the live run, a supervisor started in the run project's folder while that folder is not fit to start in (it is not a git checkout, or a tracked file has uncommitted changes) takes no ticket though one is ready: its output says why, the Agents page shows the project's agent seat as blocked with the same reason, and the ticket is still ready and held by no seat. | manual — a live run, seen on 2026-12-15 in attempt 4 (a tracked file with an uncommitted change; the folder that was not a git checkout was seen before attempt 1): `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", "AC-1: a folder not fit to start in takes no ticket" |
+| AC-2 | In the live run, a ticket that a person moved to ready and that no seat holds is given by the queue to the supervisor in the project's agent seat: the supervisor's output has a line that names the ticket as it opens a session, the cockpit's database has one session for that ticket in that seat, and the ticket is then held by that seat. | manual — a live run, seen on 2026-12-15 in attempt 4, session 4: `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", "What was seen, criterion by criterion", AC-2 |
+| AC-3 | The first message of that session is the project's own first words, as set on the project's page before the run, with the ticket's id, title and text in the places of `{ticket}`, `{title}` and `{body}`: read from the transcript Claude Code keeps for the session id the cockpit shows. | manual — a live run, seen on 2026-12-15 in attempt 4, byte for byte from session 4's transcript: `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-3 |
+| AC-4 | The ticket moves to in_progress when droost's run starts and to review when it completes, each by the run's event: the ticket's log in the cockpit gives the run as the reason for both moves, no person moved it to either state, and the ticket is not done. | manual — a live run, seen on 2026-12-15 in attempt 4, both moves by `run-46d93e1eccae`'s events (and a wrong "reset before it completed" note after them, TICKET-56): `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-4 |
+| AC-5 | Every event droost wrote for the run is in the cockpit, as it happened: when the run has ended the cockpit holds as many events for the run as droost's own log of it, droost reports none waiting to be relayed, and each was taken in less than 60 seconds after the time the event itself carries. | manual — a live run, seen on 2026-12-15 in attempt 4, 33 of 33 events, none pending, each within a second: `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-5 |
+| AC-6 | The run's page in the cockpit shows each phase and each gate: fetched when the run has ended, it holds an event for every phase droost's own report of the run names and names every gate of that report with the verdict droost gave it; fetched at least once while the run is under way, it names the phase droost's own status names at that moment. | manual — a live run, seen on 2026-12-15 in attempt 4, the phase under way twice and every phase and gate after the run, against droost's archived record: `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-6 |
+| AC-7 | A question the live agent asks with AskUserQuestion appears on the Questions page with the agent's words and option labels unchanged, and the session shows as waiting; the answer a person gives on that page is the answer the agent's question gets: the session's transcript holds it as the result of that question, and the cockpit's record of the request says who answered and when the supervisor took the answer. | manual — a live run, seen on 2026-12-15 in attempt 4 for three questions (page, transcript and `session_requests`): `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-7 |
+| AC-8 | The hold droost puts on a human-led run at its last phase is released by that click and by nothing typed in a terminal: the run's events in the cockpit show the hold asked, then answered with the option chosen on the page, then the run completed. | manual — a live run, seen on 2026-12-15 in attempt 4: `question.asked`, `question.answered` "Finish the run", `run.completed`, droost's record `via: question`: `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-8 |
+| AC-9 | The ticket's page in the cockpit shows the diff of the work: every file the run added or changed in the checkout the session worked in is named in it. | manual — a live run, seen on 2026-12-15 in attempt 4, the Diff tab names the three new files git shows (files git ignores are written there too): `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-9 |
+| AC-10 | Nothing in the run went round the person: every request the session raised was answered by a person or from the record and none by an agent's seat, the session's record says it ran in a mode that asks (`auto`, `default` or `acceptEdits`), and the session cost no more than the supervisor was told it may without being paused for a person. | manual — a live run, seen on 2026-12-15 in attempt 4, session 4: `docs/live-run.md`, "2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37", AC-10 |
+| AC-11 | Everything that went wrong on the way (in the install, the setup, the queue, the supervisor, the session, the relay, the pages, or the README's own steps) is written in `docs/live-run.md` and filed as a ticket in this repository's backlog, and the document names each ticket's id; a criterion above that was not seen is written there as not seen, with the fault that stopped it. | manual — seen on 2026-12-15: `docs/live-run.md`, "What went wrong" of attempts 1 to 3 (TICKET-34 to TICKET-45) and of attempt 4 (TICKET-56 to TICKET-61) |
 
 ## Test plan
 
@@ -446,50 +446,59 @@ write down what was seen and end the run as Summary says.
 
 ## Realized
 
-**Why.** The live run was done as the spec says, in the throwaway copy
-`droost-live-run`, answered on the Questions page as `live-run`, and it used
-all three attempts without a run getting past droost's code phase, for
-$1.07 in all. Each attempt stopped on a different fault, and each fault is a
-ticket rather than a fix here: attempt 1 because the supervisor gives the
-session no way to reach the cockpit, so droost ran in the web container,
-where ddev's Mutagen leaves out `.git` (TICKET-34, TICKET-41); attempt 2
-because the run project has no phpcs or phpstan and droost spent its one
-retry at `low` on the gate that could not run (TICKET-42); attempt 3
-because the agent ran `ddev start` and the supervisor took the 404 of ddev's
-router for the cockpit ending the session (TICKET-35). None was fixed in
-this run: the first two were worked round (the spec's variables exported
-for attempts 2 and 3; phpcs and phpstan installed in the copy before attempt
-3, written down as the one change to the copy beyond the spec's baseline),
-and the third came in the last attempt, when a fix could no longer let a
-criterion be seen. A fourth attempt, or a continuation of attempt 3's open
-run in a new session, is past the spec's limit and is the owner's to allow.
-So AC-1, AC-2, AC-3, AC-5 (for the two runs that ended by reset), AC-7,
-AC-10 and AC-11 were seen; AC-4 and AC-6 in part; AC-8 and AC-9 not.
+**Why.** Three attempts on 2026-12-15 stopped at droost's code phase, each on
+a different fault (`docs/live-run.md`, the first section). The owner allowed
+a fourth, in the same throwaway copy, once TICKET-35, TICKET-36 and TICKET-37
+were done. In it the run project's TICKET-1 went through droost's plan, code,
+test and complete to review under the supervisor, answered on the Questions
+page as `live-run`, for $0.49 ($1.56 over all four attempts). All eleven
+criteria were seen. What the diff does not show:
 
-Decided here and not in the spec: the ticket is a `chore`, since the form
-has no `task`; the way back to the baseline also uninstalls the run's module
-and rebuilds the site's cache (the spec's steps left the site broken once);
-the original was checked with the spec's `find`, which printed nothing.
+- droost's test phase did not pass. At `low` droost requires a Playwright
+  browser spec and the copy has no Playwright setup; the agent asked, and
+  `live-run` declined adding Playwright (the ticket asks for one module,
+  and Playwright's browsers install outside the project) and declined a
+  waiver (a terminal's, not the builder's). droost then applied its own
+  rule: with its two loops spent it recorded test as deferred, filed a
+  follow-up in the cockpit, and went on to complete (TICKET-61). The
+  spec's Decision that `low` runs no test suite was wrong in that.
+- droost's last hold was released by the click: droost's guard wrote the
+  answer from AskUserQuestion's result, and droost's record of the hold
+  says `via: question`.
+- The fixes held live: the agent ran `ddev start` again and the supervisor
+  went on through ddev's 502 (TICKET-35); the diff named the module's three
+  new, untracked files (TICKET-36); the run's page named only playwright as
+  failing (TICKET-37).
 
-**What.** `docs/live-run.md`: what was run, how the copy was made, each
-attempt with its cost before it began, the answers given on the page, what
-was seen for each criterion with the lines that show it, the faults with
-their tickets, the original's check, the run project as it was left, how to
-remove it and how to run it again. `README.md`: the line on a whole droost
-run in "What is not built" says what was seen and what was not, and "Host
-an agent's session" says that droost run by the agent runs on the host and
-how to give it the cockpit's two variables until TICKET-34. Tickets
-TICKET-34 to TICKET-42 (faults) and TICKET-43 to TICKET-45 (the spec's
-follow-ups). No code changed.
+Decided here and not in the spec: the copy's cockpit was brought up to
+`e3d002e` by `ddev add-on get` and `ddev restart`, and the add-on's files
+under `.ddev/` committed as the attempt's baseline, `e44ac3d`; AC-1 was seen
+with a tracked file's uncommitted change, the copy being a git checkout
+already; the ticket was let go on its page before the attempt, since moving
+it back to ready kept its holder; the agent was allowed to abandon the empty
+run its own command opened after the run completed; AC-6 was checked against
+droost's archived record, `droost workflow:report` printing nothing once the
+run was archived. Files the agent's config export and `ddev start` wrote
+under paths git ignores are not in the diff; that is written under AC-9 for
+the owner to judge.
 
-**How to check it.** Read `docs/live-run.md`. The run project is still
-started: `https://droost-live-run.ddev.site:8787` (sign in as `live-run`;
-the password is with the builder's scratch files, not in this repository)
-shows the ticket in progress with its three stopped sessions and three runs;
-`docker exec ddev-droost-live-run-droost-cockpit-db mysql -ucockpit -pcockpit
-cockpit -e 'select id,status,permission_mode,cost_usd from agent_sessions;
-select run_id,count(*) from events group by run_id'` gives the sessions and
-the events; the transcripts are under
-`~/.claude/projects/-Users-you-Projects-contrib-droost-droost-live-run/`.
+**What.** `docs/live-run.md`: a section for attempt 4 (how the copy was
+brought up to date, AC-1, the attempt and its cost, the answers given and
+why, each criterion with the lines that show it, what went wrong, the
+original's check, the run project as left, how to run it again).
+`README.md`: the line on a droost run in "What is not built" says what has
+now been seen and what has not, and "Start it in a ddev project" says what
+installing again does in a project that keeps `.ddev/` in git. Tickets
+TICKET-56 to TICKET-61 for the faults this attempt found. No code changed.
+
+**How to check it.** Read `docs/live-run.md`, "2026-12-15, attempt 4". The
+run project is still started: `https://droost-live-run.ddev.site:8787` (sign
+in as `live-run`; the password is with the builder's scratch files, not in
+this repository) shows TICKET-1 in review with its diff, and the run
+`run-46d93e1eccae` completed. `docker exec
+ddev-droost-live-run-droost-cockpit-db mysql -ucockpit -pcockpit cockpit -e
+'select seq,type,received_at from events where seq between 50 and 54'`
+gives the hold asked, answered and the run completed. The transcript is
+`~/.claude/projects/-Users-you-Projects-contrib-droost-droost-live-run/048f9a14-8cf3-4b61-b847-05f5758b1b8d.jsonl`.
 `find ~/Projects/contrib/droost/droost-cms-latest -newermt
 '2026-12-15 00:19:07'` prints nothing.

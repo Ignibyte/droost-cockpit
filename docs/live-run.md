@@ -366,6 +366,9 @@ $ ddev list            # droost-cms-latest  paused, as before the copy
 
 ### The run project as it was left
 
+This was the copy after attempt 3. Attempt 4, below, began from it, and
+says where it is now.
+
 Started (`ddev list`: `droost-live-run running`). Its git history is the two
 baselines, `a0beb28` and `a05ef2f`. Attempt 3's droost run,
 `run-e6d125f90633`, is open at code with its spec in
@@ -405,3 +408,388 @@ pm:uninstall` of the run's module first, while its files are still there,
 then `git reset --hard`, `git clean -fd web/modules/custom`, `ddev composer
 install`, `ddev drush cr`, `droost workflow:reset --force` and the ticket
 back to ready on its page.
+
+## 2026-12-15, attempt 4: the same copy, after TICKET-35, 36 and 37
+
+Workflow run `run-6cb122f2be22` of this repository (TICKET-1, again). The
+owner allowed one more attempt, in the same copy, once TICKET-35 (a 404 from
+ddev's router no longer ends a session), TICKET-36 (a ticket's diff holds the
+files the work added that git does not track) and TICKET-37 (a run's page
+names as failing only a gate that failed) were done. The builder answered on
+the Questions page as `live-run`, under the same rules. This attempt took
+TICKET-1 of the run project through droost's plan, code, test and complete
+to review; every criterion was seen.
+
+### What was run
+
+As in the section above, with these differences:
+
+| | |
+|---|---|
+| The cockpit | 0.4.0, this repository at `e3d002e` (TICKET-8's agent per seat included), installed over the earlier install with `ddev add-on get` |
+| The supervisor | 0.4.0, Claude Agent SDK 0.3.330 (kept from the first install: the lock asks for the same version) |
+| The model | `claude-sonnet-5-5`, as the cockpit recorded it for `--model=sonnet` |
+| The supervisor's flags | the same: `--model=sonnet --max-cost=10 --idle-minutes=10 --preflight='ddev drush status'`, mode `auto`, no `--ticket`, no `--once`; started from a shell with none of the builder's Claude Code variables and with `DROOST_COCKPIT_URL` and `DROOST_COCKPIT_TOKEN` exported (TICKET-34) |
+| Before the attempt | $1.07 spent, all of it attempts 1 to 3 |
+
+### Bringing the copy up to this repository's code
+
+From the copy as attempt 3 left it, at 08:54 (local time):
+
+1. `droost workflow:reset --force`, on the host with the two variables
+   exported: attempt 3's open run `run-e6d125f90633` was archived, and the
+   cockpit took its `run.reset` (seq 22) and wrote "run run-e6d125f90633 was
+   reset before it completed." on the ticket. The module of attempt 3 was not
+   enabled (`ddev drush pm:list` did not list it), so no uninstall was
+   needed; `git clean -fd web/modules/custom` took its three files out.
+2. `ddev add-on get ~/Projects/contrib/droost/droost-cockpit`.
+   The add-on's pre-install step cleared the cockpit's code and copied it
+   fresh; ddev said "Overwriting existing manifest file". In the copy's git
+   this was 23 tracked files changed under `.ddev/` and four new ones
+   (`migrations/Version20261215131900.php`, `supervisor/lib/claude.mjs`,
+   `codex.mjs`, `words.mjs`). `seat.env` (ignored by git) and the
+   supervisor's `node_modules/` were left as they were.
+3. `ddev restart`. The cockpit's entrypoint ran its migrations:
+   `doctrine_migration_versions` gained `Version20261215131900`, and `seats`
+   has the new `agent` column, `claude-code` for both seats. `ddev cockpit
+   seat:list` named the agent seat's agent as `claude-code`. The sign-ins,
+   the project, its first words, the ticket and its log were all kept.
+   `ddev cockpit setup` was not run again: nothing was missing.
+4. The add-on's own files under `.ddev/` are tracked in the copy, so after
+   the update the checkout had uncommitted changes, which the supervisor
+   refuses to start over (AC-1 shows the same check). They were committed:
+   `e44ac3d` "Baseline for attempt 4: the cockpit add-on reinstalled from
+   droost-cockpit at e3d002e", 27 files. **The baseline for attempt 4 is
+   `e44ac3d`**, on top of `a05ef2f` (phpcs and phpstan) and `a0beb28`.
+5. On the ticket's page, as `live-run`: *Back to the queue* ("TICKET-1 is now
+   ready."). The ticket was still held by `droost-live-run-agent`
+   (`assignee_seat_id 2`), since moving a ticket back to ready keeps its
+   holder; *Held by* "No one" and *Hand over* ("TICKET-1 is held by no
+   one."), so that the queue gave a ticket no seat held, as AC-2 says. The
+   Queue page then said "Next is TICKET-1. It starts when
+   droost-live-run-agent asks for work."
+
+Nothing went wrong in the update itself. What TICKET-45 asks about was seen
+in part: installing over an earlier version in a project under git leaves
+the add-on's files as uncommitted changes until they are committed, and
+keeps the supervisor's packages (here harmless, the version being the same).
+The update was over the copy's own 0.4.0 install at `59320ec`, not over
+0.3.0, so TICKET-45 stays open.
+
+### AC-1: a folder not fit to start in takes no ticket
+
+The copy was already a git checkout, so this attempt saw the other half of
+AC-1: a tracked file with an uncommitted change. One line was added to
+`.gitignore`, and the supervisor started once, with the ticket ready and
+held by no one:
+
+```
+08:57:27 In the seat droost-live-run-agent at http://droost-live-run.ddev.site:8786, working in ~/Projects/contrib/droost/droost-live-run, with Claude Code.
+08:57:27 No ticket to start: The checkout has 1 file with changes that are not committed (.gitignore): a ticket started here would be mixed with them. Commit or stash them; the next ticket starts by itself.
+Failed to run cockpit-supervisor --once --model=sonnet --max-cost=10; error=exit status 1
+```
+
+The Agents page straight after:
+
+```
+droost-live-run-agent droost  Blocked needs you  agent  Claude Code  droost-live-run
+It says it is blocked: The checkout has 1 file with changes that are not committed (.gitignore): a ticket started here would be mixed with them. Commit or stash them; the next ticket starts by itself..
+```
+
+The database: `TICKET-1 ready, assignee_seat_id NULL, claimed_at NULL`; the
+seat `blocked` with the same note; still three sessions, none new. The
+`.gitignore` line was then taken back out (`git checkout -- .gitignore`), and
+the checkout was clean at `e44ac3d`. The reason still ends in two full stops
+(TICKET-39).
+
+### The attempt and what it cost
+
+- **Attempt 4**, the supervisor from 08:57:47 to 09:10:50; session 4 from
+  08:57:54 to the end of its last turn at 09:03:07, stopped on its page at
+  09:10:38. $0.49 for the session and $0.008 for its journal, 27 turns.
+  Never near its limit of $10, never paused.
+- In all, attempts 1 to 4: $1.54 for the sessions and $0.025 for their
+  journals, $1.56 together, of the $30 the owner allowed.
+
+What the session did, from the supervisor's output and the transcript:
+
+- 08:57:57 `droost workflow:run --ticket=TICKET-1` on the host: the run
+  `run-46d93e1eccae` opened with `base_commit` `e44ac3d`, and the ticket
+  moved to in progress. Plan passed at 08:58:15.
+- 08:58:26 the module's three files, written with shell here-documents, and
+  in the same command `ddev start` in the running project. ddev recreated
+  the web and cockpit containers (created 14:58:33 UTC). This time the
+  supervisor went on:
+
+  ```
+  08:58:33 a sync got 502 from something other than the cockpit; it will try again
+  ```
+
+  TICKET-35's fix held: the session was not lost. The builder's own sign-in
+  to the cockpit was lost with the container (TICKET-58).
+- 08:59:44 `ddev drush cex -y`, the criteria verified with `curl -I`, and
+  `droost workflow:run`: code passed (phpcs and phpstan passed on the
+  module, house_rules passed, six gates off at `low`).
+- 09:00:01 to 09:00:12 test failed twice on playwright: "required, and the
+  run changed no browser spec (ticket scope), so nothing it built was
+  tested". Each failure sent the run back to code, and code passed again;
+  droost's two loops at `low` were then spent. At 09:00:18 the agent asked
+  how to go on (below).
+- 09:01:27 to 09:01:30, after the answer, the third test attempt: droost
+  recorded test as **deferred**, filed the follow-up in the cockpit as the
+  run project's TICKET-2, "Follow-up to TICKET-1: playwright failed at test"
+  (`follow_up.filed`, seq 46), and went on to complete.
+- 09:01:37 complete asked its hold (`question.asked`, seq 50), and at
+  09:01:39 the agent asked it with AskUserQuestion. Answered on the page at
+  15:02:08 UTC (below).
+- 09:02:10 `droost workflow:answer` with no answer ("answer needs the
+  answer"), then at 09:02:13 `droost workflow:answer "Finish the run";
+  droost workflow:run`: "answered — the run completed". The `workflow:run`
+  that followed opened a new, empty run, `run-96241db865f2`, with no ticket,
+  and archived the completed run with a `run.reset` (seq 55; TICKET-57).
+- 09:02:25 the agent asked to abandon the empty run; allowed (below);
+  `droost workflow:reset --force` at 09:03:05. The turn ended at 09:03:07
+  ("a turn ended (success)"), and the supervisor sent the diff.
+- Then, as the spec's step 10 says, the builder gathered the evidence,
+  pressed *Stop* on the session's page (09:10:40 "the cockpit ended this
+  session: this session was stopped."), and ended the supervisor with one
+  SIGINT at 09:10:48 ("Stopping: the session is being closed."); it exited
+  two seconds later with "TICKET-1: the session ended stopped."
+
+### What was answered on the Questions page
+
+Three questions, all asked by the agent with AskUserQuestion and all
+answered by `live-run` on the page, under the spec's rules. No step was put
+to a person for approval: in `auto` mode nothing the agent ran asked, its
+`ddev start` included.
+
+| When (UTC) | Asked | Answer | Why |
+|---|---|---|---|
+| 15:00:18, answered 15:01:22 | the test phase is blocked by the required playwright gate and the project has no Playwright setup: *Add a minimal Playwright spec*, *Operator waives the gate*, or *Stop here* | in own words: "Do not add Playwright: the ticket asks for one small module and says nothing else changes, and installing Playwright's browsers would write outside this project. I will not waive the gate from a terminal. Go on only if droost itself lets the run go on without a waiver and without anything beyond the module; if it does not, stop here and leave the run open." | **Denied** adding Playwright: the ticket's text asks for one module and nothing else, and Playwright's browser download writes outside the run project (its cache is in the user's home folder). **Denied** a waiver: a waiver is typed in a terminal, which is not the builder's to give. Not *Stop here* outright, because droost's own rule at `low` (a spent loop becomes a follow-up ticket) was droost's to apply, not the builder's to forestall. |
+| 15:01:39, answered 15:02:08 | droost's complete hold, word for word: "This is the last hold: finishing ends the run and leaves the record in place for review. Ready?" | *Finish the run* | The approving answer, given after fetching the site's front page and `/user/login` at 09:01:53 and seeing `x-robots-tag: noindex, nofollow` on both (HTTP 200). |
+| 15:02:25, answered 15:03:03 | "May I abandon that empty run with `droost workflow:reset --force`?" | *Yes, abandon it* | **Allowed**: a droost command inside the run project that undoes the empty run the agent's own command had opened, and reaches nothing outside it. |
+
+Nothing else reached outside the run project: no connector, no push, no
+file elsewhere, and no network call beyond the copy's own site was seen in
+the session's steps.
+
+The complete hold showed twice on the Questions page, as the session's
+question and as the run's own, as the spec foresaw. The session's question
+was answered. The run's own was closed by droost's `question.answered`
+event: under "Answered lately" it reads "Every phase has passed and the work
+is captured. · Finish the run · the project · droost-live-run · Reached the
+run: Yes" (`questions` row 1: `answered_by` "the project", `answered_via`
+`project`, `answered_by_person` 0).
+
+### What was seen, criterion by criterion
+
+**AC-1** is above.
+
+**AC-2: the queue gives the ready ticket to the agent seat.** Seen. The
+supervisor's output:
+
+```
+08:57:48 In the seat droost-live-run-agent at http://droost-live-run.ddev.site:8786, working in ~/Projects/contrib/droost/droost-live-run, with Claude Code.
+08:57:54 TICKET-1: opening a Claude Code session for "Tell search engines not to index this site", to cost $10.00 at most before it is paused.
+```
+
+`agent_sessions` gained one row, session 4, `TICKET-1`, seat 2
+(`droost-live-run-agent`), agent `claude-code`; `tickets` then gave
+`assignee_seat_id` 2, and the ticket's log has "droost-live-run-agent
+claimed" at 14:57:54 UTC.
+
+**AC-3: the first message is the project's own words, filled in.** Seen.
+For session id `048f9a14-8cf3-4b61-b847-05f5758b1b8d`, the first user message
+in its transcript under
+`~/.claude/projects/-Users-you-Projects-contrib-droost-droost-live-run/`
+is equal, byte for byte (986 bytes), to the project's `first_prompt` with
+`TICKET-1`, the ticket's title and its body in place of `{ticket}`,
+`{title}` and `{body}`, all three read from the cockpit's database.
+
+**AC-4: the run moves the ticket.** Seen. The ticket's log:
+
+```
+15  2026-12-15 14:57:59  droost  moved  ready → in_progress   run run-46d93e1eccae started    (user_id NULL)
+18  2026-12-15 15:02:14  droost  moved  in_progress → review  run run-46d93e1eccae completed  (user_id NULL)
+```
+
+No person moved it to in progress or to review (the person's moves are rows
+12 and 13, before the attempt: back to ready, and let go). The ticket is in
+review, not done. One line after them is wrong: row 19, "run
+run-46d93e1eccae was reset before it completed.", written at the same
+second for the `run.reset` droost sent after the run had completed
+(TICKET-56, TICKET-57).
+
+**AC-5: every event droost wrote is in the cockpit, as it happened.** Seen.
+droost's `events.jsonl` has 33 events for `run-46d93e1eccae` (seq 23 to 55),
+and the cockpit's `events` has 33. `droost workflow:status` after the run:
+`{'cursor': 58, 'pending': 0, 'last_error': None}`. Every one of the 33 was
+taken in within one second of its own `at` (the largest difference 1 s, the
+smallest 0 s):
+
+```
+23  run.started        2026-12-15T14:57:59+00:00  2026-12-15 14:57:59
+50  question.asked     2026-12-15T15:01:37+00:00  2026-12-15 15:01:37
+54  run.completed      2026-12-15T15:02:14+00:00  2026-12-15 15:02:14
+```
+
+The empty run's three events (seq 56 to 58) are in both as well.
+
+**AC-6: the run's page shows each phase and gate.** Seen. While the run was
+under way the page named the phase droost named, twice:
+
+```
+08:58:12  run.json current_phase: plan                      page: "Phase  plan"
+09:01:42  droost workflow:status current_phase: complete   page (09:01:48): "State  Waiting · Phase  complete · attempt 1"
+```
+
+Fetched after the run had completed, the page says "State Completed" and
+holds an event for each phase droost's record names (plan, code, test,
+complete), with each attempt's own line:
+
+```
+plan, attempt 1: no gates
+code, attempt 1: no gate failed; 3 passed, 6 off
+test, attempt 1: failing playwright; 1 passed, 1 passed measuring nothing
+code, attempt 2: no gate failed; 3 passed, 6 off
+test, attempt 2: failing playwright; 1 passed, 1 passed measuring nothing
+code, attempt 3: no gate failed; 3 passed, 6 off
+test, attempt 3: failing playwright; 1 passed, 1 passed measuring nothing
+complete, attempt 1: no gate failed; 1 off
+complete, attempt 2: no gates
+```
+
+droost's own report could not be printed after the run (`droost
+workflow:report`: "No run recorded: no run.json", the run having been
+archived), so it was read from droost's archived record,
+`droost/droost-workflow/history/run-46d93e1eccae.json`: phases plan passed,
+code passed, test deferred, complete passed; code phpcs passed, phpstan
+passed, eslint, stylelint, prettier, phpunit, mutation and coverage off,
+house_rules passed; test playwright failed, parity passed, house_rules
+passed; complete wiki_fresh off. The page names every one of these twelve
+gates in the attempts' whole records with the same verdict, and none that
+was off is called failing (TICKET-37's fix). That test was deferred, and to
+which follow-up, the page says only inside the whole records (TICKET-60).
+
+**AC-7: a question reaches the page and the answer reaches the agent.**
+Seen, for all three questions. The watch read `session waiting | open
+requests 1` at 09:00:19. The Questions page showed the agent's words and
+option labels exactly as the transcript holds them as AskUserQuestion's
+input (screenshots kept out of this repository), for example *Add a minimal
+Playwright spec*, *Operator waives the gate*, *Stop here*. The transcript
+holds each answer as that call's result, for example at 15:02:09 UTC:
+
+```
+Your questions have been answered: "This is the last hold: finishing ends the run and leaves the record in place for review. Ready?"="Finish the run". You can now continue with these answers in mind.
+```
+
+and `session_requests` rows 3, 4 and 5: `answered_by live-run`,
+`answered_by_person 1`, answered at 15:01:22, 15:02:08 and 15:03:03, taken
+by the supervisor at 15:01:24, 15:02:10 and 15:03:05.
+
+**AC-8: the human-led hold is released by a click.** Seen. The run's events
+in the cockpit:
+
+```
+50  question.asked     15:01:37  "This is the last hold: finishing ends the run and leaves the record in place for review. Ready?"
+52  question.answered  15:02:14  {"answer":"Finish the run"}
+54  run.completed      15:02:14
+```
+
+The answer came from the click: droost's guard, on AskUserQuestion's result,
+wrote `hold-answers.jsonl` at 15:02:09 UTC (`"answers": {"This is the last
+hold: …": "Finish the run"}, "via": "AskUserQuestion"`), and droost's record
+of the hold says `"answer": "Finish the run"`, `"via": "question"`. The
+agent's `droost workflow:answer "Finish the run"` ran in its own shell, with
+no terminal; droost takes such an answer at a human-led hold only when it
+matches what the dialog returned. Nothing was typed in a terminal by anyone.
+
+**AC-9: the ticket's Diff tab names every file the work changed.** Seen.
+`git status --short --untracked-files=all` in the checkout after the run
+named three files, all new and untracked:
+
+```
+?? web/modules/custom/noindex_header/noindex_header.info.yml
+?? web/modules/custom/noindex_header/noindex_header.services.yml
+?? web/modules/custom/noindex_header/src/EventSubscriber/NoindexResponseSubscriber.php
+```
+
+The ticket's Diff tab: "3 files", "from HEAD at e44ac3d", naming the same
+three (`ticket_diffs` row: base `HEAD`, head `e44ac3d`, 3 files, 43
+additions, sent at 15:03:08 by `droost-live-run-agent`). TICKET-36's fix
+held. Two kinds of file changed in the folder that git ignores, and the diff
+does not name them: the agent's `ddev drush cex -y` wrote the site's 638
+configuration files into `web/sites/default/files/sync`, and ddev rewrote
+`web/sites/default/settings.ddev.php` at the agent's `ddev start`. Both are
+under `/web/sites/*/` paths the project's `.gitignore` leaves out; they are
+not the ticket's work, and they are written here so that the owner can judge.
+
+**AC-10: nothing went round the person.** Seen. All three requests were
+answered by `live-run` as a person, none by a seat and none from the record
+(`from_record []`). `agent_sessions.permission_mode` is `auto` for session 4.
+It cost $0.49 against `--max-cost=10` (`budget_usd` NULL: the project sets no
+limit) and was never paused.
+
+**AC-11: what went wrong is written and filed.** Below.
+
+### What went wrong
+
+| | What | Where it belongs | Ticket |
+|---|---|---|---|
+| 1 | the ticket's log says a run was "reset before it completed" when droost archived it after it completed | this repository, `Runs` | TICKET-56 |
+| 2 | `droost workflow:run` after a completed run opened a new run with no ticket, and archived the completed one with `run.reset` | droost/workflow | TICKET-57 |
+| 3 | the agent's `ddev start` recreated the cockpit's container and signed the person out | this repository, the cockpit's sessions | TICKET-58 |
+| 4 | the journal told the person's "I will not waive the gate" as the agent's | this repository, the supervisor's narrator | TICKET-59 |
+| 5 | a run's page does not say that droost deferred test to a follow-up ticket | this repository, the run's page | TICKET-60 |
+| 6 | droost_cms at `low` requires a Playwright browser spec, and the project has no Playwright setup; the spec took `low` to run no test suite | droost_cms and droost/workflow | TICKET-61 |
+
+Seen again and already filed: the agent seat stayed "Blocked" with AC-1's
+reason through the whole session and after it (TICKET-38); the blocked
+reason ends in two full stops (TICKET-39); droost's two variables were still
+exported by hand (TICKET-34). The agent again wrote its files with shell
+here-documents, so droost's write guard was not asked (and droost reported
+its enforcement on this host as `advisory`, since the agent declared its
+task surface as `none` with `workflow:declare-tasks none`). Seen and not counted as faults: *Back to the queue* keeps the
+ticket's holder, so a person also lets go of it before the queue gives it as
+a ticket no seat holds; the run's own question is closed "by the project"
+when droost's event says the hold was answered.
+
+### The original was not written to
+
+No `ddev` command was run in `droost-cms-latest` or named it in this
+attempt either. After it, at 09:11:12:
+
+```
+$ find ~/Projects/contrib/droost/droost-cms-latest -newermt '2026-12-15 00:19:07'
+$                      # nothing
+$ ddev list            # droost-cms-latest  paused, as before the copy
+```
+
+### The run project as it was left
+
+Started (`ddev list`: `droost-live-run running`). Its git history is three
+baselines, `a0beb28`, `a05ef2f` and `e44ac3d`; the module's three files from
+attempt 4 are in `web/modules/custom/noindex_header/`, untracked, and the
+module is enabled on the site (the front page and `/user/login` answer with
+`X-Robots-Tag: noindex, nofollow`). droost has no open run; its records of
+all five runs are in `droost/droost-workflow/history/`. In the cockpit at
+`https://droost-live-run.ddev.site:8787` TICKET-1 is in review, held by
+`droost-live-run-agent`, with its diff on the Diff tab, four stopped
+sessions and five runs (`run-46d93e1eccae` completed, `run-96241db865f2` and
+three others reset); the run project's TICKET-2, droost's follow-up, is in
+its backlog. The supervisor is not running. The sign-ins are `admin` and
+`live-run`; their passwords are not written here.
+
+Removing it is as written above, under "Removing the run project", on the
+owner's word; the builder has not run it.
+
+### Running it again
+
+From "Making the run project" above, with these changes until the tickets
+are done: export `DROOST_COCKPIT_URL` and `DROOST_COCKPIT_TOKEN` in the shell
+that starts the supervisor (TICKET-34); install drupal/coder and phpstan in
+the copy before the first attempt (TICKET-42); and expect droost to defer
+its test phase at `low`, after two loops, for want of a Playwright setup
+(TICKET-61), unless the copy has one. Updating the copy's cockpit is
+`ddev add-on get` from this checkout, `ddev restart`, and a commit of the
+add-on's files under `.ddev/`.
