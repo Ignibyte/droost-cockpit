@@ -47,14 +47,14 @@ repository the work cloned into the tree is not in the diff.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | A file the work added in the checkout and did not add to git is in the diff the supervisor sends for the ticket, as a new file with its whole text, after the changes to tracked files; the diff's base is still `HEAD` | |
-| AC-2 | In a ticket's worktree (`--worktrees`), a file the work added there and did not add to git is in the diff against the commit the ticket's branch began at, beside what was committed and what was changed; a file added in the checkout itself is not in that diff | |
-| AC-3 | Work that added new files and changed no tracked file still sends a diff; work that changed nothing and added nothing sends none, as today | |
-| AC-4 | A file git ignores (by `.gitignore` or `.git/info/exclude`) is not in the diff, and neither is anything under a checkout's `.worktrees/` | |
-| AC-5 | A new binary file is named in the diff with git's line for a binary file and none of its bytes; a new text file over 256 KiB is named the same way, with none of its text, and one under 256 KiB has its whole text | |
-| AC-6 | Each new file is named from the top of the checkout, as tracked files are, also when the supervisor works in a subfolder of it (`--dir`) and the file is in another folder; a file whose name begins with a dash or holds a space is named as it is and is never read as an option | |
-| AC-7 | When the new files take the diff past 1 MiB, the diff sent is one byte over 1 MiB, so the cockpit keeps its first part and marks it cut, and the changes to tracked files are at its start | |
-| AC-8 | Sending the diff leaves the checkout as it was: its index (`git ls-files --stage`), its `git status --porcelain --untracked-files=all` and its files are the same before and after | |
+| AC-1 | A file the work added in the checkout and did not add to git is in the diff the supervisor sends for the ticket, as a new file with its whole text, after the changes to tracked files; the diff's base is still `HEAD` | `droost-cockpit/supervisor/test/diff.test.mjs::the files the work added and git does not know of are in the diff, whole, after the tracked change, named from the top; ignored ones are not; the checkout is left as it was` |
+| AC-2 | In a ticket's worktree (`--worktrees`), a file the work added there and did not add to git is in the diff against the commit the ticket's branch began at, beside what was committed and what was changed; a file added in the checkout itself is not in that diff | `droost-cockpit/supervisor/test/worktree.test.mjs::the diff of a ticket in a worktree is everything since its branch began, committed or not, against that commit` |
+| AC-3 | Work that added new files and changed no tracked file still sends a diff; work that changed nothing and added nothing sends none, as today | `droost-cockpit/supervisor/test/diff.test.mjs::work that only added files sends a diff of them; work that changed nothing, or added only what git ignores, sends none` |
+| AC-4 | A file git ignores (by `.gitignore` or `.git/info/exclude`) is not in the diff, and neither is anything under a checkout's `.worktrees/` | `droost-cockpit/supervisor/test/diff.test.mjs::the files the work added and git does not know of are in the diff, whole, after the tracked change, named from the top; ignored ones are not; the checkout is left as it was`, `droost-cockpit/supervisor/test/worktree.test.mjs::the diff of a ticket in a worktree is everything since its branch began, committed or not, against that commit` |
+| AC-5 | A new binary file is named in the diff with git's line for a binary file and none of its bytes; a new text file over 256 KiB is named the same way, with none of its text, and one under 256 KiB has its whole text | `droost-cockpit/supervisor/test/diff.test.mjs::the files the work added and git does not know of are in the diff, whole, after the tracked change, named from the top; ignored ones are not; the checkout is left as it was` |
+| AC-6 | Each new file is named from the top of the checkout, as tracked files are, also when the supervisor works in a subfolder of it (`--dir`) and the file is in another folder; a file whose name begins with a dash or holds a space is named as it is and is never read as an option | `droost-cockpit/supervisor/test/diff.test.mjs::the files the work added and git does not know of are in the diff, whole, after the tracked change, named from the top; ignored ones are not; the checkout is left as it was` |
+| AC-7 | When the new files take the diff past 1 MiB, the diff sent is one byte over 1 MiB, so the cockpit keeps its first part and marks it cut, and the changes to tracked files are at its start | `droost-cockpit/supervisor/test/diff.test.mjs::new files that take the diff past 1 MiB are cut one byte over it, the tracked change at its start` |
+| AC-8 | Sending the diff leaves the checkout as it was: its index (`git ls-files --stage`), its `git status --porcelain --untracked-files=all` and its files are the same before and after | `droost-cockpit/supervisor/test/diff.test.mjs::the files the work added and git does not know of are in the diff, whole, after the tracked change, named from the top; ignored ones are not; the checkout is left as it was`, `droost-cockpit/supervisor/test/diff.test.mjs::new files that take the diff past 1 MiB are cut one byte over it, the tracked change at its start` |
 
 ## Test plan
 
@@ -155,3 +155,59 @@ module was never added to git names the module's files as added.
   with an empty string. The new tests use real git, like `worktree.test.mjs`.
 - It relies on TICKET-11's worktrees (`this.worktree.base`, `.worktrees/` in
   `.git/info/exclude`), which exist.
+
+## Realized
+
+### Why
+
+- The change is in the session's `sendDiff()`, which both drivers reach
+  through `turnEnded()`, so a Codex session sends the new files as a Claude
+  Code session does; neither driver changed.
+- "Path order" is git's own: the list `ls-files -z` gives, in the byte
+  order the tracked diff also uses, not sorted again in JavaScript.
+- Only a regular file or a symbolic link is read. Anything else git lists
+  (a named pipe, a socket) is left out, since `git diff --no-index` reads a
+  named pipe and could wait on it for ever. A file that is gone between the
+  list and its read, or whose read fails, is left out too.
+- The lines for a file over 256 KiB say `100755` when the owner may run
+  it, as git does, and `100644` otherwise.
+- The room is counted in the diff's characters, as the slice to
+  `MAX_DIFF + 1` already was; for the ASCII that most diffs are, that is
+  bytes.
+- `top` comes from the injected `git` (`rev-parse --show-toplevel`), and so
+  does the list; only the per-file read is the real `git`, through
+  `execFile`, so the sync goes on while files are read. The fake git in
+  `session.test.mjs` answers `ls-files` with nothing.
+
+### What
+
+- `droost-cockpit/supervisor/lib/session.mjs`: `untracked(top, git, room)`
+  lists the untracked, not ignored files from the top of the checkout or
+  worktree, leaves out a nested repository (listed with a trailing `/`),
+  names a file over `MAX_NEW_FILE` (262,144 bytes) as binary after an
+  `lstat`, and reads the rest one by one with `newFileDiff()`
+  (`git diff --no-index --no-color --no-ext-diff -- /dev/null <file>`, exit
+  1 taken as success), until the text passes the room left under 1 MiB.
+  `sendDiff()` sends the tracked diff followed by that text, and nothing
+  when both are empty.
+- Tests: `droost-cockpit/supervisor/test/diff.test.mjs` (new), over real
+  git in temporary checkouts: the files a session in `web/` sends (a new
+  folder, the top, `-x.txt`, `--output=written.txt`, a space, a binary
+  file, 100 KiB, exactly 256 KiB, 300 KiB), what stays out (`.gitignore`,
+  `.git/info/exclude`, a loose file under `.worktrees/`, another ticket's
+  worktree, a nested repository), the checkout's index, status, objects and
+  files before and after; only new files, nothing, only ignored files; and
+  the cut at 1 MiB. `test/worktree.test.mjs`'s worktree diff test adds a
+  new file in the worktree and one in the checkout. `test/session.test.mjs`'s
+  fake git answers `ls-files`.
+- `README.md`, `docs/supervisor-api.md` and `docs/design.md` ("New files in
+  a ticket's diff") say what the diff holds and why. TICKET-55 is the
+  runner's diff and `ticket:diff`.
+
+### How to check it
+
+- `npm test --prefix droost-cockpit/supervisor`; the new tests are
+  `node --test droost-cockpit/supervisor/test/diff.test.mjs`.
+- By hand: in a checkout under the supervisor, make a file and do not add
+  it to git; when the turn ends the ticket's Diff tab names it as added,
+  and `git status` in the checkout is as it was.

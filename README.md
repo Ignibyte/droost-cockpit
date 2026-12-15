@@ -329,7 +329,11 @@ project last sent it: `ddev cockpit ticket:diff <ticket>` reads the
 project's checkout, the runner sends it after each command, and
 `PUT /work-items/v1/items/{id}/diff` takes one from anywhere. The cockpit
 keeps the latest for each ticket, up to 1 MiB. It is `git diff` against a
-base, so a new file shows once git knows of it (`git add`).
+base. The supervisor's diff, sent when a turn ends, also holds each file the
+work added that git does not know of, as a new file after the changes to
+tracked files; files git ignores are left out, and a binary new file or one
+over 256 KiB is named with none of its contents. The runner's diff and
+`ticket:diff` show a new file once git knows of it (`git add`).
 
 ## The MCP tools
 
@@ -593,7 +597,8 @@ ddev cockpit-supervisor --worktrees --worktree-setup='composer install'
   on that branch. Its page says *Works in* that folder, its events name the
   branch and the commit it began at, and *Pause* gives the command to work
   in it by hand there. The ticket's diff is everything on the branch since
-  that commit, committed or not.
+  that commit, committed or not, and the files the work added there that git
+  does not know of.
 - **The checkout is left as it was.** Its files, branch and commit do not
   change, `.worktrees/` is left out of its `git status` (through
   `.git/info/exclude`), and changes in it that are not committed do not stop
@@ -879,6 +884,9 @@ the host after `setup` writes it in the container.
   so a droost run in a Drupal site cannot be worked in one yet.
 - **Landing a worktree.** The supervisor never merges a ticket's branch or
   removes its worktree; a person does both with git.
+- **New files in the runner's diff and `ticket:diff`.** Both are
+  `git diff` and leave out the files git does not track, which the
+  supervisor's diff holds (TICKET-55).
 - **A snapshot of the site's database** as a ticket starts, to go back to
   by a person's command.
 - **Files on a ticket**: a design a person attaches, given to the agent that

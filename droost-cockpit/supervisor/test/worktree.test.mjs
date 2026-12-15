@@ -318,6 +318,10 @@ test('the diff of a ticket in a worktree is everything since its branch began, c
   fs.writeFileSync(path.join(wt.dir, 'web', 'footer.css'), 'footer { color: green; }\n');
   git(wt.dir, 'commit', '-q', '-am', 'a green footer');
   fs.writeFileSync(path.join(wt.dir, 'README.md'), 'The site, greener.\n');
+  // A file the work added in the worktree and never added to git, and one
+  // lying about in the checkout itself.
+  fs.writeFileSync(path.join(wt.dir, 'web', 'banner.css'), '.banner { color: green; }\n');
+  fs.writeFileSync(path.join(root, 'stray.txt'), 'in the checkout\n');
 
   const sent = [];
   const cockpit = { putDiff: async (ticket, diff, base, head) => sent.push({ ticket, diff, base, head }) };
@@ -328,6 +332,11 @@ test('the diff of a ticket in a worktree is everything since its branch began, c
   assert.equal(sent[0].base, wt.base);
   assert.match(sent[0].diff, /\+footer \{ color: green; \}/, 'what was committed');
   assert.match(sent[0].diff, /\+The site, greener\./, 'and what was not');
+  const banner = sent[0].diff.indexOf('diff --git a/web/banner.css b/web/banner.css\nnew file mode 100644\n');
+  assert.ok(banner > sent[0].diff.indexOf('diff --git a/README.md'), 'and the new file, after the tracked changes');
+  assert.ok(banner > sent[0].diff.indexOf('diff --git a/web/footer.css'));
+  assert.match(sent[0].diff.slice(banner), /\+\.banner \{ color: green; \}\n$/, 'with its whole text');
+  assert.doesNotMatch(sent[0].diff, /stray/, 'a file added in the checkout is not in the worktree\'s diff');
   assert.equal(sent[0].head, git(wt.dir, 'rev-parse', '--short', 'HEAD'));
 
   // Without a worktree: the checkout's change against HEAD, as before.
@@ -335,7 +344,8 @@ test('the diff of a ticket in a worktree is everything since its branch began, c
   await new SupervisedSession({ ...common, cwd: root }).sendDiff();
   assert.equal(sent[1].base, 'HEAD');
   assert.match(sent[1].diff, /\+The site, in the checkout\./);
-  assert.doesNotMatch(sent[1].diff, /green/);
+  assert.match(sent[1].diff, /diff --git a\/stray\.txt b\/stray\.txt\nnew file mode 100644\n[\s\S]*\+in the checkout\n$/);
+  assert.doesNotMatch(sent[1].diff, /green/, 'nothing of the worktree\'s, under .worktrees/');
 });
 
 test('a second supervisor without worktrees in one checkout is blocked, names the first one\'s seat, and starts once that one is gone', async (t) => {

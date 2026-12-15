@@ -459,7 +459,7 @@ test('the working tree\'s change is sent when a turn ends, and a session over it
   const { supervised } = session(cockpit, async function* () {
     yield init;
     yield result(3.5, 4);
-  }, { maxCostUsd: 2, git: (cwd, ...args) => (args[0] === 'diff' ? 'diff --git a/x b/x\n+one\n' : 'abc123\n') });
+  }, { maxCostUsd: 2, git: (cwd, ...args) => ({ diff: 'diff --git a/x b/x\n+one\n', 'ls-files': '' })[args[0]] ?? 'abc123\n' });
   setTimeout(() => cockpit.toCommand.push({ id: 9, type: 'stop' }), 60);
 
   const ended = await supervised.run();

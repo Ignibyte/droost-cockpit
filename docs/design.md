@@ -806,6 +806,44 @@ signed in:
   and a droost hold released by a click, since droost takes that answer
   from Claude Code's dialog (TICKET-52).
 
+### New files in a ticket's diff
+
+**The supervisor's diff holds the files the work added that git does not
+track** (2026-12-15). In the live run of 2026-12-15 the agent never added
+its new module to git, and the ticket's Diff tab named only `composer.json`
+and `composer.lock`. The runner's diff and `ticket:diff` are left as they
+are for now (TICKET-55).
+
+- **Read one by one against `/dev/null`, not through the index.** Each new
+  file is `git diff --no-index -- /dev/null <file>`, run from the top of the
+  checkout so that it is named as the tracked files are, its name after `--`
+  so that it is never read as an option. git writes it in the same form as
+  the rest of the diff, with its mode, a link's target and git's own test
+  for binary, and writes nothing to the index or the object store. Turned
+  down: `git add --intent-to-add`, which changes the person's index, so
+  their next `git status` and `git commit -a` would differ; a copy of the
+  index in a temporary file under `GIT_INDEX_FILE`, which leaves the index
+  alone in one process but needs a temporary file, an environment for git
+  and a second way to handle a large file, for nothing the person sees.
+- **Ignored files stay out.** The files are `git ls-files --others
+  --exclude-standard`, what `git status` shows: not what `.gitignore`,
+  `.git/info/exclude` or the person's global excludes name. So `vendor/`,
+  a build folder and another ticket's worktree under `.worktrees/` (in
+  `.git/info/exclude` already) never fill the diff. A nested repository,
+  which git lists as a folder, is left out.
+- **A new file over 256 KiB is named as binary, with none of its text**,
+  as git itself treats a file past `core.bigFileThreshold`, and the cockpit
+  already shows such a file by its name. The size is looked at before the
+  file is read, so a file of gigabytes is never read, and 256 KiB is a
+  quarter of what the cockpit keeps, so one generated file or dump cannot
+  push every other new file out. Turned down: the first part of a large
+  file, which is not a valid diff without a cockpit change to say it was
+  cut.
+- **After the tracked changes, until the diff is past 1 MiB.** The changes
+  to existing files, what a person most needs, survive the cut, and many
+  small untracked files (a dependency folder nobody ignored) cost at most
+  what fits.
+
 ## Two moves the Drupal cockpit did not have
 
 `ready` to `backlog`, and `in_progress` to `ready`. Without the second a

@@ -418,5 +418,13 @@ These are its own business, and the cockpit only sees their results:
 - It sends the working tree's diff for the ticket (`PUT /items/{id}/diff`)
   when a turn ends: against `HEAD` in the checkout, and in a worktree against
   the commit the ticket's branch began at, so what the agent committed is in
-  it with what it has not, and `base` names that commit. Files git does not
-  track are in neither.
+  it with what it has not, and `base` names that commit. After the changes
+  to tracked files come the files the work added that git does not track
+  and does not ignore (`git ls-files --others --exclude-standard`, from the
+  top of the checkout or the worktree), each read with
+  `git diff --no-index -- /dev/null <file>` as a new file with its whole
+  text, in git's order. A binary new file, and one over 256 KiB, is named
+  with git's line for a binary file and none of its contents; a nested
+  repository is left out; nothing is written to the index. Reading stops
+  once the diff is past 1 MiB, and a diff past it is sent cut to one byte
+  over, so the cockpit keeps the first 1 MiB and marks it cut.

@@ -7,7 +7,9 @@
 // where droost takes a human's answer from. What talks to the agent is a
 // driver, Claude Code's (lib/claude.mjs) or Codex's (lib/codex.mjs); the
 // cockpit's side is this one class for both.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { ClaudeDriver } from './claude.mjs';
 import { CodexDriver, NO_ACCEPT_EDITS, POLICY } from './codex.mjs';
 import { GateGuard } from './guard.mjs';
@@ -20,6 +22,8 @@ export { SUPERVISED_NOTE, summarise };
 export const MODES = ['default', 'acceptEdits', 'auto'];
 export const AGENTS = ['claude-code', 'codex'];
 const MAX_DIFF = 1_048_576;
+// A new file larger than this is named in the diff as binary, and not read.
+export const MAX_NEW_FILE = 262_144;
 
 function gitIn(cwd, ...args) {
   try {
@@ -27,6 +31,47 @@ function gitIn(cwd, ...args) {
   } catch {
     return null;
   }
+}
+
+// One new file, as git writes it against /dev/null: its mode, its whole text
+// or git's line for a binary file. git diff --no-index exits 1 when the two
+// differ, which a new file always does. Nothing goes to the index or the
+// object store.
+function newFileDiff(top, file) {
+  return new Promise((resolve) => {
+    execFile('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', '/dev/null', file], { cwd: top, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
+      resolve(!err || err.code === 1 ? String(stdout) : '');
+    });
+  });
+}
+
+// The files the work added that git does not track and does not ignore, as a
+// diff of new files, from the top of the checkout (top) so that each is named
+// as the tracked diff names its files. They are read in git's order until the
+// text passes room; a nested repository (listed with a trailing slash) is
+// left out, and a file over MAX_NEW_FILE is named as binary without being
+// read.
+export async function untracked(top, git, room) {
+  const listed = git(top, 'ls-files', '--others', '--exclude-standard', '-z');
+  if (!listed) return '';
+  let out = '';
+  for (const file of listed.split('\0')) {
+    if (out.length > room) break;
+    if (file === '' || file.endsWith('/')) continue;
+    let stat;
+    try {
+      stat = fs.lstatSync(path.join(top, file));
+    } catch {
+      continue; // gone since it was listed
+    }
+    if (stat.isFile() && stat.size > MAX_NEW_FILE) {
+      const mode = stat.mode & 0o100 ? '100755' : '100644';
+      out += `diff --git a/${file} b/${file}\nnew file mode ${mode}\nBinary files /dev/null and b/${file} differ\n`;
+    } else if (stat.isFile() || stat.isSymbolicLink()) {
+      out += await newFileDiff(top, file);
+    }
+  }
+  return out;
 }
 
 export class SupervisedSession {
@@ -319,7 +364,12 @@ export class SupervisedSession {
     // In a worktree the change is everything on the ticket's branch, what is
     // committed and what is not, against the commit the branch began at.
     const base = this.worktree ? this.worktree.base : 'HEAD';
-    const diff = this.git(this.cwd, 'diff', '--no-color', '--no-ext-diff', base, '--');
+    const tracked = this.git(this.cwd, 'diff', '--no-color', '--no-ext-diff', base, '--') || '';
+    // Then the files the work added and nobody has added to git, from the top
+    // of the checkout (in a worktree, the worktree's), after the changes to
+    // tracked files so that those survive a cut.
+    const top = (this.git(this.cwd, 'rev-parse', '--show-toplevel') || '').trim();
+    const diff = tracked + (top ? await untracked(top, this.git, MAX_DIFF - tracked.length) : '');
     if (!diff) return;
     const head = (this.git(this.cwd, 'rev-parse', '--short', 'HEAD') || '').trim();
     try {

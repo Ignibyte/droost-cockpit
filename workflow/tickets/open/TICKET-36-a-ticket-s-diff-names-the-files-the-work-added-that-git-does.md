@@ -1,6 +1,6 @@
 ---
 title: A ticket's diff names the files the work added that git does not yet know of
-status: backlog
+status: review
 ticket_number: 36
 type: bug
 created: 2026-12-15
