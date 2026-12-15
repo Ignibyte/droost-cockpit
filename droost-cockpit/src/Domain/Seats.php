@@ -146,13 +146,15 @@ final class Seats {
         $kept[(string) $key] = is_string($value) ? mb_substr($value, 0, 255) : $value;
       }
     }
+    $note = mb_substr(trim($note), 0, 255);
+    $changed = $seat->state !== $state || $seat->stateNote !== $note;
     $seat->state = $state;
-    $seat->stateNote = mb_substr(trim($note), 0, 255);
+    $seat->stateNote = $note;
     $seat->stateAt = Time::now();
     $seat->lastSeenAt = $seat->stateAt;
     $seat->about = array_slice($kept, 0, 20, TRUE);
     $this->unit->atomic(static fn () => NULL);
-    $this->unit->raise(new SeatReported($seat));
+    $this->unit->raise(new SeatReported($seat, $changed));
   }
 
   /**

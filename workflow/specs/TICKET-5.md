@@ -88,18 +88,18 @@ documentation, and in this project's running web container:
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | `GET /live?topics=<names, comma-separated>&since=<cursor>` answers a person signed in with `text/event-stream`: first a `hello` event, then a `changed` event each time it finds something, and it ends by itself when its hold (twenty seconds as shipped) is over. Someone not signed in is sent to the sign-in page, as from any page. | |
-| AC-2 | When an agent's question is raised, by a run's `question.asked` event or by a supervised session's request, a stream for `questions` asked with a cursor from before it sends a `changed` event that names `questions` and has a later cursor as its id. Asked again with that later cursor, it sends no `changed` event. | |
-| AC-3 | A stream that is already held when the question is raised sends that `changed` event within its hold, without being asked again. | |
-| AC-4 | When a run event the cockpit did not have is taken in at `POST /work-items/v1/events`, a stream for `runs` is told `runs`. A batch that holds only events the cockpit already has tells nothing. | |
-| AC-5 | The other kinds are told the same way: `tickets` when a ticket is filed, moved, changed or commented on; `questions` also when one is answered; `agents` when a seat's heartbeat says another state or another line than its last, and nothing when it says the same; `sessions` when a session opens, changes state, is found stuck or ends; `journal:<session id>` when a sync brings that session a step or a journal line, and nothing for a sync that brings none. | |
-| AC-6 | A stream tells a person only of projects they are a member of. A change in another project sends them nothing; with `project=<slug>` a stream tells of that project alone, and for a project the person is not in it is refused with the same status as that project's pages; a person taken out of a project is told nothing of it from then on, by a stream already held or by their next; a change bound to no project (a seat of every project) is told to an admin only. | |
-| AC-7 | A `changed` event holds the topics' names and a cursor and nothing else: no word of a ticket, a question, a run event or a journal line, and no project's name, is anywhere in the stream. | |
-| AC-8 | At most `COCKPIT_LIVE_STREAMS` streams are held at once, 4 unless it is set. One more is answered 503 with a line that says the page goes on asking; a stream that ends gives its place back; set to 0, every stream is answered 503. | |
-| AC-9 | Every part that refreshes today (the dashboard, the board, both parts of the queue, the runs, a run, the agents, an agent, a session, the activity) keeps its `data-refresh` seconds and names the topics it shows in `data-live`; a run's page names `runs`; the Questions page's list, which does not refresh today, gets `data-refresh="15"` and names `questions` and `sessions`; and every signed-in page names the stream's address and the cursor it was rendered at. | |
-| AC-10 | Looked at by a person in a browser, with the cockpit served by FrankenPHP as the add-on runs it behind ddev's router, and again in this repository's ddev project: a question an agent raises appears on an open Questions page, and a run's event on that run's open page, within about two seconds, while the network panel shows one held request to `/live` and no request for the page in between; and while that request is held, the same person's other pages and forms answer without waiting for it. | |
-| AC-11 | Looked at by a person in a browser's network panel: with the stream refused (`COCKPIT_LIVE_STREAMS=0`), or when no `hello` reaches the page within five seconds of its asking, each part asks on its own `data-refresh` seconds as today; while a stream is live, a part asks on its own only once a minute; a hidden tab holds no stream. | |
-| AC-12 | Looked at by a person in a browser: an update does not take a person's work away. A part is not replaced while their focus or selection is in it, and what they typed or chose in a form inside it is still there after it is replaced. | |
+| AC-1 | `GET /live?topics=<names, comma-separated>&since=<cursor>` answers a person signed in with `text/event-stream`: first a `hello` event, then a `changed` event each time it finds something, and it ends by itself when its hold (twenty seconds as shipped) is over. Someone not signed in is sent to the sign-in page, as from any page. |  `droost-cockpit/tests/LiveTest.php::testStreamSaysHelloAndEnds`, `droost-cockpit/tests/LiveTest.php::testStrangerGetsNoStream` |
+| AC-2 | When an agent's question is raised, by a run's `question.asked` event or by a supervised session's request, a stream for `questions` asked with a cursor from before it sends a `changed` event that names `questions` and has a later cursor as its id. Asked again with that later cursor, it sends no `changed` event. |  `droost-cockpit/tests/LiveTest.php::testQuestionRaisedMovesTheCursor` |
+| AC-3 | A stream that is already held when the question is raised sends that `changed` event within its hold, without being asked again. |  `droost-cockpit/tests/LiveTest.php::testHeldStreamHearsQuestion` |
+| AC-4 | When a run event the cockpit did not have is taken in at `POST /work-items/v1/events`, a stream for `runs` is told `runs`. A batch that holds only events the cockpit already has tells nothing. |  `droost-cockpit/tests/LiveTest.php::testRunEventIsToldOnceAndDuplicateNever` |
+| AC-5 | The other kinds are told the same way: `tickets` when a ticket is filed, moved, changed or commented on; `questions` also when one is answered; `agents` when a seat's heartbeat says another state or another line than its last, and nothing when it says the same; `sessions` when a session opens, changes state, is found stuck or ends; `journal:<session id>` when a sync brings that session a step or a journal line, and nothing for a sync that brings none. |  `droost-cockpit/tests/LiveTest.php::testEachKindOfChangeNamesItsTopic` |
+| AC-6 | A stream tells a person only of projects they are a member of. A change in another project sends them nothing; with `project=<slug>` a stream tells of that project alone, and for a project the person is not in it is refused with the same status as that project's pages; a person taken out of a project is told nothing of it from then on, by a stream already held or by their next; a change bound to no project (a seat of every project) is told to an admin only. |  `droost-cockpit/tests/LiveTest.php::testStreamKeepsToThePersonsProjects`, `droost-cockpit/tests/LiveTest.php::testPersonTakenOutHearsNoMore` |
+| AC-7 | A `changed` event holds the topics' names and a cursor and nothing else: no word of a ticket, a question, a run event or a journal line, and no project's name, is anywhere in the stream. |  `droost-cockpit/tests/LiveTest.php::testStreamCarriesNoWords` |
+| AC-8 | At most `COCKPIT_LIVE_STREAMS` streams are held at once, 4 unless it is set. One more is answered 503 with a line that says the page goes on asking; a stream that ends gives its place back; set to 0, every stream is answered 503. |  `droost-cockpit/tests/LiveTest.php::testNoMoreStreamsThanTheCockpitAllows` |
+| AC-9 | Every part that refreshes today (the dashboard, the board, both parts of the queue, the runs, a run, the agents, an agent, a session, the activity) keeps its `data-refresh` seconds and names the topics it shows in `data-live`; a run's page names `runs`; the Questions page's list, which does not refresh today, gets `data-refresh="15"` and names `questions` and `sessions`; and every signed-in page names the stream's address and the cursor it was rendered at. |  `droost-cockpit/tests/PagesTest.php::testPartsNameWhatTheyShow` |
+| AC-10 | Looked at by a person in a browser, with the cockpit served by FrankenPHP as the add-on runs it behind ddev's router, and again in this repository's ddev project: a question an agent raises appears on an open Questions page, and a run's event on that run's open page, within about two seconds, while the network panel shows one held request to `/live` and no request for the page in between; and while that request is held, the same person's other pages and forms answer without waiting for it. |  manual — only a browser runs cockpit.js and only a live server holds a request; the builder saw it in this repository's ddev project and checked FrankenPHP outside ddev's router with curl, and the add-on behind ddev's router is the owner's to look at |
+| AC-11 | Looked at by a person in a browser's network panel: with the stream refused (`COCKPIT_LIVE_STREAMS=0`), or when no `hello` reaches the page within five seconds of its asking, each part asks on its own `data-refresh` seconds as today; while a stream is live, a part asks on its own only once a minute; a hidden tab holds no stream. |  manual — only a browser's own timers and EventSource show when a part asks; the builder saw it in this repository's ddev project |
+| AC-12 | Looked at by a person in a browser: an update does not take a person's work away. A part is not replaced while their focus or selection is in it, and what they typed or chose in a form inside it is still there after it is replaced. |  manual — focus, selection and typing are a person's, in a browser; the builder saw it in this repository's ddev project |
 
 ## Test plan
 
@@ -394,3 +394,108 @@ existing `refresh(id)` and its timers; add:
   selection inside still holds the swap back; try again a few seconds
   later without fetching in between.
 - Its header comment documents `data-live` beside `data-refresh`.
+
+## Realized
+
+### Why
+
+- **Built over what TICKET-3 and TICKET-4 left.** Who hears what is asked
+  through TICKET-3's one rule: before each `changed` event the stream
+  refreshes the person (their roles and the projects they were let into)
+  and asks `Members::ids()`, which is `mayUse()` over the projects that are
+  not removed. No second membership rule was written. `project=` goes
+  through `WebController::theirs()`, so a project the person is not in
+  answers 404 as its pages do. TICKET-4's removals are told: `Removed` for a
+  ticket or a spec notes `tickets`, for a seat `agents`; a project's own
+  removal notes nothing, and a removed project's rows are told to nobody
+  (`Members::ids()` leaves it out, and `Changes::since()` joins it away as
+  well).
+- **Where the Approach was bent, and why.** The stream's service is
+  `Web\Live` and the listener `Domain\ChangeNotes`; the action is
+  `LiveController::listen()`, since `stream()` is a method of Symfony's
+  `AbstractController`. A stream's first event has no `id:` line when its
+  cursor is 0: Symfony's `ServerEvent` leaves out an id that reads as false,
+  and a page with no cursor yet asks from where it was rendered, which is
+  the same. The tests are named without the leading "A" the Test plan gave
+  them (`testStreamSaysHelloAndEnds`), which Drupal's standard refuses as
+  two capitals in a row. `ReachTest` asks `/live` too, as it asks every
+  route a person reaches.
+- **What `SessionChanged` covers beyond the four the spec named.** A
+  person's command writes a line to the session's events, so it raises
+  `lines`, and a stop raises `ended` as well. A sync that clears what the
+  cockpit noticed (a silent supervisor that came back) raises `state`.
+- **What a part keeps.** Fields are matched by the form's id, else its
+  place in the part, and the field's name (a box or radio button also by
+  its value). Hidden, password and file fields are never carried over: the
+  fresh copy's own tokens stand.
+- **Not measured before building:** whether a hundred run events in one
+  batch, a hundred rows, show in a profile. They are written one by one, as
+  the Approach said to until they do.
+
+### What
+
+- `droost-cockpit/src/Entity/Change.php` and
+  `droost-cockpit/migrations/Version20261215033117.php`: the `changes`
+  table. `droost-cockpit/src/Domain/Changes.php`: `note()`, `cursor()`,
+  `since()`, DBAL only, rows older than an hour removed on each write.
+- `droost-cockpit/src/Domain/ChangeNotes.php`: one listener for the
+  ticket, run, question, session, seat and removal events.
+- `droost-cockpit/src/Event/SessionChanged.php` (new, raised in
+  `Sessions::open`, `sync` and `command`) and `SeatReported::$changed`
+  (set in `Seats::report`); `SessionChanged` is on the Extensions page.
+- `droost-cockpit/src/Web/Live.php`: the places (`GET_LOCK` on a name with
+  the database's name hashed into it), the topics a page may ask for, and
+  the events: `hello`, then a look once a second until the hold ends.
+  `droost-cockpit/src/Controller/LiveController.php`: `GET /live`, 503 with
+  a line when no place is free, `Cache-Control: no-cache, no-transform`.
+  `config/services.yaml`: `COCKPIT_LIVE_STREAMS` (4), the hold (20 s) and
+  the wait (1 s), the hold 0 under test; `.env` names the variable.
+- `base.html.twig`: `data-live-url` (with `project=` under a project) and
+  `data-live-cursor` for a person signed in, from two Twig functions. Each
+  part that refreshes names its topics in `data-live`; the Questions list
+  gained `data-refresh="15"`.
+- `droost-cockpit/public/cockpit.js`: one `EventSource` for the page, live
+  from a `hello` within five seconds until the source is closed for good
+  or a reconnect hears no `hello`; on `changed` it fetches the parts whose
+  topics meet the event's, one more after one under way; while live a part
+  asks on its own once a minute; a hidden tab closes the source; a swap
+  waits while focus or a selection is in the part and is tried again every
+  three seconds without fetching; what was typed or chosen is put into the
+  fresh copy.
+- Tests: `droost-cockpit/tests/LiveTest.php`;
+  `PagesTest::testPartsNameWhatTheyShow`; `ReachTest` asks `/live`. Each
+  rule was taken out once to see its test fail (the refresh of the person,
+  the heartbeat that says the same).
+- Filed: TICKET-19 (the stream through FrankenPHP's Mercure hub) and
+  TICKET-20 (a part that updates keeps what a person had opened in it).
+
+### How to check it
+
+```bash
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter "LiveTest|PagesTest|ReachTest"'
+```
+
+By hand, after a hard reload (the script's address carries the version,
+which this run did not raise): at `https://droost-cockpit.ddev.site`,
+signed in as `chad`, open Questions and a run's page with the network
+panel open, and post a `question.asked` and then another event to
+`/work-items/v1/events` with the agent seat's token. What the builder saw
+there, on 2026-12-15, in Chromium:
+
+- The Questions page showed a raised question with one fetch of the page
+  and nothing between; a run's page showed a new event 0.7 s after it was
+  posted. While `/live` was held, `/agents` answered in 0.04 s.
+- Half an answer typed and an option chosen stayed after the list was
+  replaced. With the cursor in the answer, the list was fetched but not
+  replaced; it was replaced 1.6 s after the cursor left, with no second
+  fetch.
+- With every place held from another database connection, `/live` was
+  answered 503 once, not asked again, and the run's part asked every 10 s.
+  While live, the Questions list asked on its own once a minute. Hidden,
+  the page closed its stream; shown, it fetched its parts and opened one.
+- The image the add-on builds (FrankenPHP 1.x, its own Caddyfile), run
+  beside ddev on a scratch database and asked with curl: the stream came
+  event by event, not compressed though gzip was asked for, and another
+  page answered in 0.04 s while it was held. Not looked at: that image as
+  the add-on runs it behind ddev's router, in a browser (AC-10's first
+  half); that is the owner's at review.

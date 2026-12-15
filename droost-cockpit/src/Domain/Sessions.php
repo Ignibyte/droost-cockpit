@@ -11,6 +11,7 @@ use Droost\Cockpit\Entity\SessionCommand;
 use Droost\Cockpit\Entity\SessionEntry;
 use Droost\Cockpit\Entity\SessionRequest;
 use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Event\SessionChanged;
 use Droost\Cockpit\Event\SessionRequestAnswered;
 use Droost\Cockpit\Event\SessionRequested;
 use Droost\Cockpit\Event\SessionStuck;
@@ -128,7 +129,10 @@ final class Sessions {
     $session->model = mb_substr(Json::string($given, 'model'), 0, 100);
     $session->permissionMode = $mode;
     $session->budgetUsd = $budgetUsd;
-    $this->unit->atomic(fn () => $this->unit->em->persist($session));
+    $this->unit->atomic(function () use ($session): void {
+      $this->unit->em->persist($session);
+      $this->unit->raise(new SessionChanged($session, SessionChanged::OPENED));
+    });
     return $this->shape($session);
   }
 
@@ -151,7 +155,8 @@ final class Sessions {
     if ($ended && $session->status === 'stopped' && ($given['status'] ?? 'stopped') !== 'stopped') {
       throw CockpitError::conflict('this session was stopped.');
     }
-    return $this->unit->atomic(function () use ($session, $given): array {
+    $was = [$session->status, $session->stuck];
+    return $this->unit->atomic(function () use ($session, $given, $was): array {
       $now = Time::now();
       $session->heartbeatAt = $now;
       $status = $given['status'] ?? NULL;
@@ -188,11 +193,17 @@ final class Sessions {
         $session->report = mb_strcut(Json::string($report, 'markdown'), 0, 1048576);
       }
       $steps = $this->record($session, SessionEntry::EVENT, SessionEntry::EVENT_KINDS, $given['events'] ?? NULL, 'type', 'summary', 500);
-      $this->record($session, SessionEntry::JOURNAL, SessionEntry::JOURNAL_KINDS, $given['journal'] ?? NULL, 'kind', 'plain', 2000);
+      $lines = $this->record($session, SessionEntry::JOURNAL, SessionEntry::JOURNAL_KINDS, $given['journal'] ?? NULL, 'kind', 'plain', 2000);
       if ($steps > 0) {
         $session->activityAt = $now;
       }
       $this->watch($session);
+      if ($steps + $lines > 0) {
+        $this->unit->raise(new SessionChanged($session, SessionChanged::LINES));
+      }
+      if ($was !== [$session->status, $session->stuck]) {
+        $this->unit->raise(new SessionChanged($session, $session->isOpen() ? SessionChanged::STATE : SessionChanged::ENDED));
+      }
 
       foreach (self::ids($given['ack_commands'] ?? NULL) as $taken) {
         $command = $this->unit->em->find(SessionCommand::class, $taken);
@@ -457,6 +468,10 @@ final class Sessions {
         'stop' => 'stopped it',
       ];
       $this->note($session, $by, $words[$type] ?? sprintf('set its %s to %s', $type, $kept[$type] ?? ''));
+      $this->unit->raise(new SessionChanged($session, SessionChanged::LINES));
+      if ($type === 'stop') {
+        $this->unit->raise(new SessionChanged($session, SessionChanged::ENDED));
+      }
     });
     return $this->shape($session);
   }

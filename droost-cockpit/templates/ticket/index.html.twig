@@ -28,7 +28,7 @@
   {% if tickets is empty %}
     {{ ui.empty(q or assignee ? 'No ticket matches.' : 'No ticket yet.', q or assignee ? '' : 'File one here, or let an agent or your desktop app file it.') }}
   {% elseif view == 'board' %}
-    <div class="board" id="board" data-refresh="20">
+    <div class="board" id="board" data-refresh="20" data-live="tickets">
       {% for state, column in columns %}
         <section class="board__column" id="{{ state }}">
           <header class="board__head"><span class="board__title">{{ state|label }}</span><span class="board__count">{{ column|length }}</span></header>

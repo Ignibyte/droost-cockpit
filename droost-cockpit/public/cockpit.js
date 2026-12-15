@@ -15,9 +15,22 @@
  *                              applied as data-theme on <html>.
  *   [data-refresh="seconds"]   re-fetch data-refresh-url (default: this page) and swap
  *                              in the element with the same id. Needs an id. Skipped
- *                              while the tab is hidden, while focus or a text selection
- *                              is inside the element. Fires "cockpit:refresh" on the
- *                              new element.
+ *                              while the tab is hidden. While focus or a text selection
+ *                              is inside the element the swap waits, and is tried again
+ *                              every few seconds without fetching again. What a person
+ *                              typed or chose in a form inside it is put into the fresh
+ *                              copy. Fires "cockpit:refresh" on the new element.
+ *   [data-live="topics"]       beside data-refresh: the kinds of thing the part shows
+ *                              (tickets, runs, questions, agents, sessions,
+ *                              journal:<a session's id>), separated by spaces. The page
+ *                              listens to the stream named by <body data-live-url>, from
+ *                              the cursor in <body data-live-cursor>, for those topics.
+ *                              A part is fetched again as soon as the stream says one of
+ *                              its topics changed, and otherwise once a minute. A page
+ *                              whose stream is refused (a 503, a sign-in page), or that
+ *                              hears no "hello" within five seconds of asking, asks on
+ *                              each part's data-refresh seconds instead, until it is next
+ *                              shown. A hidden tab holds no stream.
  *   [data-confirm="question"]  on a button, link or form: ask before going on.
  *   [data-copy="#selector"]    copy that element's text, then say "Copied".
  *   [data-autosubmit]          on a select or any other form control: submit its form
@@ -35,7 +48,8 @@
  *
  * Content security policy: this file uses no inline event handler, no eval or
  * new Function, and adds no <script> element. Markup it fetches for a refresh
- * goes through DOMParser, where scripts do not run. It sets styles only through
+ * goes through DOMParser, where scripts do not run. The stream is an EventSource
+ * to the cockpit itself, which connect-src 'self' (by default-src) allows. It sets styles only through
  * element.style (a min-width while a copy button says "Copied", and the hidden
  * textarea of the copy fallback), never by writing a style attribute.
  */
@@ -258,6 +272,15 @@
 
   var timers = {};
   var fetching = {};
+  var again = {};
+  var held = {};
+
+  // How long a part that the stream tells waits before it asks on its own.
+  var LIVE_SECONDS = 60;
+  // How long a page waits for the stream's "hello" before it gives it up.
+  var HELLO_WITHIN = 5000;
+  // How long a swap held back by focus or a selection waits to try again.
+  var HELD_FOR = 3000;
 
   function busyInside(el) {
     if (el.contains(doc.activeElement) && doc.activeElement !== doc.body) { return true; }
@@ -284,20 +307,105 @@
     });
   }
 
+  // Each field of a part's forms, keyed by its form (its id, else its place
+  // in the part) and its name; a box or a radio button by its value too, and
+  // a name that comes more than once by which one it is.
+  function fieldsOf(el) {
+    var found = [];
+    var counted = {};
+    all('form', el).forEach(function (form, place) {
+      var formKey = form.id || ('#' + place);
+      all('input, select, textarea', form).forEach(function (field) {
+        var type = (field.type || '').toLowerCase();
+        if (!field.name || type === 'hidden' || type === 'file' || type === 'password' || type === 'submit' || type === 'button') { return; }
+        var key = formKey + '\n' + field.name + (type === 'checkbox' || type === 'radio' ? '\n' + field.value : '');
+        counted[key] = (counted[key] || 0) + 1;
+        found.push([key + '\n' + counted[key], field, type]);
+      });
+    });
+    return found;
+  }
+
+  // What a person typed or chose in a part's forms: the fields that differ
+  // from what the page was sent with.
+  function typed(el) {
+    var kept = {};
+    fieldsOf(el).forEach(function (entry) {
+      var field = entry[1];
+      var type = entry[2];
+      if (type === 'checkbox' || type === 'radio') {
+        if (field.checked !== field.defaultChecked) { kept[entry[0]] = field.checked; }
+      } else if (field.tagName === 'SELECT') {
+        var options = Array.prototype.slice.call(field.options);
+        if (options.some(function (option) { return option.selected !== option.defaultSelected; })) {
+          kept[entry[0]] = options.filter(function (option) { return option.selected; }).map(function (option) { return option.value; });
+        }
+      } else if (field.value !== field.defaultValue) {
+        kept[entry[0]] = field.value;
+      }
+    });
+    return kept;
+  }
+
+  // Puts it into the same fields of the fresh copy.
+  function retype(el, kept) {
+    fieldsOf(el).forEach(function (entry) {
+      if (!Object.prototype.hasOwnProperty.call(kept, entry[0])) { return; }
+      var field = entry[1];
+      var value = kept[entry[0]];
+      if (entry[2] === 'checkbox' || entry[2] === 'radio') {
+        field.checked = value;
+      } else if (field.tagName === 'SELECT') {
+        Array.prototype.slice.call(field.options).forEach(function (option) { option.selected = value.indexOf(option.value) > -1; });
+      } else {
+        field.value = value;
+      }
+    });
+  }
+
+  function seconds(el) {
+    var own = parseFloat(el.getAttribute('data-refresh'));
+    if (!(own > 0)) { return 0; }
+    return live.on && el.hasAttribute('data-live') ? Math.max(own, LIVE_SECONDS) : own;
+  }
+
   function schedule(id) {
     window.clearTimeout(timers[id]);
     var el = doc.getElementById(id);
-    var seconds = el ? parseFloat(el.getAttribute('data-refresh')) : 0;
-    if (!(seconds > 0)) { delete timers[id]; return; }
-    timers[id] = window.setTimeout(function () { refresh(id); }, seconds * 1000);
+    var wait = el ? seconds(el) : 0;
+    if (!(wait > 0)) { delete timers[id]; return; }
+    timers[id] = window.setTimeout(function () { refresh(id); }, wait * 1000);
+  }
+
+  // Swaps the fresh copy in, unless a person is working in the part: then it
+  // waits, and tries again in a few seconds without fetching.
+  function swap(id, fresh) {
+    window.clearTimeout(held[id]);
+    delete held[id];
+    var current = doc.getElementById(id);
+    if (!current || fresh.outerHTML === current.outerHTML) { return; }
+    if (busyInside(current)) {
+      held[id] = window.setTimeout(function () { swap(id, fresh); }, HELD_FOR);
+      return;
+    }
+    var kept = typed(current);
+    var offsets = scrolled(current);
+    var count = all('*', current).length + 1;
+    var next = doc.importNode(fresh, true);
+    current.replaceWith(next);
+    retype(next, kept);
+    restoreScroll(next, offsets, count);
+    next.dispatchEvent(new window.CustomEvent('cockpit:refresh', { bubbles: true, detail: { id: id } }));
   }
 
   function refresh(id) {
     var el = doc.getElementById(id);
     if (!el || !el.hasAttribute('data-refresh')) { delete timers[id]; return; }
-    if (fetching[id]) { return; }
-    if (doc.hidden || busyInside(el)) { schedule(id); return; }
+    // One under way already: one more follows it, not several.
+    if (fetching[id]) { again[id] = true; return; }
+    if (doc.hidden) { schedule(id); return; }
     fetching[id] = true;
+    again[id] = false;
     window.clearTimeout(timers[id]);
 
     var url = el.getAttribute('data-refresh-url') || window.location.href;
@@ -309,26 +417,95 @@
       if (!response.ok) { throw new Error('HTTP ' + response.status); }
       return response.text();
     }).then(function (html) {
-      var current = doc.getElementById(id);
       var fresh = new window.DOMParser().parseFromString(html, 'text/html').getElementById(id);
       // No such element in the answer (a sign-in page, say): keep what is shown.
-      if (!current || !fresh || busyInside(current) || fresh.outerHTML === current.outerHTML) { return; }
-      var offsets = scrolled(current);
-      var count = all('*', current).length + 1;
-      var next = doc.importNode(fresh, true);
-      current.replaceWith(next);
-      restoreScroll(next, offsets, count);
-      next.dispatchEvent(new window.CustomEvent('cockpit:refresh', { bubbles: true, detail: { id: id } }));
+      if (fresh) { swap(id, fresh); }
     }).catch(function () {
       /* offline or an error page: try again at the next turn */
     }).then(function () {
       fetching[id] = false;
-      schedule(id);
+      if (again[id]) { refresh(id); } else { schedule(id); }
+    });
+  }
+
+  /* Live -------------------------------------------------------------------- */
+
+  var live = { on: false, source: null, hello: null, refused: false, cursor: '' };
+
+  function topicsOf(el) {
+    return (el.getAttribute('data-live') || '').split(/\s+/).filter(Boolean);
+  }
+
+  function setLive(on) {
+    if (live.on === on) { return; }
+    live.on = on;
+    all('[data-refresh][id]').forEach(function (node) { if (!fetching[node.id]) { schedule(node.id); } });
+  }
+
+  function closeLive() {
+    window.clearTimeout(live.hello);
+    if (live.source) { live.source.close(); }
+    live.source = null;
+  }
+
+  // Given up: the page asks on its own seconds until it is next shown.
+  function refuseLive() {
+    closeLive();
+    live.refused = true;
+    setLive(false);
+  }
+
+  function awaitHello() {
+    window.clearTimeout(live.hello);
+    live.hello = window.setTimeout(refuseLive, HELLO_WITHIN);
+  }
+
+  function heard(event) {
+    if (event.lastEventId) { live.cursor = event.lastEventId; }
+  }
+
+  function openLive() {
+    var url = doc.body.getAttribute('data-live-url');
+    if (!url || live.source || live.refused || doc.hidden || typeof window.EventSource !== 'function') { return; }
+    var topics = [];
+    all('[data-live][id]').forEach(function (node) {
+      topicsOf(node).forEach(function (topic) { if (topics.indexOf(topic) < 0) { topics.push(topic); } });
+    });
+    if (!topics.length) { return; }
+    var address = url + (url.indexOf('?') > -1 ? '&' : '?') + 'topics=' + encodeURIComponent(topics.join(',')) +
+      (live.cursor ? '&since=' + encodeURIComponent(live.cursor) : '');
+    var source = new window.EventSource(address);
+    live.source = source;
+    awaitHello();
+    source.addEventListener('hello', function (event) {
+      window.clearTimeout(live.hello);
+      heard(event);
+      setLive(true);
+    });
+    source.addEventListener('changed', function (event) {
+      heard(event);
+      var told = [];
+      try { told = JSON.parse(event.data).topics || []; } catch (e) { told = []; }
+      all('[data-live][id]').forEach(function (node) {
+        if (topicsOf(node).some(function (topic) { return told.indexOf(topic) > -1; })) { refresh(node.id); }
+      });
+    });
+    source.addEventListener('error', function () {
+      if (live.source !== source) { return; }
+      // Closed for good (a 503, a sign-in page): ask as before. Otherwise its
+      // hold ended and it opens again by itself, and says hello again.
+      if (source.readyState === window.EventSource.CLOSED) { refuseLive(); } else { awaitHello(); }
     });
   }
 
   doc.addEventListener('visibilitychange', function () {
-    if (!doc.hidden) { Object.keys(timers).forEach(refresh); }
+    if (doc.hidden) {
+      closeLive();
+      return;
+    }
+    live.refused = false;
+    Object.keys(timers).forEach(refresh);
+    openLive();
   });
 
   /* Start ------------------------------------------------------------------- */
@@ -341,6 +518,8 @@
     startNavs();
 
     all('[data-refresh][id]').forEach(function (node) { schedule(node.id); });
+    live.cursor = doc.body.getAttribute('data-live-cursor') || '';
+    openLive();
   }
 
   if (doc.readyState === 'loading') { doc.addEventListener('DOMContentLoaded', start); } else { start(); }

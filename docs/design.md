@@ -308,6 +308,64 @@ the next `ticket:import`.
   lines about the tickets, specs and seats of the projects they are in. One
   `Removed` event, carrying the line, tells extensions of all four kinds.
 
+**The pages are told, and still ask** (2026-12-15). Each part of a page
+that changes used to fetch the page again every 5 to 20 seconds, whether
+or not anything had changed, and the Questions page did not refresh at
+all. Now every page listens to one stream, `GET /live`: server-sent events
+from PHP itself, held twenty seconds and opened again by the browser from
+where it was. It says only that something of a kind changed (`tickets`,
+`runs`, `questions`, `agents`, `sessions`, `journal:<a session's id>`),
+with a cursor, and the page fetches the parts that show it through the
+routes and templates it already had. Nothing about who may see a part
+moved; a page without a stream is the page it was.
+
+- *A table of changes.* The services' own events are listened to
+  (`Domain\ChangeNotes`), each writing a row, a project and a topic, to
+  `changes` once the change is kept. The database is the one thing the
+  web server, `cockpit mcp` over stdio and the watch share, so a change
+  made by any of them reaches a page. The highest id is the cursor. Rows
+  older than an hour are removed as new ones are written. A supervisor's
+  sync raised no event, so there is one, `SessionChanged`; its lines are
+  told on the session's own topic, so a sync every second or two fetches
+  that session's page and no other. `SeatReported` says whether the state
+  or the line differ from the last, and a heartbeat that says the same
+  tells no page.
+- *Who hears what is asked again.* A person's projects are read afresh
+  (the person refreshed, then `Members::ids()`, the one rule) before each
+  `changed` event, so a person taken out of a project hears no more of it,
+  even from a stream already held. A seat of every project is told to
+  admins only, as only an admin is shown one. A removed project is told to
+  nobody.
+- *Twenty seconds, at most four.* A held stream takes a PHP worker and a
+  database connection: ddev's PHP-FPM has eight, FrankenPHP two for each
+  CPU, and the supervisor, droost and the desktop apps matter more than a
+  page being a few seconds fresher. A place is a MySQL named lock, freed by
+  the server if the worker dies. Twenty seconds is under FrankenPHP's
+  thirty, and a closed page frees its worker soon.
+- *Hello first.* A proxy that buffers lets the request open and holds the
+  events back, which looks like a quiet cockpit. The stream speaks at
+  once, and a page that hears no `hello` in five seconds asks on its own
+  seconds until it is next shown.
+- *Still once a minute.* "Three minutes ago" and a seat going stale change
+  with the clock and with no event, and the minute catches a signal that
+  was lost.
+- *The session is let go of.* Symfony saves the person's session before
+  the answer is sent, and nothing inside the stream reads it, so a held
+  stream holds up none of the person's other pages.
+
+Turned down: *Mercure*, FrankenPHP's hub, which costs no PHP worker and is
+the right tool for many pages. `mercure_publish()` exists only in the web
+server, so the stdio server and the watch would publish over HTTP with a
+signed token, keys to keep; this repository's ddev project (nginx with
+PHP-FPM) and a cockpit without Docker have no hub, so the live path could
+not run where the cockpit is developed; and who may hear of a project
+would sit in a token the browser keeps until it expires, where a person
+taken out must stop hearing at once. The table is what a hub would publish
+from. *A long poll* that answers once and closes passes any proxy but costs
+a request for each change, and the page would reconnect by itself. *The
+content in the stream*: a second way to render every part, with the words
+where the per-project check is not.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

@@ -12,7 +12,7 @@
       {{ ui.empty('You are in no project yet.', 'An admin lets you into one: on the project\'s About page, or on the host with cockpit member:add <project> ' ~ app.user.username ~ '.') }}
     {% endif %}
   {% endif %}
-  <div class="dashboard" id="dashboard" data-refresh="15">
+  <div class="dashboard" id="dashboard" data-refresh="15" data-live="tickets runs questions agents sessions">
     {% for panel in panels %}
       <section class="dashboard__panel dashboard__panel--{{ panel.width }}" id="panel-{{ panel.id }}">{{ panel.html|raw }}</section>
     {% endfor %}

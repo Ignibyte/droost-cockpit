@@ -109,8 +109,17 @@ own, and under it the current project's. Nothing stands beside a page, so
 it reads well in a narrow pane beside a conversation in a desktop app; a
 bar wider than the pane scrolls sideways.
 
-The pages refresh the parts that change (the board, the runs, the agents)
-every few seconds.
+The parts of a page that change (the board, the queue, the runs, a run,
+the agents, a session, the activity, the questions) are told as things
+happen. Each open page listens to one small stream, `/live`, which says
+within about a second that something of a kind it shows changed in one of
+your projects, never what; the page then fetches that part again. While it
+listens, a part also asks once a minute on its own, for the times on it. A
+page that gets no stream (the cockpit holds as many as it allows, or a
+proxy holds the stream back) asks on each part's own seconds instead, 5 to
+20 as before. A hidden tab listens to nothing. What you typed or chose in a
+form inside a part is still there after the part is fetched again, and a
+part waits while your cursor or a selection is in it.
 
 **People** sign in with a name and a password. Add one on the cockpit's
 host: `ddev cockpit user:add <name>`. What a person does on a page is
@@ -505,6 +514,16 @@ server sending every path to `public/index.php`.
 MySQL 8 and MariaDB 10.6 or later both run the schema; say which in
 `DATABASE_URL`'s `serverVersion`.
 
+An open page that is told of changes holds one PHP worker and one
+database connection for as long as it listens, twenty seconds at a time.
+`COCKPIT_LIVE_STREAMS` (4 unless it is set) is how many the cockpit holds
+at once; a page beyond it, and every page when it is 0, asks every few
+seconds instead. Keep it under the PHP workers the server has (FrankenPHP
+starts two for each CPU) less what the supervisor, droost and the desktop
+apps need. A proxy in front of the cockpit must pass `text/event-stream`
+through as it comes; one that holds it back costs nothing but the pages'
+freshness.
+
 ## Extend it
 
 Listen for the cockpit's events, add a rule to a ticket's moves, add MCP
@@ -559,7 +578,12 @@ in `workflow/tickets/`.
   to, whoever is given its token: bound to no project it reaches every
   project, also for a person who is in one only. Which seat to give whom is
   under "Who may do what".
-- **Live streams.** The pages poll every few seconds.
+- **A hub for the pages' stream.** Each listening page holds a PHP worker,
+  so a cockpit with more open pages than workers has the rest ask every
+  few seconds. FrankenPHP's Mercure hub is not turned on.
+- **Content in the stream.** It says that something changed and the page
+  fetches the part again: an opened "the whole record" in a part closes
+  when the part is replaced.
 - **Worktrees, snapshots and the design upload** of the Drupal cockpit.
 - **Putting back** what was removed, on a page. A removed ticket, spec or
   project is kept, and whoever runs the cockpit can put it back in the

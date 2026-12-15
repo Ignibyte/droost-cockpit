@@ -6,7 +6,7 @@
 {% block subtitle %}{{ ui.badge(run.status) }} {{ run.kind }}{% if run.ticketKey %} for <a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: run.ticketKey}) }}">{{ run.ticketKey }}</a>{% endif %}{% if run.seat %} by {{ ui.seat(run.seat) }}{% endif %}{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_runs', {project: project.slug}) }}">Runs</a><span>{{ run.runId|slice(0, 18) }}</span>{% endblock %}
 {% block body %}
-  <div class="grid grid--side" id="run" data-refresh="10">
+  <div class="grid grid--side" id="run" data-refresh="10" data-live="runs questions">
     <div class="stack">
       {% for q in questions|filter(q => q.status == 'open') %}
         {{ ui.question(q, path('cockpit_run', {project: project.slug, run: run.runId})) }}

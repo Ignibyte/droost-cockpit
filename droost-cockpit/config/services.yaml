@@ -5,8 +5,14 @@ parameters:
     env(COCKPIT_PROJECT_DIR): ''
     env(COCKPIT_PERSON_ONLY_ANSWERS): '0'
     env(COCKPIT_QUIET_MINUTES): '20'
+    env(COCKPIT_LIVE_STREAMS): '4'
     # A project's checkout, when the cockpit can read one; '' for none.
     cockpit.project_dir: '%env(COCKPIT_PROJECT_DIR)%'
+    # How long the pages' stream is held before the browser opens it again,
+    # and how long it waits between two looks, in seconds. Under
+    # FrankenPHP's thirty seconds a script may run.
+    cockpit.live_hold: 20
+    cockpit.live_wait: 1.0
 
 services:
     _defaults:
@@ -21,6 +27,12 @@ services:
             # How long an agent may be in a turn without a step before the
             # cockpit calls its session quiet.
             int $quietMinutes: '%env(int:COCKPIT_QUIET_MINUTES)%'
+            # The pages' stream: how many are held at once (each holds a PHP
+            # worker and a database connection; 0 holds none, and every page
+            # asks on its own seconds), and its hold and wait.
+            int $liveStreams: '%env(int:COCKPIT_LIVE_STREAMS)%'
+            int $liveHold: '%cockpit.live_hold%'
+            float $liveWait: '%cockpit.live_wait%'
 
     Droost\Cockpit\:
         resource: '../src/'
@@ -53,6 +65,11 @@ services:
         alias: 'doctrine.migrations.dependency_factory'
 
 when@test:
+    parameters:
+        # A stream looks once and ends, so a test reads all of it.
+        cockpit.live_hold: 0
+        cockpit.live_wait: 0.0
+
     services:
         _defaults:
             autowire: true

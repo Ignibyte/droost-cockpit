@@ -115,6 +115,8 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_knowledge_entry', 'GET', $in + ['id' => $second['entry']]);
     $ask('cockpit_project_document', 'GET', $in + ['path' => $second['document']]);
     $ask('release_calendar_project', 'GET', $in);
+    // The pages' stream, kept to the project.
+    $ask('cockpit_live', 'GET', $in + ['topics' => 'tickets,runs']);
 
     // Its things, reached from a project the person is in or by a number.
     // Another project's entry is not read on any project's page, an
@@ -165,6 +167,7 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_projects', 'GET', [], [], 200);
     $ask('cockpit_extensions', 'GET', [], [], 200);
     $ask('cockpit_account', 'GET', [], [], 200);
+    $ask('cockpit_live', 'GET', ['topics' => 'tickets,runs,questions,agents,sessions'], [], 200);
     $ask('release_calendar', 'GET', [], [], 200);
     $ask('release_calendar_project', 'GET', ['project' => 'harbour'], [], 200);
     $own = ['project' => 'harbour'];

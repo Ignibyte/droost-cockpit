@@ -7,7 +7,7 @@
 {% block actions %}{% if is_granted('ROLE_ADMIN') %}<a class="btn btn--primary" href="{{ path('cockpit_agent_new') }}">{{ icons.icon('plus') }} New seat</a>{% endif %}{% endblock %}
 {% block body %}
   {% if seats %}
-    <div class="card card--flush" id="agents" data-refresh="15">
+    <div class="card card--flush" id="agents" data-refresh="15" data-live="agents sessions tickets runs">
       <table class="table">
         <thead><tr><th>Seat</th><th>Health</th><th>Role</th><th>Project</th><th>Doing</th><th>Holds</th><th class="table__num">Last seen</th></tr></thead>
         <tbody>

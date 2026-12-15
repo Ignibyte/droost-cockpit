@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Twig;
 
 use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Domain\Changes;
 use Droost\Cockpit\Domain\Diff;
 use Droost\Cockpit\Domain\Health;
 use Droost\Cockpit\Entity\Project;
@@ -17,6 +18,7 @@ use Droost\Cockpit\Web\Workbench;
 use League\CommonMark\GithubFlavoredMarkdownConverter;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
@@ -45,6 +47,10 @@ final class CockpitExtension extends AbstractExtension {
    *   How each agent is.
    * @param \Symfony\Component\HttpFoundation\RequestStack $requests
    *   The request.
+   * @param \Droost\Cockpit\Domain\Changes $changes
+   *   The changes the pages' stream tells of.
+   * @param \Symfony\Component\Routing\Generator\UrlGeneratorInterface $urls
+   *   The cockpit's addresses.
    * @param iterable<\Droost\Cockpit\Extension\NavProviderInterface> $nav
    *   Whoever gives the navigation its links.
    */
@@ -53,6 +59,8 @@ final class CockpitExtension extends AbstractExtension {
     private readonly Workbench $workbench,
     private readonly Health $health,
     private readonly RequestStack $requests,
+    private readonly Changes $changes,
+    private readonly UrlGeneratorInterface $urls,
     #[AutowireIterator('cockpit.nav_provider')]
     private readonly iterable $nav,
   ) {}
@@ -75,6 +83,8 @@ final class CockpitExtension extends AbstractExtension {
       new TwigFunction('cockpit_recordable', $this->cockpit->sessions->recordable(...)),
       new TwigFunction('cockpit_diff_files', Diff::files(...)),
       new TwigFunction('cockpit_inline', PageHeaders::script(...), ['is_safe' => ['html']]),
+      new TwigFunction('cockpit_live_url', $this->liveUrl(...)),
+      new TwigFunction('cockpit_live_cursor', $this->changes->cursor(...)),
     ];
   }
 
@@ -117,6 +127,17 @@ final class CockpitExtension extends AbstractExtension {
     $first = array_intersect_key($sections, ['' => TRUE]);
     $own = $project instanceof Project ? array_intersect_key($sections, [$project->name => TRUE]) : [];
     return $first + $own + $sections;
+  }
+
+  /**
+   * The address of the pages' stream for this page.
+   *
+   * A page under /p/<project> listens to that project alone; any other to
+   * every project of the person's.
+   */
+  public function liveUrl(): string {
+    $project = $this->requests->getMainRequest()?->attributes->get('project');
+    return $this->urls->generate('cockpit_live', is_string($project) && $project !== '' ? ['project' => $project] : []);
   }
 
   /**

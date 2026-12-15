@@ -13,7 +13,7 @@
   <script defer src="{{ asset('cockpit.js') }}?v={{ cockpit_version() }}"></script>
   {% block head %}{% endblock %}
 </head>
-<body class="cockpit">
+<body class="cockpit"{% if app.user %} data-live-url="{{ cockpit_live_url() }}" data-live-cursor="{{ cockpit_live_cursor() }}"{% endif %}>
 {% set cockpit_current = cockpit_project() %}
 <div class="shell" id="shell">
   {% set cockpit_links = cockpit_nav() %}

@@ -14,7 +14,7 @@
   {% endif %}
 {% endblock %}
 {% block body %}
-  <div class="grid grid--side" id="session" data-refresh="5">
+  <div class="grid grid--side" id="session" data-refresh="5" data-live="sessions questions journal:{{ session.id }}">
     <div class="stack">
       {% set stuck = cockpit_stuck(session) %}
       {% if stuck %}

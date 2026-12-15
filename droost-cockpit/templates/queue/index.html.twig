@@ -17,7 +17,7 @@
 {% endblock %}
 {% block body %}
   <div class="stack" id="queue">
-    <div class="card" id="queue-now" data-refresh="15">
+    <div class="card" id="queue-now" data-refresh="15" data-live="tickets sessions">
       <div class="card__body stack">
         <p id="queue-verdict"><span class="badge badge--{{ limits.held ? 'warn' : (look.next ? 'ready' : 'muted') }}">{{ limits.held ? 'held' : (look.next ? 'next' : 'waiting') }}</span> <strong>{{ look.verdict }}</strong></p>
         <div class="grid grid--4">
@@ -30,7 +30,7 @@
     </div>
 
     <div class="grid grid--side">
-      <div class="stack" id="queue-list" data-refresh="15">
+      <div class="stack" id="queue-list" data-refresh="15" data-live="tickets sessions">
         <div class="card card--flush">
           <div class="card__header"><div class="card__title">Being worked</div></div>
           {% if look.working %}

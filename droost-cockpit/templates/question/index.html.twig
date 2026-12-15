@@ -6,7 +6,7 @@
 {% block crumbs %}<span>Questions</span>{% endblock %}
 {% block actions %}<a class="btn" href="{{ path('cockpit_question_record') }}">Answers on record{% if recorded %} <span class="badge badge--muted">{{ recorded }}</span>{% endif %}</a>{% endblock %}
 {% block body %}
-  <div class="stack" id="questions">
+  <div class="stack" id="questions" data-refresh="15" data-live="questions sessions">
     {% for r in requests %}{{ ui.request(r, path('cockpit_questions')) }}{% endfor %}
     {% if open %}
       {% for q in open %}{{ ui.question(q, path('cockpit_questions')) }}{% endfor %}

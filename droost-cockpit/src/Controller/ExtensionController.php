@@ -36,6 +36,7 @@ final class ExtensionController extends WebController {
     'SessionRequested',
     'SessionRequestAnswered',
     'SessionStuck',
+    'SessionChanged',
   ];
 
   /**

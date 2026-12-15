@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Tests;
 
+use Droost\Cockpit\Domain\Changes;
 use Droost\Cockpit\Tests\Support\Demo;
 
 /**
@@ -176,6 +177,65 @@ final class PagesTest extends CockpitTestCase {
     self::assertResponseStatusCodeSame(404);
     $this->browser->request('GET', '/p/nowhere/tickets');
     self::assertResponseStatusCodeSame(404);
+  }
+
+  /**
+   * Each part that refreshes names the topics it shows, for the stream.
+   *
+   * It keeps its own seconds, which the page asks on when it has no stream.
+   * Every page names the stream's address and the cursor it was rendered
+   * at; a page under a project listens to that project alone.
+   */
+  public function testPartsNameWhatTheyShow(): void {
+    $demo = Demo::fill($this->cockpit);
+    $second = Demo::second($this->cockpit, $demo['person']);
+    $this->browser->loginUser($demo['person']);
+    $session = $second['session'];
+    $parts = [
+      '/' => ['dashboard' => ['15', 'tickets runs questions agents sessions']],
+      '/p/harbour/tickets' => ['board' => ['20', 'tickets']],
+      '/p/harbour/queue' => ['queue-now' => ['15', 'tickets sessions'], 'queue-list' => ['15', 'tickets sessions']],
+      '/p/harbour/runs' => ['runs' => ['15', 'runs']],
+      '/p/harbour/runs/run-7f3a9c21d4e8' => ['run' => ['10', 'runs questions']],
+      '/agents' => ['agents' => ['15', 'agents sessions tickets runs']],
+      '/agents/site-agent' => ['agent' => ['15', 'agents sessions tickets runs']],
+      '/sessions/' . $session => ['session' => ['5', 'sessions questions journal:' . $session]],
+      '/activity' => ['activity' => ['20', 'tickets runs']],
+      '/questions' => ['questions' => ['15', 'questions sessions']],
+    ];
+    $cursor = self::service(Changes::class)->cursor();
+    self::assertGreaterThan(0, $cursor);
+    foreach ($parts as $path => $expected) {
+      $crawler = $this->browser->request('GET', $path);
+      self::assertResponseIsSuccessful($path);
+      $found = [];
+      foreach ($crawler->filter('[data-refresh]') as $part) {
+        self::assertInstanceOf(\DOMElement::class, $part);
+        $found[$part->getAttribute('id')] = [$part->getAttribute('data-refresh'), $part->getAttribute('data-live')];
+      }
+      self::assertSame($expected, $found, $path . ' names what each part shows');
+      $body = $crawler->filter('body');
+      self::assertSame(
+        [str_starts_with($path, '/p/harbour') ? '/live?project=harbour' : '/live', (string) $cursor],
+        [$body->attr('data-live-url'), $body->attr('data-live-cursor')],
+        $path . ' names the stream and its cursor',
+      );
+    }
+
+    // A page that does not refresh names them as well, and opens no stream
+    // only because it has no part that listens.
+    $body = $this->browser->request('GET', '/p/harbour/specs')->filter('body');
+    self::assertSame(
+      ['/live?project=harbour', (string) $cursor],
+      [$body->attr('data-live-url'), $body->attr('data-live-cursor')],
+    );
+    self::assertCount(0, $body->filter('[data-live]'));
+
+    // Nobody signed in: no stream to name.
+    $this->browser->restart();
+    $crawler = $this->browser->request('GET', '/login');
+    self::assertCount(1, $crawler->filter('body.cockpit'));
+    self::assertNull($crawler->filter('body')->attr('data-live-url'));
   }
 
   /**

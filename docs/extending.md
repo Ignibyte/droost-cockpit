@@ -53,10 +53,11 @@ something that was then undone.
 | `QuestionAnswered` | it was answered, here or in the project | `question`, `actor` |
 | `KnowledgeAdded` | an entry was written down | `entry` |
 | `SpecSaved` | a spec got a revision, or its state changed | `spec`, `revision`, `actor` |
-| `SeatReported` | a seat said what it is doing | `seat` |
+| `SeatReported` | a seat said what it is doing (its heartbeat) | `seat`, `changed` (whether its state or its line differ from what it said last; most heartbeats say the same again) |
 | `SessionRequested` | an agent's session waits on a person: a question, or a step that needs approval | `request` |
 | `SessionRequestAnswered` | that was answered | `request`, `actor` (`Droost\Cockpit\Domain\TheRecord` when the cockpit answered from what a person put on record) |
 | `SessionStuck` | the cockpit noticed a session is stuck; sent once | `session`, `kind` (`silent`, `quiet`, `repeating`), `detail`, `paused` |
+| `SessionChanged` | an agent's session opened, changed state, ended, or got steps or journal lines (a sync that brings nothing new sends none; one that changes the state and brings lines sends one of each) | `session`, `what` (`opened`, `state`, `ended`, `lines`) |
 | `Removed` | a person removed a ticket, a spec, a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
 
 `actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
