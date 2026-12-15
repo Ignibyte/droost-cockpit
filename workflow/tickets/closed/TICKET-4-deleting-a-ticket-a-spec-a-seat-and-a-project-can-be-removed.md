@@ -1,6 +1,6 @@
 ---
 title: Deleting: a ticket, a spec, a seat and a project can be removed, and it is on the record who did
-status: review
+status: done
 ticket_number: 4
 type: feature
 priority: 40
