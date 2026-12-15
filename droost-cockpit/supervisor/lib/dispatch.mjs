@@ -107,19 +107,20 @@ export function firstWords({ own, given, ticket }) {
 
 // One ticket the queue gave, worked from start to end: with worktrees it is
 // placed in its own and set up there first; then a session works it, or,
-// when the worktree could not be made or set up, the session the queue
-// opened ends as an error that says why, and no agent starts. Either way a
-// ticket that is still ready afterwards started no run, and the seat lets go
-// of it, so it is not started again and again. Answers { status, headline }.
+// when the agent the seat names cannot be started here (cannot says why) or
+// the worktree could not be made or set up, the session the queue opened
+// ends as an error that says why, and no agent starts. Either way a ticket
+// that is still ready afterwards started no run, and the seat lets go of it,
+// so it is not started again and again. Answers { status, headline }.
 export async function work({
   cockpit, given, seat, dir, worktrees = false, setup = '', makeSession, log = () => {}, once = false,
-  placeFn = place, setUpFn = setUp,
+  placeFn = place, setUpFn = setUp, cannot = '',
 }) {
   const ticket = given.ticket;
   let ended = { status: 'error' };
   let worktree = null;
-  let why = '';
-  if (worktrees) {
+  let why = cannot;
+  if (worktrees && !why) {
     const placed = placeFn(dir, ticket.id);
     if (placed.ok) {
       worktree = placed.worktree;
@@ -149,7 +150,7 @@ export async function work({
     const now = await cockpit.item(ticket.id);
     if (now.status === 'ready' && now.assignee === seat.name) {
       await cockpit.release(ticket.id, why
-        ? `no worktree to work it in: ${why}`.slice(0, 500)
+        ? (cannot ? `the supervisor cannot start its agent: ${why}` : `no worktree to work it in: ${why}`).slice(0, 500)
         : `the agent's session ended ${ended.status} and no run started`);
       log(`${ticket.id}: no run started, so the seat let go of it.`);
     }

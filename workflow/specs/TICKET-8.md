@@ -157,16 +157,16 @@ was read for the lead at plan; where it is silent, this says so.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | An agent seat says which agent its supervisor starts, Claude Code or Codex. Every seat there was, and every seat made without saying, says Claude Code. An admin chooses it as a seat is made, on the Agents page or with `cockpit seat:add --agent=codex`, and changes it on the seat's page; the Agents page and the seat's page show it, and `GET /work-items/v1/seat` and a ticket given by `POST /queue/next` carry it as `agent` (`claude-code` or `codex`). | |
-| AC-2 | Changing a seat's agent is refused, with a sentence that says why: to anyone who is not an admin (403), for a manager's seat (it hosts no agent), for any value but `claude-code` and `codex`, and while the seat has an open session or holds a ticket in progress (stop the session or move the ticket first). No MCP tool sets it. | |
-| AC-3 | A supervisor in a Codex seat hosts each ticket's session with `codex app-server` in the folder it works in (the checkout, or the ticket's worktree with `--worktrees`), gives it the first words as its first turn, and the session's page and `session_get` say its agent is Codex; a supervisor in a Claude Code seat hosts Claude Code as before. Each needs only its own agent's command: in a Codex seat on a machine where `codex --version` does not succeed, the supervisor refuses to start with one line that says so, and it does not ask for `claude`. | |
-| AC-4 | A Codex session runs in Codex's `workspace-write` sandbox and asks a person for what goes beyond it: in `auto` (the default) whenever Codex asks (`on-request`), in `default` for every command Codex does not count safe (`untrusted`). Every approval goes to a person and none to Codex's own reviewer, and the supervisor never gives Codex a setting that turns approvals or the sandbox off. `acceptEdits` is refused for a Codex session, at the supervisor's start, on the session's page and by `session_command`, with a sentence that says why. | |
-| AC-5 | A question a Codex session asks with the `AskUserQuestion` tool the supervisor gives it reaches the Questions page with its words and option labels unchanged, and the person's answer reaches the session as that tool's result; an answer on record is given to it, and a near question is offered one, as for a Claude Code session. | |
-| AC-6 | A command or a file change that a Codex session needs approval for is an approval on the Questions page that names the command, or the files the change touches, and never their content. Allowed, the step runs; denied, it does not run, and the person's words, when they gave any, reach the agent; one withdrawn by a pause or a stop is cancelled in Codex. | |
-| AC-7 | *Pause* on a Codex session's page interrupts its turn and shows the command to work in it by hand, `cd <the folder> && codex resume <its thread id>`; *Hand it back* goes on in that same thread with what the person wrote, after what they did by hand; *Stop* ends the turn and the `codex` process. | |
-| AC-8 | A Codex session's page shows its steps as a Claude Code session's does: what the agent says, each command in one line (`Shell <command>`), each file change by the files it touches (`Edit <paths>`), and each command that failed; no command output, file content or environment variable is sent to the cockpit. Its turns are counted, its diff is sent as each turn ends, and its journal is written: by the small model call when the `claude` command is on the machine, and from the agent's own words when it is not. One `Shell` command five times in a row is *repeating*, and the cockpit pauses the session. | |
-| AC-9 | A Codex session's cost is not known in dollars: its page says so and why (Codex reports tokens, not dollars), each turn's end line says the tokens used so far, it adds nothing to a day's cost, the Queue page says a Codex session's cost is not counted, a project's limit on one session's cost is said once in the session's events not to hold for it, and a supervisor in a Codex seat started with `--max-cost` refuses to start, saying why. | |
-| AC-10 | A Codex session's page says, in a line each, what does not hold for it and why: the supervisor's refusal of a gate run with nothing changed (it sees a Codex command only once it has run, unless Codex asks first), and a droost human-led hold released by a click (droost takes that answer from Claude Code's dialog or a person's terminal, not from Codex). A Claude Code session's page says neither. | |
+| AC-1 | An agent seat says which agent its supervisor starts, Claude Code or Codex. Every seat there was, and every seat made without saying, says Claude Code. An admin chooses it as a seat is made, on the Agents page or with `cockpit seat:add --agent=codex`, and changes it on the seat's page; the Agents page and the seat's page show it, and `GET /work-items/v1/seat` and a ticket given by `POST /queue/next` carry it as `agent` (`claude-code` or `codex`). | `droost-cockpit/tests/SeatAgentTest.php::testSeatSaysWhichAgentItsSupervisorStarts`, `droost-cockpit/tests/CliTest.php::testSeatIsAddedWithTheAgentItsSupervisorStarts` |
+| AC-2 | Changing a seat's agent is refused, with a sentence that says why: to anyone who is not an admin (403), for a manager's seat (it hosts no agent), for any value but `claude-code` and `codex`, and while the seat has an open session or holds a ticket in progress (stop the session or move the ticket first). No MCP tool sets it. | `droost-cockpit/tests/SeatAgentTest.php::testChangingAgentIsRefusedWithWhy` |
+| AC-3 | A supervisor in a Codex seat hosts each ticket's session with `codex app-server` in the folder it works in (the checkout, or the ticket's worktree with `--worktrees`), gives it the first words as its first turn, and the session's page and `session_get` say its agent is Codex; a supervisor in a Claude Code seat hosts Claude Code as before. Each needs only its own agent's command: in a Codex seat on a machine where `codex --version` does not succeed, the supervisor refuses to start with one line that says so, and it does not ask for `claude`. | `droost-cockpit/supervisor/test/codex.test.mjs::a Codex session runs codex app-server in its folder`, `droost-cockpit/supervisor/test/codex.test.mjs::Codex runs there and is told where it works`, `droost-cockpit/supervisor/test/dispatch.test.mjs::a Codex seat needs only codex`, `droost-cockpit/supervisor/test/dispatch.test.mjs::a Claude Code seat still needs claude`, `droost-cockpit/tests/SeatAgentTest.php::testCodexSessionsPageSaysWhatHoldsForIt` |
+| AC-4 | A Codex session runs in Codex's `workspace-write` sandbox and asks a person for what goes beyond it: in `auto` (the default) whenever Codex asks (`on-request`), in `default` for every command Codex does not count safe (`untrusted`). Every approval goes to a person and none to Codex's own reviewer, and the supervisor never gives Codex a setting that turns approvals or the sandbox off. `acceptEdits` is refused for a Codex session, at the supervisor's start, on the session's page and by `session_command`, with a sentence that says why. | `droost-cockpit/supervisor/test/codex.test.mjs::the modes map onto Codex`, `droost-cockpit/supervisor/test/dispatch.test.mjs::a Codex seat refuses --mode=acceptEdits and --max-cost`, `droost-cockpit/tests/SeatAgentTest.php::testCodexSessionsPageSaysWhatHoldsForIt` |
+| AC-5 | A question a Codex session asks with the `AskUserQuestion` tool the supervisor gives it reaches the Questions page with its words and option labels unchanged, and the person's answer reaches the session as that tool's result; an answer on record is given to it, and a near question is offered one, as for a Claude Code session. | `droost-cockpit/supervisor/test/codex.test.mjs::a question through the AskUserQuestion tool reaches the cockpit word for word`, `droost-cockpit/supervisor/test/codex.test.mjs::an answer from the record reaches a Codex session as any answer`, `droost-cockpit/tests/SeatAgentTest.php::testCodexSessionsQuestionMeetsTheRecord` |
+| AC-6 | A command or a file change that a Codex session needs approval for is an approval on the Questions page that names the command, or the files the change touches, and never their content. Allowed, the step runs; denied, it does not run, and the person's words, when they gave any, reach the agent; one withdrawn by a pause or a stop is cancelled in Codex. | `droost-cockpit/supervisor/test/codex.test.mjs::a command and a file change that need approval name the command and the files`, `droost-cockpit/supervisor/test/codex.test.mjs::pause interrupts the turn, cancels what waited`, `droost-cockpit/supervisor/test/codex.test.mjs::stop ends the turn and the codex process, and cancels what waited` |
+| AC-7 | *Pause* on a Codex session's page interrupts its turn and shows the command to work in it by hand, `cd <the folder> && codex resume <its thread id>`; *Hand it back* goes on in that same thread with what the person wrote, after what they did by hand; *Stop* ends the turn and the `codex` process. | `droost-cockpit/supervisor/test/codex.test.mjs::pause interrupts the turn, cancels what waited, ends the process and says how to work in the thread`, `droost-cockpit/supervisor/test/codex.test.mjs::stop ends the turn and the codex process` |
+| AC-8 | A Codex session's page shows its steps as a Claude Code session's does: what the agent says, each command in one line (`Shell <command>`), each file change by the files it touches (`Edit <paths>`), and each command that failed; no command output, file content or environment variable is sent to the cockpit. Its turns are counted, its diff is sent as each turn ends, and its journal is written: by the small model call when the `claude` command is on the machine, and from the agent's own words when it is not. One `Shell` command five times in a row is *repeating*, and the cockpit pauses the session. | `droost-cockpit/supervisor/test/codex.test.mjs::steps are lines as a Claude Code session`, `droost-cockpit/supervisor/test/codex.test.mjs::journal is the small model call with claude on the machine`, `droost-cockpit/tests/WatchTest.php::testRepeatingShellCommandIsPaused` |
+| AC-9 | A Codex session's cost is not known in dollars: its page says so and why (Codex reports tokens, not dollars), each turn's end line says the tokens used so far, it adds nothing to a day's cost, the Queue page says a Codex session's cost is not counted, a project's limit on one session's cost is said once in the session's events not to hold for it, and a supervisor in a Codex seat started with `--max-cost` refuses to start, saying why. | `droost-cockpit/supervisor/test/codex.test.mjs::sends no cost, says its tokens`, `droost-cockpit/supervisor/test/dispatch.test.mjs::a Codex seat refuses --mode=acceptEdits and --max-cost`, `droost-cockpit/tests/SeatAgentTest.php::testCodexSessionsPageSaysWhatHoldsForIt` |
+| AC-10 | A Codex session's page says, in a line each, what does not hold for it and why: the supervisor's refusal of a gate run with nothing changed (it sees a Codex command only once it has run, unless Codex asks first), and a droost human-led hold released by a click (droost takes that answer from Claude Code's dialog or a person's terminal, not from Codex). A Claude Code session's page says neither. | `droost-cockpit/tests/SeatAgentTest.php::testCodexSessionsPageSaysWhatHoldsForIt`, `droost-cockpit/tests/SeatAgentTest.php::testClaudeCodeSessionsPageSaysNoneOfIt` |
 
 ## Test plan
 
@@ -411,3 +411,92 @@ run does.
   live pages' `SessionChanged` (TICKET-5), offers of answers on record
   (TICKET-10), and the per-project rule `mayUse()` (TICKET-3), none of
   which changes.
+
+## Realized
+
+### Why
+
+- **The Claude Code side moved, unchanged, into a driver.** `canUseTool`,
+  the SDK's messages, the hooks and the SDK's query are in
+  `supervisor/lib/claude.mjs`; the session keeps the sync, the requests,
+  the commands, the pause loop, the diff and the report, and asks its
+  driver for the rest (`stretch`, `interrupt`, `setMode`, `setModel`,
+  `breakGlass`). The 39 tests the supervisor had pass as they were.
+- **A question raised by either agent is one method of the session**
+  (`questions()`), so a Codex question meets the record, its offers and the
+  report as a Claude Code one does.
+- **The cockpit enforces what does not hold, not only the supervisor.** A
+  Codex session's `cost_usd` is not kept, a Codex session is left out of a
+  day's cost (`Queue::spentToday`), its `budget_usd` is null, and
+  `acceptEdits` is refused at `Sessions::open`, `command` and `sync`, so a
+  supervisor that sends otherwise changes nothing.
+- **A denied approval's words go to the agent after the decline**, with
+  `turn/steer`; when the turn has ended by then they are the next turn's
+  first words.
+- **A request Codex withdraws itself** (`serverRequest/resolved`) is
+  withdrawn in the cockpit too; a pause or a stop cancels in Codex what
+  waited.
+- **A turn interrupted by a pause or a stop is let end** (up to five
+  seconds) before the process is ended, so its diff is sent and it is
+  counted.
+- **A supervisor checks the agents' commands once, as it starts**: `claude`
+  and `codex --version`, both through a login shell as `claude` was found
+  before. A ticket whose session runs an agent whose command was not found
+  then ends the queue's session as an error and lets go of the ticket, as a
+  worktree that cannot be made does.
+- **A manager's seat is made with Claude Code only** and its agent is not
+  changed; `GET /seat` says `claude-code` for it, and the pages show no
+  agent for it.
+- Not in the spec, decided here: a Codex approval's `title` is "Run a
+  command" or "Change files"; Codex's `item/tool/requestUserInput` is
+  answered with no answers, a permission-profile request with an empty grant
+  for the turn, an MCP elicitation with `decline`, and a request the
+  supervisor has no answer for with a JSON-RPC error; a Codex agent's
+  `dynamicToolCall` and `mcpToolCall` are lines of their own on the page.
+
+### What
+
+- The cockpit: `seats.agent` and `agent_sessions.agent`
+  (`migrations/Version20261215131900.php`, default `claude-code`);
+  `Seat::AGENTS`; `Seats::create()` takes the agent and `Seats::setAgent()`
+  holds AC-2's refusals, sharing `refuseAtWork()` with removing a seat;
+  `agent` in `GET /seat`, in `POST /queue/next`'s answer and in a session's
+  shape; `Sessions::modes()`, `CODEX_MODES` and `NO_ACCEPT_EDITS`; `Shell`
+  counted by the repeat watch; `cockpit seat:add --agent`, and `seat:list`
+  shows it. Pages: the agent on the new-seat form, a column on the Agents
+  page, a row and an admin's form on the seat's page (`POST
+  /agents/{name}/agent`, `AgentController::agent()`), and on a Codex
+  session's page its agent, its cost not known, its two modes and the card
+  *What does not hold for Codex*; the Queue page's sentence on cost.
+- The supervisor: `lib/codex.mjs` (the app-server as a child process and
+  the Codex driver), `lib/claude.mjs`, `lib/words.mjs` (the supervised note
+  and a step's line); `lib/session.mjs` picks the driver by `agent`;
+  `lib/dispatch.mjs`'s `work()` takes `cannot`; `bin/supervisor.mjs` reads
+  the seat's agent, checks its command and refuses `--mode=acceptEdits` and
+  `--max-cost` for Codex; `lib/narrator.mjs`'s report says a cost in tokens.
+  `commands/host/cockpit-supervisor` no longer refuses without `claude`.
+- Tests: `supervisor/test/codex.test.mjs` against
+  `supervisor/test/codex-stand-in.mjs`, a stand-in app-server that plays
+  `supervisor/test/codex-plays.mjs` and records what it was sent;
+  `dispatch.test.mjs` starts the supervisor's own command against a
+  stand-in cockpit on 127.0.0.1 and a stand-in `codex`;
+  `tests/SeatAgentTest.php`, and a test each in `CliTest` and `WatchTest`.
+- Filed: TICKET-51 (a live Codex session), TICKET-52 (droost takes a hold's
+  answer through Codex), TICKET-53 (a Codex session's cost in dollars),
+  TICKET-54 (the gate guard for Codex).
+
+### How to check it
+
+```bash
+npm test --prefix droost-cockpit/supervisor
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter "SeatAgentTest|testSeatIsAddedWithTheAgent|testRepeatingShellCommandIsPaused"'
+```
+
+By hand: `ddev exec 'cd droost-cockpit && php bin/console cockpit:seat:add
+try-codex --role=agent --project=harbour --agent=codex'`, then open
+`/agents/try-codex` signed in as `chad`: it says its supervisor starts
+Codex, with a form to change it. Open a session with that token (`POST
+/work-items/v1/sessions`) and its page says Codex, its cost not known, two
+modes and what does not hold. Started in that seat on a machine without a
+working `codex`, `node droost-cockpit/supervisor/bin/supervisor.mjs
+--url=… --token-file=…` refuses in one line. Remove the seat afterwards.

@@ -109,6 +109,28 @@ final class CliTest extends CockpitTestCase {
   }
 
   /**
+   * A seat is made in Codex's seat with --agent, and Claude Code's without.
+   */
+  public function testSeatIsAddedWithTheAgentItsSupervisorStarts(): void {
+    $this->cockpit(['project:add', 'demo', '--name=Demo site']);
+
+    $codex = $this->cockpit(['seat:add', 'codex-agent', '--role=agent', '--project=demo', '--agent=codex']);
+    $this->cockpit(['seat:add', 'plain-agent', '--role=agent', '--project=demo']);
+    $wrong = $this->cockpit(['seat:add', 'aider-agent', '--role=agent', '--project=demo', '--agent=aider']);
+
+    self::assertSame(0, $codex['exit']);
+    self::assertStringStartsWith('Seat codex-agent (agent, demo, its supervisor starts codex) added.', $codex['out']);
+    self::assertSame('codex', $this->cockpit->seats->byName('codex-agent')?->agent);
+    self::assertSame('claude-code', $this->cockpit->seats->byName('plain-agent')?->agent);
+    self::assertSame(1, $wrong['exit']);
+    self::assertSame('a seat\'s agent is claude-code or codex, not "aider".' . "\n", $wrong['err']);
+    self::assertNull($this->cockpit->seats->byName('aider-agent'));
+    $listed = $this->cockpit(['seat:list'])['out'];
+    self::assertMatchesRegularExpression('/codex-agent +agent +demo +codex /', $listed);
+    self::assertMatchesRegularExpression('/plain-agent +agent +demo +claude-code /', $listed);
+  }
+
+  /**
    * The command that ends a seat removes it by its page's rules.
    *
    * It is `seat:revoke`, and the removals log has it as the operator's.

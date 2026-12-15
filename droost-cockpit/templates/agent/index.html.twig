@@ -9,7 +9,7 @@
   {% if seats %}
     <div class="card card--flush" id="agents" data-refresh="15" data-live="agents sessions tickets runs">
       <table class="table">
-        <thead><tr><th>Seat</th><th>Health</th><th>Role</th><th>Project</th><th>Doing</th><th>Holds</th><th class="table__num">Last seen</th></tr></thead>
+        <thead><tr><th>Seat</th><th>Health</th><th>Role</th><th>Agent</th><th>Project</th><th>Doing</th><th>Holds</th><th class="table__num">Last seen</th></tr></thead>
         <tbody>
         {% for seat in seats %}
           {% set h = cockpit_health(seat) %}
@@ -17,6 +17,7 @@
             <td>{{ ui.dot(h.status) }} <a href="{{ path('cockpit_agent', {name: seat.name}) }}">{{ seat.name }}</a>{% if seat.host %} <span class="muted">{{ seat.host }}</span>{% endif %}</td>
             <td><span class="badge badge--{{ h.status }}">{{ h.status|label }}</span>{% if h.level != 'ok' %} <span class="badge badge--{{ h.level }}">{{ h.level == 'danger' ? 'needs you' : 'look' }}</span>{% endif %}</td>
             <td>{{ seat.role }}</td>
+            <td>{{ seat.role == 'agent' ? ui.agent(seat.agent) : '—' }}</td>
             <td>{{ seat.project ? seat.project.slug : 'every project' }}</td>
             <td class="muted">{% for finding in h.findings|filter(f => f.level != 'ok') %}{{ finding.text }} {% else %}{{ seat.state }}{% if seat.stateNote %}: {{ seat.stateNote }}{% endif %}{% endfor %}</td>
             <td>{% for ticket in cockpit_holding(seat) %}<a class="mono" href="{{ path('cockpit_ticket', {project: ticket.project.slug, key: ticket.key}) }}">{{ ticket.key }}</a>{{ not loop.last ? ', ' }}{% endfor %}</td>

@@ -110,6 +110,22 @@ final class WatchTest extends CockpitTestCase {
   }
 
   /**
+   * A Codex command run over and over is a circle as a Bash step is.
+   */
+  public function testRepeatingShellCommandIsPaused(): void {
+    ['seat' => $seat, 'id' => $id] = $this->scene();
+
+    $this->steps($seat, $id, array_fill(0, 4, ['tool', 'Shell ddev drush cr']));
+    self::assertSame('', $this->stuck($id), 'four times');
+    $this->steps($seat, $id, array_fill(0, 6, ['tool', 'Edit src/Footer.php']));
+    self::assertSame('', $this->stuck($id), 'a file changed many times over is work');
+
+    $synced = $this->steps($seat, $id, array_fill(0, 5, ['tool', 'Shell ddev drush cr']));
+    self::assertSame('repeating: It ran one command 5 times in a row, with no other step between: ddev drush cr', $this->stuck($id));
+    self::assertSame([['pause', 'the cockpit']], array_map(static fn (array $c): array => [$c['type'], $c['by']], $synced['commands']), 'the cockpit paused it');
+  }
+
+  /**
    * The same failure three times in a row is a circle too.
    */
   public function testSameFailureOverAndOverIsPaused(): void {

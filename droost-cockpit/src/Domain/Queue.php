@@ -329,8 +329,10 @@ final class Queue {
    * What a project's sessions have cost today, UTC, in US dollars.
    */
   public function spentToday(Project $project): float {
-    $spent = $this->unit->em->createQuery('SELECT COALESCE(SUM(s.costUsd + s.narratorCostUsd), 0) FROM ' . AgentSession::class . ' s WHERE s.project = :project AND s.startedAt >= :since')
+    // A Codex session's cost is not known in dollars, and is not counted.
+    $spent = $this->unit->em->createQuery('SELECT COALESCE(SUM(s.costUsd + s.narratorCostUsd), 0) FROM ' . AgentSession::class . ' s WHERE s.project = :project AND s.startedAt >= :since AND s.agent <> :codex')
       ->setParameter('project', $project)
+      ->setParameter('codex', Seat::CODEX)
       ->setParameter('since', Time::now()->setTime(0, 0))
       ->getSingleScalarResult();
     return is_numeric($spent) ? round((float) $spent, 4) : 0.0;
@@ -488,9 +490,10 @@ final class Queue {
    *   supervisor says of the session it will host (title, cwd, host, model,
    *   permission_mode), to have it opened with the ticket.
    *
-   * @return array{ticket: array<string, mixed>|null, why: string, session: array<string, mixed>|null, run_budget_usd: float|null, first_prompt: string|null}
+   * @return array{ticket: array<string, mixed>|null, why: string, session: array<string, mixed>|null, run_budget_usd: float|null, first_prompt: string|null, agent: string}
    *   The ticket, now held by the seat, with the session when one was asked
-   *   for and what the agent is first told; or no ticket and why.
+   *   for and what the agent is first told; or no ticket and why. Either
+   *   way, which agent the seat's supervisor starts.
    */
   public function next(Seat $seat, array $given): array {
     $project = $seat->project;
@@ -513,6 +516,7 @@ final class Queue {
         'session' => NULL,
         'run_budget_usd' => NULL,
         'first_prompt' => NULL,
+        'agent' => $seat->agent,
       ];
       $working = $this->working($project);
       foreach ($working as $at) {
@@ -546,6 +550,7 @@ final class Queue {
           'session' => $session === [] ? NULL : $this->sessions->open($seat, ['ticket' => $ticket->key] + $session + ['title' => $ticket->key . ' ' . $ticket->title], $project->runBudgetUsd),
           'run_budget_usd' => $project->runBudgetUsd,
           'first_prompt' => $this->firstPromptFor($ticket),
+          'agent' => $seat->agent,
         ];
       }
       if ($missing > 0) {

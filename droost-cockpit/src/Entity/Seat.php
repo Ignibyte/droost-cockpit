@@ -30,6 +30,14 @@ class Seat implements ActorInterface {
   public const AGENT = 'agent';
   public const ROLES = [self::MANAGER, self::AGENT];
 
+  public const CLAUDE_CODE = 'claude-code';
+  public const CODEX = 'codex';
+
+  /**
+   * The agents an agent's seat's supervisor may start.
+   */
+  public const AGENTS = [self::CLAUDE_CODE, self::CODEX];
+
   /**
    * The row's id.
    */
@@ -97,6 +105,15 @@ class Seat implements ActorInterface {
    */
   #[ORM\Column(type: JsonTextType::NAME)]
   public array $about = [];
+
+  /**
+   * Which agent its supervisor starts: claude-code or codex.
+   *
+   * A manager's seat hosts no agent, and keeps the default. The free-text
+   * host describes a seat for a person; this is what the supervisor reads.
+   */
+  #[ORM\Column(length: 16, options: ['default' => self::CLAUDE_CODE])]
+  public string $agent = self::CLAUDE_CODE;
 
   /**
    * The person it belongs to, when an app they let in signs in to it.

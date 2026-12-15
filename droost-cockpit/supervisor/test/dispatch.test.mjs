@@ -1,9 +1,14 @@
 // What a supervisor does between sessions: its look at its own checkout,
 // what it asks of the queue, and what a session it starts knows of both.
-// Nothing here calls a real model, runs git or opens a socket.
+// Nothing here calls a real model or runs git; the supervisor's own command
+// is started against a stand-in cockpit on 127.0.0.1, and a stand-in codex.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { budget, checkout, firstWords, FIRST_WORDS, look, work } from '../lib/dispatch.mjs';
 import { SupervisedSession } from '../lib/session.mjs';
@@ -476,4 +481,107 @@ test('--worktree-setup without --worktrees is refused as the supervisor starts, 
   const help = spawnSync(process.execPath, [script, '--help'], { timeout: 10_000 });
   assert.match(help.stdout.toString(), /--worktrees/);
   assert.match(help.stdout.toString(), /--worktree-setup=/);
+});
+
+test('when the seat\'s agent cannot be started here, no agent starts, the queue\'s session ends as an error that says why, and the seat lets go', async () => {
+  const given = { ticket: { id: 'TICKET-1', title: 'Fix the footer' }, session: { id: 31 }, agent: 'codex' };
+  const desk = new WorkDesk({ status: 'ready', assignee: 'agent' });
+  let made = 0;
+  let placed = 0;
+  const ended = await work({
+    cockpit: desk, given, seat: { name: 'agent' }, dir: '/work/site', worktrees: true,
+    cannot: 'the seat now starts Codex, and `codex --version` did not succeed on this machine: install Codex.',
+    placeFn: () => { placed++; return { ok: true, worktree }; },
+    makeSession: () => { made++; return { run: async () => ({ status: 'done' }) }; },
+  });
+  assert.deepEqual([made, placed, ended.status], [0, 0, 'error'], 'no worktree is made and no agent starts');
+  assert.deepEqual([desk.syncs[0].id, desk.syncs[0].status], [31, 'error']);
+  assert.match(desk.syncs[0].events[0].summary, /^the seat now starts Codex, and `codex --version` did not succeed/);
+  assert.equal(desk.released.length, 1);
+  assert.match(desk.released[0][1], /^the supervisor cannot start its agent: the seat now starts Codex/);
+});
+
+// The stand-in cockpit a supervisor started as its own process is given
+// (`node --import`): it answers in-process, and no socket is opened.
+const COCKPIT_STAND_IN = fileURLToPath(new URL('./cockpit-stand-in.mjs', import.meta.url));
+
+// A folder of commands for the PATH: a codex that works, one that does not,
+// or none, and a home with no profile of its own.
+function machine(codex) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'supervisor-start-')));
+  for (const dir of ['bin', 'home', 'site']) fs.mkdirSync(path.join(root, dir));
+  const scripts = {
+    works: '#!/bin/sh\necho "codex-cli 0.154.0-stand-in"\n',
+    broken: '#!/bin/sh\necho "Error: the codex binary is missing" >&2\nexit 1\n',
+  };
+  if (codex) fs.writeFileSync(path.join(root, 'bin', 'codex'), scripts[codex], { mode: 0o755 });
+  return { bin: path.join(root, 'bin'), home: path.join(root, 'home'), site: path.join(root, 'site') };
+}
+
+// The supervisor started as a person would, in a seat the stand-in cockpit
+// answers for. Answers its exit status and what it printed.
+async function start(seat, codex, flags = []) {
+  const where = machine(codex);
+  const script = fileURLToPath(new URL('../bin/supervisor.mjs', import.meta.url));
+  return await new Promise((resolve) => {
+      const child = spawn(process.execPath, ['--import', COCKPIT_STAND_IN, script, '--url=https://cockpit.test', `--dir=${where.site}`, '--once', '--interval=2', ...flags], {
+        env: { PATH: where.bin, HOME: where.home, DROOST_COCKPIT_TOKEN: randomBytes(16).toString('hex'), STAND_IN_SEAT: JSON.stringify(seat) },
+      });
+      let out = '';
+      let err = '';
+      child.stdout.on('data', (chunk) => { out += chunk; });
+      child.stderr.on('data', (chunk) => { err += chunk; });
+      const timer = setTimeout(() => child.kill('SIGKILL'), 15_000);
+      child.on('exit', (status) => {
+        clearTimeout(timer);
+        resolve({ status, out, err: err.trim(), where });
+      });
+    });
+}
+
+const codexSeat = { name: 'site-agent', role: 'agent', project: 'demo', agent: 'codex' };
+
+test('a Codex seat needs only codex: missing or broken, the supervisor refuses to start in one line, and does not ask for claude', async () => {
+  const missing = await start(codexSeat, null);
+  assert.equal(missing.status, 2);
+  assert.equal(missing.err, 'cockpit-supervisor: the seat site-agent starts Codex, and `codex --version` did not succeed on this machine: install Codex, put it on the PATH and sign in to it (codex login).');
+
+  const broken = await start(codexSeat, 'broken');
+  assert.equal(broken.status, 2);
+  assert.equal(broken.err.split('\n').length, 1, 'one line');
+  assert.match(broken.err, /starts Codex, and `codex --version` did not succeed on this machine \(.*\/bin\/codex\)/);
+  assert.doesNotMatch(missing.err + broken.err, /claude/);
+
+  const works = await start(codexSeat, 'works');
+  assert.equal(works.status, 1, 'it started, and found no ticket with --once');
+  assert.equal(works.err, '');
+  assert.match(works.out, /In the seat site-agent at .*, with Codex\./);
+  assert.match(works.out, /Codex is codex-cli 0\.154\.0-stand-in; without the claude command, the journal is the agent's own words\./);
+});
+
+test('a Codex seat refuses --mode=acceptEdits and --max-cost as the supervisor starts, saying why', async () => {
+  const edits = await start(codexSeat, 'works', ['--mode=acceptEdits']);
+  assert.equal(edits.status, 2);
+  assert.equal(edits.err, 'cockpit-supervisor: the seat site-agent starts Codex, and a Codex session runs in auto or default: acceptEdits has no match in Codex, whose sandbox already lets it change files in its folder without asking.');
+
+  const cost = await start(codexSeat, 'works', ['--max-cost=5']);
+  assert.equal(cost.status, 2);
+  assert.equal(cost.err, 'cockpit-supervisor: the seat site-agent starts Codex, and --max-cost is a limit in dollars it cannot keep: Codex reports tokens, not dollars.');
+});
+
+test('a Claude Code seat still needs claude, and a codex on the machine does not stand in for it', async (t) => {
+  const where = machine('works');
+  const login = spawnSync('/bin/sh', ['-lc', 'command -v claude'], { env: { PATH: where.bin, HOME: where.home } });
+  if (login.status === 0) {
+    t.skip(`this machine's login shell finds claude at ${login.stdout.toString().trim()} whatever the PATH`);
+    return;
+  }
+  const seat = { name: 'site-agent', role: 'agent', project: 'demo', agent: 'claude-code' };
+  const refused = await start(seat, 'works');
+  assert.equal(refused.status, 2);
+  assert.equal(refused.err, 'cockpit-supervisor: the claude command is not on this machine\'s PATH. The supervisor runs sessions with it, signed in as you.');
+
+  // A cockpit older than the setting names no agent: Claude Code.
+  const older = await start({ name: 'site-agent', role: 'agent', project: 'demo' }, 'works');
+  assert.equal(older.err, refused.err);
 });

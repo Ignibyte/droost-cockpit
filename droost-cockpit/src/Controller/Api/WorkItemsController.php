@@ -130,7 +130,12 @@ final class WorkItemsController {
   public function seat(Request $request): JsonResponse {
     $seat = $this->gate->seat($request);
     return new JsonResponse([
-      'seat' => ['name' => $seat->name, 'role' => $seat->role, 'project' => $seat->project?->slug],
+      'seat' => [
+        'name' => $seat->name,
+        'role' => $seat->role,
+        'project' => $seat->project?->slug,
+        'agent' => $seat->agent,
+      ],
     ]);
   }
 

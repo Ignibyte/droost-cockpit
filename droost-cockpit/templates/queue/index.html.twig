@@ -129,7 +129,7 @@
         <div class="card">
           <div class="card__header"><div class="card__title">How it works</div></div>
           <div class="card__body stack">
-            <p class="field__help">An agent's supervisor asks the queue for work. It is given the first ready ticket that may start: one it holds, or one nobody holds. What it costs is known for a supervised Claude session; a run started another way is not counted.</p>
+            <p class="field__help">An agent's supervisor asks the queue for work. It is given the first ready ticket that may start: one it holds, or one nobody holds. What it costs is known for a supervised Claude Code session. A supervised Codex session's cost is not counted, since Codex reports tokens, not dollars, and neither is a run started another way.</p>
             <p class="field__help">Before it asks, the supervisor looks at its own checkout. When that is not fit to start in, the agent shows as blocked under <a href="{{ path('cockpit_agents') }}">Agents</a>, with the reason.</p>
           </div>
         </div>

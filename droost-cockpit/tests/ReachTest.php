@@ -152,6 +152,7 @@ final class ReachTest extends CockpitTestCase {
     $seat = ['name' => 'slipped-in', 'role' => 'agent', 'project' => $second['slug'], 'host' => ''];
     $ask('cockpit_agent_new', 'POST', [], $seat, 403);
     $ask('cockpit_agent_token', 'POST', ['name' => $second['seat']->name], [], 403);
+    $ask('cockpit_agent_agent', 'POST', ['name' => $second['seat']->name], ['agent' => 'codex'], 403);
     $ask('cockpit_agent_remove', 'GET', ['name' => $second['seat']->name], [], 403);
     $ask('cockpit_agent_remove', 'POST', ['name' => $second['seat']->name], [], 403);
     $ask('cockpit_project_remove', 'GET', ['project' => $second['slug']], [], 403);

@@ -110,6 +110,14 @@ export async function narrate(batch, { queryFn, model = 'haiku', claudePath, tit
   }
 }
 
+// What the work cost, in a sentence. A cost of null is not known in dollars:
+// Codex reports tokens.
+function spent({ costUsd, tokens }) {
+  if (costUsd !== null) return `The agent's work cost about $${Number(costUsd ?? 0).toFixed(2)}.`;
+  const used = typeof tokens === 'number' ? `, and it used ${tokens.toLocaleString('en-US')}` : '';
+  return `What the agent's work cost is not known in dollars: Codex reports tokens, not dollars${used}.`;
+}
+
 // The report a session ends with. What people did is taken from the record,
 // never from the model.
 export async function report(journal, facts, { queryFn, model = 'haiku', claudePath } = {}) {
@@ -143,7 +151,7 @@ export async function report(journal, facts, { queryFn, model = 'haiku', claudeP
     '## Still open',
     list(written?.still_open),
     '',
-    `Ended ${facts.status} after ${facts.turns ?? 0} turn(s). The agent's work cost about $${Number(facts.costUsd ?? 0).toFixed(2)}.`,
+    `Ended ${facts.status} after ${facts.turns ?? 0} turn(s). ${spent(facts)}`,
   ].join('\n');
   return { headline, markdown, costUsd };
 }

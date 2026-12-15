@@ -26,11 +26,12 @@ final class SeatListCommand extends CockpitCommand {
       foreach ($this->seats->list() as $seat) {
         $holding = is_array($seat['holding']) ? array_filter($seat['holding'], is_string(...)) : [];
         $to->say(sprintf(
-          '%-24s %-8s %-18s %-16s last seen %s%s',
+          '%-24s %-8s %-18s %-16s %-12s last seen %s%s',
           Json::string($seat, 'name'),
           Json::string($seat, 'role'),
           Json::string($seat, 'project', '(every project)'),
           Json::string($seat, 'host'),
+          Json::string($seat, 'agent', '-'),
           Json::string($seat, 'last_seen_at', 'never'),
           $holding === [] ? '' : '  holds ' . implode(', ', $holding),
         ));

@@ -1,39 +1,25 @@
-// One supervised agent session: a Claude Code session this process hosts
-// through the Agent SDK, synced with the cockpit every second or two.
+// One supervised agent session: a Claude Code or a Codex session this
+// process hosts, synced with the cockpit every second or two.
 //
 // What the agent asks its human, and each step that needs approval, is raised
 // in the cockpit as a request. The answer a person gives there comes back in a
 // sync and is handed to the agent as the result of its own question, which is
-// where droost takes a human's answer from.
+// where droost takes a human's answer from. What talks to the agent is a
+// driver, Claude Code's (lib/claude.mjs) or Codex's (lib/codex.mjs); the
+// cockpit's side is this one class for both.
 import { execFileSync } from 'node:child_process';
+import { ClaudeDriver } from './claude.mjs';
+import { CodexDriver, NO_ACCEPT_EDITS, POLICY } from './codex.mjs';
 import { GateGuard } from './guard.mjs';
 import { narrate, report } from './narrator.mjs';
+import { SUPERVISED_NOTE, clip, now, summarise } from './words.mjs';
 import { worktreeNote } from './worktree.mjs';
 
+export { SUPERVISED_NOTE, summarise };
+
 export const MODES = ['default', 'acceptEdits', 'auto'];
+export const AGENTS = ['claude-code', 'codex'];
 const MAX_DIFF = 1_048_576;
-
-export const SUPERVISED_NOTE = [
-  'You are running under a supervisor, not in a terminal with a person at it.',
-  'A person is reachable only through AskUserQuestion: use it whenever the work needs a decision, a credential or a step done by hand.',
-  'When the workflow gives you a question to ask (a hold, a sign-off on a plan or on finished work, an approval of an operator step), ask it exactly as the workflow wrote it: the same question, the same option labels, nothing reworded, merged or added, because the workflow matches the answer word for word.',
-  'An operator step (a waiver, a bypass, a reset) is approved by the person through that question, never by asking them to type a command.',
-  'Report progress in short plain lines.',
-  'A gate run (droost workflow:run) spends a limited number of attempts: read its whole output, fix every failure, and only then run it again.',
-].join(' ');
-
-const clip = (text, most = 500) => {
-  const s = String(text ?? '').replace(/\s+/g, ' ').trim();
-  return s.length > most ? `${s.slice(0, most - 1)}…` : s;
-};
-const now = () => new Date().toISOString();
-
-// A tool call in one line: what it runs or the file it touches. Never the
-// whole input: no file contents, no environment.
-export function summarise(tool, input) {
-  const what = input?.command ?? input?.file_path ?? input?.path ?? input?.pattern ?? input?.url ?? input?.description ?? input?.skill ?? '';
-  return clip(`${tool} ${typeof what === 'string' ? what : ''}`, 500);
-}
 
 function gitIn(cwd, ...args) {
   try {
@@ -48,16 +34,21 @@ export class SupervisedSession {
     cockpit, queryFn, cwd, ticket = null, title = '', prompt, mode = 'auto', model, host = '',
     narrator = true, narratorModel = 'haiku', narratorEvery = 60_000, idleMs = 240 * 60_000, syncMs = 1500,
     claudePath, maxCostUsd, log = () => {}, guard, git = gitIn, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), opened = null,
-    worktree = null,
+    worktree = null, agent = 'claude-code', codex = {}, projectBudgetUsd = null,
   }) {
     if (!MODES.includes(mode)) throw new Error(`a session runs in ${MODES.join(', ')}, not "${mode}": none of them skips permissions.`);
-    Object.assign(this, { cockpit, queryFn, cwd, ticket, title, prompt, mode, model, host, narratorModel, narratorEvery, idleMs, syncMs, claudePath, maxCostUsd, log, git, sleep });
+    if (!AGENTS.includes(agent)) throw new Error(`a session runs ${AGENTS.join(' or ')}, not "${agent}".`);
+    if (agent === 'codex' && !POLICY[mode]) throw new Error(NO_ACCEPT_EDITS);
+    Object.assign(this, { cockpit, queryFn, cwd, ticket, title, prompt, mode, model, host, narratorModel, narratorEvery, idleMs, syncMs, claudePath, log, git, sleep, agent });
+    // Codex reports tokens, not dollars: no limit in dollars holds for it.
+    this.maxCostUsd = agent === 'codex' ? undefined : maxCostUsd;
+    this.projectBudgetUsd = projectBudgetUsd;
     this.narratorOn = narrator;
     // With --worktrees: { dir, cwd, branch, base, checkout } of the ticket's
     // own worktree, which cwd is in; null when it works in the checkout.
     this.worktree = worktree;
     if (worktree) this.cwd = worktree.cwd;
-    this.budgetStep = maxCostUsd; // what one allotment is, when a person hands back a session over its cost
+    this.budgetStep = this.maxCostUsd; // what one allotment is, when a person hands back a session over its cost
     this.overBudget = false;
     this.guard = guard ?? new GateGuard(this.cwd);
     this.id = opened?.id ?? null; // the cockpit's id for this session; set when the queue opened it with the ticket
@@ -65,6 +56,7 @@ export class SupervisedSession {
     this.sessionId = null; // the agent session's own id
     this.lastText = '';
     this.costUsd = 0;
+    this.tokens = null; // what a Codex session has used, in tokens
     this.narratorCostUsd = 0;
     this.turns = 0;
     this.breakGlass = '';
@@ -85,10 +77,16 @@ export class SupervisedSession {
     this.closed = false;
     this.ending = null; // 'pause' | 'stop' | 'done' | 'error'
     this.resumeText = null;
-    this.q = null;
-    this.toolNames = new Map();
+    this.idle = null;
     this.report = null;
     this.gone = false; // the cockpit said the session or the seat is over
+    this.driver = agent === 'codex' ? new CodexDriver(this, codex) : new ClaudeDriver(this);
+  }
+
+  // What the agent is told beside its first words: that it is supervised,
+  // and, in a ticket's worktree, where it works.
+  instructions() {
+    return this.worktree ? `${SUPERVISED_NOTE} ${worktreeNote(this.worktree)}` : SUPERVISED_NOTE;
   }
 
   // ---- what happened, for the cockpit and the narrator ----------------------
@@ -171,43 +169,29 @@ export class SupervisedSession {
     });
   }
 
-  canUseTool = async (tool, input, options = {}) => {
-    if (tool === 'AskUserQuestion') {
-      const questions = Array.isArray(input?.questions) ? input.questions : [];
-      const answer = await this.ask(
-        { kind: 'question', questions: questions.map((q) => ({ question: q.question, header: q.header, options: q.options, multiSelect: q.multiSelect === true })) },
-        questions.map((q) => `${q.question} [${(q.options || []).map((o) => o.label).join(' / ')}]`).join(' | '),
-        options.signal,
-      );
-      if (!answer || !Array.isArray(answer.answers)) {
-        return { behavior: 'deny', message: 'The supervisor paused or stopped before a person answered.', interrupt: true };
-      }
-      // The answer is a person's words, handed on as data and nothing else.
-      const answers = {};
-      questions.forEach((q, i) => { answers[q.question] = String(answer.answers[i] ?? ''); });
-      const asked = clip(questions.map((q) => q.question).join(' / '), 160);
-      // An answer from the record is one a person gave before and asked the
-      // cockpit to keep: nobody stepped in this time, and the report says so.
-      this.people.push(answer.from_record
-        ? `The cockpit answered "${asked}" from the record with "${clip(answer.answers.join(' / '), 160)}"`
-        : `${answer.by || 'A person'} answered "${asked}" with "${clip(answer.answers.join(' / '), 160)}"`);
-      this.toNarrate.push({ type: 'answered', at: now(), summary: clip(answer.answers.join(' / '), 300) });
-      this.guard.note('AskUserQuestion', {});
-      return { behavior: 'allow', updatedInput: { ...input, answers } };
-    }
-    const line = summarise(tool, input);
+  // The agent's questions, raised in the cockpit word for word. Answers the
+  // person's answers keyed by each question as asked, or null when nobody
+  // answered before a pause or a stop.
+  async questions(asked, signal) {
+    const questions = Array.isArray(asked) ? asked : [];
     const answer = await this.ask(
-      { kind: 'approval', tool, title: clip(options.title || '', 250), reason: clip(options.decisionReason || '', 1900), summary: line },
-      `approval for ${line}`,
-      options.signal,
+      { kind: 'question', questions: questions.map((q) => ({ question: q.question, header: q.header, options: q.options, multiSelect: q.multiSelect === true })) },
+      questions.map((q) => `${q.question} [${(q.options || []).map((o) => o.label).join(' / ')}]`).join(' | '),
+      signal,
     );
-    if (answer?.decision === 'allow') {
-      this.people.push(`${answer.by || 'A person'} approved ${clip(line, 160)}`);
-      return { behavior: 'allow', updatedInput: input };
-    }
-    if (answer) this.people.push(`${answer.by || 'A person'} denied ${clip(line, 160)}${answer.message ? ` (${clip(answer.message, 160)})` : ''}`);
-    return { behavior: 'deny', message: answer?.message || (answer ? 'Denied by the person supervising.' : 'The supervisor paused or stopped before a person answered.'), interrupt: !answer };
-  };
+    if (!answer || !Array.isArray(answer.answers)) return null;
+    // The answer is a person's words, handed on as data and nothing else.
+    const answers = {};
+    questions.forEach((q, i) => { answers[q.question] = String(answer.answers[i] ?? ''); });
+    const said = clip(questions.map((q) => q.question).join(' / '), 160);
+    // An answer from the record is one a person gave before and asked the
+    // cockpit to keep: nobody stepped in this time, and the report says so.
+    this.people.push(answer.from_record
+      ? `The cockpit answered "${said}" from the record with "${clip(answer.answers.join(' / '), 160)}"`
+      : `${answer.by || 'A person'} answered "${said}" with "${clip(answer.answers.join(' / '), 160)}"`);
+    this.toNarrate.push({ type: 'answered', at: now(), summary: clip(answer.answers.join(' / '), 300) });
+    return answers;
+  }
 
   // ---- the sync: this session's heartbeat, both ways --------------------------
   async sync(extra = {}) {
@@ -223,7 +207,8 @@ export class SupervisedSession {
         model: this.model,
         permission_mode: this.mode,
         last_text: this.lastText,
-        cost_usd: this.costUsd,
+        // Codex reports tokens, not dollars: a Codex session sends no cost.
+        ...(this.agent === 'codex' ? {} : { cost_usd: this.costUsd }),
         narrator_cost_usd: this.narratorCostUsd,
         turns: this.turns,
         break_glass: this.breakGlass,
@@ -282,7 +267,7 @@ export class SupervisedSession {
       this.resumeText = typeof command.text === 'string' ? command.text : '';
     } else if (command.type === 'mode' && MODES.includes(command.mode)) {
       try {
-        await this.q?.setPermissionMode(command.mode);
+        await this.driver.setMode(command.mode);
         this.mode = command.mode;
         this.event('mode', `approvals are now ${command.mode}`);
       } catch (err) {
@@ -290,7 +275,7 @@ export class SupervisedSession {
       }
     } else if (command.type === 'model' && typeof command.model === 'string') {
       try {
-        await this.q?.setModel(command.model);
+        await this.driver.setModel(command.model);
         this.model = command.model;
         this.event('model', `the model is now ${command.model}`);
       } catch (err) {
@@ -306,63 +291,11 @@ export class SupervisedSession {
     this.ending = kind;
     for (const { resolve } of [...this.pending.values()]) resolve(null);
     try {
-      await this.q?.interrupt();
+      await this.driver.interrupt();
     } catch {
       // Nothing was running.
     }
     this.closeInput();
-  }
-
-  // ---- the agent's own messages -----------------------------------------------
-  take(message) {
-    if (message.type === 'system' && message.subtype === 'init') {
-      this.sessionId = message.session_id;
-      if (message.model) this.model = message.model;
-    } else if (message.type === 'assistant') {
-      for (const block of message.message?.content || []) {
-        if (block.type === 'text' && block.text?.trim()) {
-          this.lastText = clip(block.text, 3900);
-          this.event('text', block.text);
-        } else if (block.type === 'tool_use') {
-          this.toolNames.set(block.id, block.name);
-          this.event('tool', summarise(block.name, block.input));
-        }
-      }
-    } else if (message.type === 'user' && Array.isArray(message.message?.content)) {
-      for (const block of message.message.content) {
-        if (block.type !== 'tool_result' || !block.is_error) continue;
-        const text = typeof block.content === 'string' ? block.content : (block.content || []).map((c) => c.text || '').join(' ');
-        this.event('tool_error', `${this.toolNames.get(block.tool_use_id) || 'a step'} failed: ${text}`);
-      }
-    } else if (message.type === 'result') {
-      if (typeof message.total_cost_usd === 'number') this.costUsd = message.total_cost_usd;
-      if (typeof message.num_turns === 'number') this.turns = message.num_turns;
-      this.event('result', `a turn ended (${message.subtype})${message.result ? `: ${message.result}` : ''}`);
-      if (this.maxCostUsd && this.costUsd >= this.maxCostUsd && !this.ending) {
-        // Over what a person said it may cost: paused for them, never left
-        // running and never quietly ended.
-        this.event('error', `the work has cost $${this.costUsd.toFixed(2)}, over the $${this.maxCostUsd.toFixed(2)} it was given: paused for a person to decide`);
-        this.overBudget = true;
-        this.end('pause');
-      }
-      return true;
-    }
-    return false;
-  }
-
-  hooks() {
-    return {
-      PreToolUse: [{ hooks: [async (input) => {
-        const reason = this.guard.check(input.tool_name, input.tool_input);
-        if (!reason) return {};
-        this.event('guard', `refused a gate run with nothing changed: ${summarise(input.tool_name, input.tool_input)}`);
-        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
-      }] }],
-      PostToolUse: [{ hooks: [async (input) => {
-        this.guard.note(input.tool_name, input.tool_input);
-        return {};
-      }] }],
-    };
   }
 
   // The change the work has made, sent when a turn ends.
@@ -382,6 +315,32 @@ export class SupervisedSession {
     }
   }
 
+  // The agent is at work again: a session idle since its last turn is not
+  // ended for it.
+  stillWorking() {
+    clearTimeout(this.idle);
+    this.idle = null;
+  }
+
+  // A turn has ended, however it ended: its change is sent, and a session
+  // that is not ending waits, idle, for what a person says next.
+  async turnEnded() {
+    await this.sendDiff();
+    if (this.ending) return;
+    this.status = 'idle';
+    this.flushNarrator();
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      this.ending = 'done';
+      this.closeInput();
+    }, this.idleMs);
+    this.idle.unref?.();
+    if (this.once) {
+      this.ending = 'done';
+      this.closeInput();
+    }
+  }
+
   // One stretch of the agent working, from a first message to the end of the
   // input: until it is done, stopped, paused or it fails.
   async stretch(firstPrompt) {
@@ -389,50 +348,7 @@ export class SupervisedSession {
     this.ending = null;
     this.queue = [];
     this.push(firstPrompt);
-    let idle = null;
-    this.q = this.queryFn({
-      prompt: this.input(),
-      options: {
-        cwd: this.cwd,
-        resume: this.sessionId || undefined,
-        settingSources: ['user', 'project', 'local'],
-        systemPrompt: { type: 'preset', preset: 'claude_code', append: this.worktree ? `${SUPERVISED_NOTE} ${worktreeNote(this.worktree)}` : SUPERVISED_NOTE },
-        permissionMode: this.mode,
-        model: this.model,
-        canUseTool: this.canUseTool,
-        hooks: this.hooks(),
-        pathToClaudeCodeExecutable: this.claudePath,
-      },
-    });
-    try {
-      for await (const message of this.q) {
-        clearTimeout(idle);
-        const turnEnded = this.take(message);
-        if (!turnEnded) continue;
-        // The change is sent however the turn ended, a pause included.
-        await this.sendDiff();
-        if (this.ending) continue;
-        this.status = 'idle';
-        this.flushNarrator();
-        idle = setTimeout(() => {
-          this.ending = 'done';
-          this.closeInput();
-        }, this.idleMs);
-        idle.unref?.();
-        if (this.once) {
-          this.ending = 'done';
-          this.closeInput();
-        }
-      }
-    } catch (err) {
-      if (!this.ending) {
-        this.ending = 'error';
-        this.event('error', err?.message || String(err));
-      }
-    } finally {
-      clearTimeout(idle);
-      this.q = null;
-    }
+    await this.driver.stretch();
     return this.ending || 'done';
   }
 
@@ -449,6 +365,9 @@ export class SupervisedSession {
     if (this.worktree) {
       const { branch, base } = this.worktree;
       this.event('result', `works in the git worktree ${this.cwd}, on the branch ${branch}, which began at ${base}`);
+    }
+    if (this.agent === 'codex' && this.projectBudgetUsd > 0) {
+      this.event('result', `the project's limit of $${Number(this.projectBudgetUsd).toFixed(2)} on one session's cost does not hold for a Codex session: Codex reports tokens, not dollars, so its cost is not known`);
     }
     let alive = true;
     const syncing = (async () => {
@@ -467,7 +386,7 @@ export class SupervisedSession {
       if (ended !== 'pause' || this.gone) break;
       // Paused: the session is the person's until they hand it back.
       this.status = 'paused';
-      this.breakGlass = this.sessionId ? `cd ${JSON.stringify(this.cwd)} && claude --resume ${this.sessionId}` : '';
+      this.breakGlass = this.driver.breakGlass();
       this.event('result', 'paused: released to a person');
       await this.flushNarrator();
       this.resumeText = null;
@@ -493,7 +412,9 @@ export class SupervisedSession {
 
     this.status = { stop: 'stopped', error: 'error' }[ended] || 'done';
     await this.flushNarrator();
-    const written = await report(this.journalKept, { title: this.title, status: this.status, turns: this.turns, costUsd: this.costUsd, people: this.people }, {
+    const written = await report(this.journalKept, {
+      title: this.title, status: this.status, turns: this.turns, costUsd: this.agent === 'codex' ? null : this.costUsd, tokens: this.tokens, people: this.people,
+    }, {
       queryFn: this.narratorOn ? this.queryFn : null, model: this.narratorModel, claudePath: this.claudePath,
     });
     this.narratorCostUsd += written.costUsd;

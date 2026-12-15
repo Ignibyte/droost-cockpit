@@ -100,7 +100,7 @@ files out and keeps the database volume.
 |---|---|
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
-| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once. An admin removes a seat from its page |
+| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent and removes a seat on its page |
 | **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
@@ -411,17 +411,18 @@ allows a server to add (and four more for the supervisor, in
 
 A manager moves tickets to ready; that is their word that an agent may
 build them. To have an agent work them under the cockpit's eye, a person
-runs the supervisor in a terminal on the machine where the `claude` command
-is signed in, and keeps it open:
+runs the supervisor in a terminal on the machine where the agent's command
+(`claude`, or `codex` for a Codex seat) is signed in, and keeps it open:
 
 ```bash
 ddev cockpit-supervisor
 ```
 
 It asks the cockpit's queue for work (see *The queue*, below). For the
-ticket it is given it opens a Claude Code session in the project's
-directory, through the Claude Agent SDK, and
-syncs it with the cockpit every second or two. It dials in to the cockpit
+ticket it is given it opens a session in the project's directory with the
+agent its seat names: Claude Code, through the Claude Agent SDK, or Codex,
+through Codex's own app-server (*A Codex seat*, below). It syncs the session
+with the cockpit every second or two. It dials in to the cockpit
 and needs no inbound port, so the same command works against a cockpit on
 another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
 --dir=…`; it needs Node 22 and `npm install --omit=dev` in `supervisor/`).
@@ -502,6 +503,76 @@ supervisor's own words in their place.
 `--preflight`, `--worktrees`, `--worktree-setup` and the rest are in
 `--help`. [docs/supervisor-api.md](docs/supervisor-api.md) is the contract
 between it and the cockpit.
+
+### A Codex seat
+
+An agent seat says which agent its supervisor starts: Claude Code, unless an
+admin chose Codex as the seat was made (on the Agents page, or `cockpit
+seat:add --agent=codex`) or on the seat's page. The change waits while the
+seat has a session open or a ticket in progress, and holds from the next
+ticket the supervisor is given. No MCP tool sets it.
+
+A supervisor in a Codex seat needs `codex` on the PATH, signed in (`codex
+login`): `codex --version` has to succeed, or it refuses to start and says
+so. It does not need `claude`; with `claude` there, the journal is written
+by the small model call as for Claude Code, and without it the journal is
+the agent's own words. It prints the Codex version it found.
+
+What works for a Codex session as for Claude Code:
+
+- **Its questions and approvals reach the Questions page.** The supervisor
+  gives the thread a tool named `AskUserQuestion`, with Claude Code's input,
+  so a question comes word for word, with its options, and meets the record
+  as any other. A command or a file change Codex asks to make is an approval
+  that names the command or the files, never their content. Allowed, the
+  step runs; denied, it does not, and your words reach the agent. Each
+  approval is one step: nothing is allowed for the rest of the session.
+- **It never runs unsupervised.** It works in Codex's `workspace-write`
+  sandbox, and a person, not Codex's own reviewer, answers every approval,
+  whatever your Codex config says. `auto` (the default) asks whenever Codex
+  asks to go beyond the sandbox (`on-request`); `default` asks for every
+  command Codex does not count safe (`untrusted`). `acceptEdits` has no
+  match, since the sandbox already lets Codex change files in its folder,
+  and is refused.
+- **Pause, hand back and stop.** *Pause* interrupts the turn and shows
+  `cd <folder> && codex resume <thread>`; *Hand it back* goes on in that
+  thread with what you wrote; *Stop* ends the turn and the `codex` process.
+- **The page and the watch.** Each step is a line: what the agent says,
+  each command as `Shell <command>`, each file change as `Edit <paths>`, and
+  each command that failed. No command's output, file content or variable
+  is sent. Its turns are counted, its diff is sent as each turn ends, and one
+  `Shell` command five times in a row pauses it.
+
+What does not hold, and its page says so:
+
+- **Its cost is not known.** Codex reports tokens, not dollars: each turn's
+  end line says the tokens used, the session adds nothing to a day's cost,
+  a project's limit on one session's cost does not hold for it (said once in
+  its events), and `--max-cost` is refused in a Codex seat (TICKET-53).
+- **The gate guard.** The supervisor sees a Codex command only once it has
+  run, unless Codex asks first, so a gate run with nothing changed is not
+  refused (TICKET-54).
+- **A droost hold released by a click.** droost takes that answer from
+  Claude Code's dialog or a person's terminal, not from Codex (TICKET-52).
+
+Codex's own `request_user_input`, a request for more permissions than the
+sandbox gives and an MCP server's request for input are declined at once,
+each with a line on the session's page.
+
+**Its network and its environment are your Codex config's.** In
+`workspace-write` Codex's commands have no network unless your config turns
+it on (`[sandbox_workspace_write] network_access = true`), so droost
+reaching the cockpit, composer and `ddev` each come to you as an approval
+otherwise. By Codex's default (`shell_environment_policy`'s
+`ignore_default_excludes = true`) its commands see every variable of the
+shell that started the supervisor, names with KEY, SECRET or TOKEN among
+them, as Claude Code's do: so `DROOST_COCKPIT_URL` and `DROOST_COCKPIT_TOKEN`,
+exported as above, reach droost, and so does any other secret there. The
+seat's token is an agent seat's, which cannot move a ticket or answer a
+question. To keep other secrets from the agent, set `ignore_default_excludes
+= false` (or an `exclude`) under `[shell_environment_policy]` in your Codex
+config and let the two through with `include_only` or `set`. The supervisor
+sets neither the network nor the policy.
 
 ### A worktree for each ticket
 
@@ -595,8 +666,9 @@ Limits, per project, on the Queue page (or `queue_limits`):
 | A day may cost | when today's sessions have cost this much, nothing new starts until tomorrow (UTC) |
 | One session may cost | a session that reaches it is paused for you |
 
-Cost is known for a supervised Claude session. A run started by the runner
-is not counted.
+Cost is known for a supervised Claude Code session. A supervised Codex
+session's cost is not counted, since Codex reports tokens, not dollars, and
+neither is a run started by the runner.
 
 Limits over all projects, set by an admin on the **Dashboard**:
 
@@ -775,8 +847,12 @@ the host after `setup` writes it in the container.
   own order. The cockpit's limits over all projects hold, and the last free
   place under them goes to the first seat that asks. Every queue is held
   project by project.
-- **Other agents under the supervisor.** It hosts Claude Code. Codex and
-  others go through the runner, which cannot relay a question.
+- **Other agents under the supervisor.** It hosts Claude Code and Codex.
+  Any other agent goes through the runner, which cannot relay a question.
+- **A live Codex session.** The Codex host is tested against a stand-in for
+  `codex app-server` that speaks the protocol codex-cli 0.154.0 generates;
+  no signed-in Codex has run a ticket under the supervisor yet
+  (TICKET-51).
 - **A connector seen in Claude itself.** Sign-in for Claude's custom
   connectors is built and tested step by step as the specification has it,
   with Claude Code's own client document; a live Claude, calling from

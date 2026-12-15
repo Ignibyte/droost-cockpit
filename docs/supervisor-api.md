@@ -1,9 +1,10 @@
 # The supervisor and the cockpit
 
 A **supervisor** runs on the machine where an agent works. It hosts the
-agent's session (Claude Code, through the Claude Agent SDK), and it dials in
-to the cockpit: it never needs an inbound port, so it works beside the
-cockpit or on another machine.
+agent's session, with the agent its seat names: Claude Code, through the
+Claude Agent SDK, or Codex, through Codex's own app-server (`codex
+app-server`). It dials in to the cockpit: it never needs an inbound port, so
+it works beside the cockpit or on another machine.
 
 It sits in the project's agent seat and sends that seat's bearer token. Every
 route here is under `/work-items/v1` and answers JSON; a refusal is
@@ -15,6 +16,18 @@ person answers on the cockpit's pages, and the supervisor gives the answer
 back to the agent inside the session's own dialog. That is the path droost
 already takes a human's answer from, so a hold in a run is released by a
 click, and nothing an agent says is taken for the person's word.
+
+## The seat
+
+### GET /seat
+
+Whose token this is: `{"seat": {"name": "site-agent", "role": "agent",
+"project": "site", "agent": "codex"}}`. `agent` is which agent the seat's
+supervisor starts, `claude-code` or `codex`; a seat nobody chose one for
+says `claude-code`. An admin chooses it as the seat is made and changes it
+on the seat's page, while the seat has no session open and no ticket in
+progress; no seat and no MCP tool sets it. A supervisor reads it as it
+starts, to know which command it needs.
 
 ## The queue
 
@@ -40,8 +53,13 @@ together. Answers `200`:
  "why": "",
  "session": {"id": 7, "status": "starting", …},
  "run_budget_usd": 5.0,
- "first_prompt": "Work on ticket TICKET-12: Add a news listing\n\n…"}
+ "first_prompt": "Work on ticket TICKET-12: Add a news listing\n\n…",
+ "agent": "claude-code"}
 ```
+
+`agent` is the agent the seat's supervisor starts now, as in `GET /seat`,
+and the session opened with the ticket runs it. The supervisor reads it
+here for each ticket, so a change between tickets holds from the next one.
 
 `first_prompt` is what the agent is told first: the project's own words
 (set on its page, or with the `queue_limits` tool), or the cockpit's when
@@ -51,7 +69,7 @@ uses its own words instead.
 
 or, when there is nothing to start, `{"ticket": null, "why": "the queue is
 held by Chad: nothing starts until it is released.", "session": null,
-"run_budget_usd": null, "first_prompt": null}`. `why` is one line a person can read; the supervisor
+"run_budget_usd": null, "first_prompt": null, "agent": "claude-code"}`. `why` is one line a person can read; the supervisor
 prints it and reports it as the seat's state.
 
 The ticket given is the first **ready** one, in the queue's order, that the
@@ -76,6 +94,8 @@ seat's from then on. No ticket is given when:
 `run_budget_usd` is what the project lets one session cost. The supervisor
 pauses a session that reaches it (or its own `--max-cost`, whichever is
 less) for a person to decide; handing it back gives it the same amount again.
+It does not hold for a Codex session, whose cost is not known in dollars: the
+supervisor says so once in the session's events.
 
 The reasons are looked at in that order, and `why` is the first that holds:
 the seat's own, then the project's, then the cockpit's over all projects. An
@@ -112,9 +132,14 @@ Opens one.
 ```
 
 `ticket` may be left out. Answers `201 {"session": {"id": 7, "status":
-"starting", …}}`. The ticket has to be one the seat holds. A supervisor that
-asked the queue with `session` has its session already and does not call
-this.
+"starting", "agent": "claude-code", …}}`. The ticket has to be one the seat
+holds. A supervisor that asked the queue with `session` has its session
+already and does not call this.
+
+A session keeps the agent its seat named when it was opened (`agent`, also
+in `session_get`). A Codex session runs in `auto` or `default`:
+`permission_mode: "acceptEdits"` is refused (`400`), as a `mode` command is,
+and its `budget_usd` is `null`.
 
 ### POST /sessions/{id}/sync
 
@@ -149,7 +174,16 @@ has for it. Everything in the body is optional.
 - `events` are short lines for the page: `type` is one of `text`, `tool`,
   `tool_error`, `result`, `guard`, `message_in`, `mode`, `model`, `error`.
   A `summary` is at most 500 characters. **A tool call's input is not sent**,
-  beyond the one line that names it.
+  beyond the one line that names it. A Claude Code step is the tool's name
+  and what it acts on (`Bash ddev drush cr`, `Edit web/footer.css`). A Codex
+  command is `Shell <command>` and a Codex file change `Edit <paths>`, the
+  files it touches; a command that failed is a `tool_error`, `Shell
+  <command> failed: it ended <code>`, never its output. A Codex turn's
+  `result` line ends with the tokens used so far.
+- `cost_usd` is what the agent's work has cost. A Codex session sends none,
+  and one sent for it is not kept: Codex reports tokens, not dollars, so a
+  Codex session adds nothing to a day's cost. `narrator_cost_usd` is the
+  journal's.
 - `journal` entries are plain speech for a person, two or three sentences;
   `kind` is one of `progress`, `problem`, `workaround`, `decision`,
   `needs-you`, `done`.
@@ -286,7 +320,7 @@ ones that do not (`cockpit watch`, run by the container).
 |---|---|---|
 | `silent` | no sync for two minutes: the supervisor stopped, or lost the network | says so; the session keeps its place until it syncs again or a person stops it |
 | `quiet` | in a turn, and no event for 20 minutes (`COCKPIT_QUIET_MINUTES`) | says so; a long command looks the same as one that hangs, so it is left to a person |
-| `repeating` | one Bash command five times in a row with no other step between, or one failure three times in a row with the same words | pauses the session, and says why |
+| `repeating` | one command (a `Bash` or a `Shell` step) five times in a row with no other step between, or one failure three times in a row with the same words | pauses the session, and says why |
 
 Each is said once: on the session's page, the Queue page, the agent's health
 and `session_list`, and as a `SessionStuck` event an extension can listen for
@@ -344,7 +378,33 @@ These are its own business, and the cockpit only sees their results:
   the command a person runs to work in it. **Resume** opens it again with
   what the person did in its context.
 - It writes the journal with a small, cheap, tool-less model call that never
-  touches the agent's session, and can be told not to.
+  touches the agent's session, and can be told not to. The call is made with
+  the `claude` command; a Codex seat's supervisor without it writes the
+  agent's own words instead.
+- **A Codex seat.** It needs `codex` on the PATH, signed in: `codex
+  --version` has to succeed, or it refuses to start, and it refuses
+  `--mode=acceptEdits` and `--max-cost` there. It spawns `codex app-server`
+  in the folder the session works in and starts a thread with
+  `sandbox: "workspace-write"` and `approvalsReviewer: "user"`, whatever the
+  person's Codex config says, the cockpit's `auto` as `approvalPolicy:
+  "on-request"` and `default` as `"untrusted"`, its supervised note as
+  `developerInstructions`, and a dynamic tool named `AskUserQuestion`, with
+  Claude Code's input. The first words are the thread's first turn, and the
+  session's `session_id` is the thread's id. A call of `AskUserQuestion` is
+  raised as a `question` and answered as the tool's result; a command or a
+  file change Codex asks to make is an `approval` (`tool`: `Shell` or
+  `Edit`), answered `accept` or `decline` (the person's words follow in the
+  turn) and `cancel` when withdrawn. Codex's own `request_user_input`, a
+  permission-profile request and an MCP elicitation are declined at once,
+  each with an `error` event. A `mode` or `model` command holds from the next
+  turn. Pause interrupts the turn and ends the process, with `break_glass`
+  `cd "<folder>" && codex resume <thread id>`; resume starts a new process
+  that resumes the thread; stop interrupts the turn and ends the process.
+  A Claude Code seat needs `claude` and does not need `codex`. When the
+  queue gives a ticket whose agent's command was not found as the
+  supervisor started, no agent starts: the session the queue opened ends
+  with `status: "error"` and an `error` event that says why, and the seat
+  lets go of the ticket.
 - It sends the working tree's diff for the ticket (`PUT /items/{id}/diff`)
   when a turn ends: against `HEAD` in the checkout, and in a worktree against
   the commit the ticket's branch began at, so what the agent committed is in

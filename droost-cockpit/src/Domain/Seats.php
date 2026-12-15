@@ -11,6 +11,7 @@ use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Removal;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Entity\User;
 use Droost\Cockpit\Event\SeatReported;
 use Droost\Cockpit\Support\Time;
 
@@ -48,11 +49,14 @@ final class Seats {
    *   every project.
    * @param string $host
    *   What sits in it: claude-desktop, codex-desktop, claude-code, codex….
+   * @param string $agent
+   *   Which agent an agent's seat's supervisor starts: one of Seat::AGENTS.
+   *   A manager's seat hosts none, and is given no other than the default.
    *
    * @return array{seat: \Droost\Cockpit\Entity\Seat, token: string}
    *   The seat, and the token, which is not shown again.
    */
-  public function create(string $name, string $role, ?int $projectId, string $host = ''): array {
+  public function create(string $name, string $role, ?int $projectId, string $host = '', string $agent = Seat::CLAUDE_CODE): array {
     $name = trim($name);
     if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/', $name) !== 1) {
       throw CockpitError::invalid('a seat\'s name is letters, digits, dots, dashes and underscores, at most 100.');
@@ -62,6 +66,10 @@ final class Seats {
     }
     if ($role === Seat::AGENT && $projectId === NULL) {
       throw CockpitError::invalid('an agent\'s seat is bound to one project.');
+    }
+    self::checkAgent($agent);
+    if ($role === Seat::MANAGER && $agent !== Seat::CLAUDE_CODE) {
+      throw CockpitError::invalid('a manager\'s seat is a person\'s desktop app and hosts no agent: only an agent\'s seat says which agent its supervisor starts.');
     }
     if ($this->byName($name) !== NULL) {
       throw CockpitError::conflict(sprintf('there is already a seat named %s.', $name));
@@ -75,6 +83,7 @@ final class Seats {
     }
     $token = bin2hex(random_bytes(32));
     $seat = new Seat($name, $role, $project, mb_substr(trim($host), 0, 40), hash('sha256', $token));
+    $seat->agent = $agent;
     $this->unit->atomic(fn () => $this->unit->em->persist($seat));
     return ['seat' => $seat, 'token' => $token];
   }
@@ -97,6 +106,43 @@ final class Seats {
     $seat->tokenHash = hash('sha256', $token);
     $this->unit->atomic(static fn () => NULL);
     return $token;
+  }
+
+  /**
+   * Changes which agent an agent's seat's supervisor starts.
+   *
+   * An admin's, as making a seat is. Refused for a manager's seat, which
+   * hosts no agent, and while the seat is at work: a session it hosts is
+   * open, or a ticket it holds is in progress. The supervisor reads the
+   * agent from the queue's answer, so a change holds from its next ticket.
+   *
+   * @param string $name
+   *   The seat.
+   * @param string $agent
+   *   One of Seat::AGENTS.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who changes it.
+   */
+  public function setAgent(string $name, string $agent, ActorInterface $by): Seat {
+    if (!$by->isPerson() || ($by instanceof User && !$by->isAdmin())) {
+      throw CockpitError::forbidden('only an admin chooses which agent a seat\'s supervisor starts.');
+    }
+    $seat = $this->byName($name);
+    if ($seat === NULL) {
+      throw CockpitError::notFound(sprintf('no seat named %s.', $name));
+    }
+    if ($seat->role !== Seat::AGENT) {
+      throw CockpitError::invalid(sprintf('the seat %s is a manager\'s: it is a person\'s desktop app and hosts no agent.', $seat->name));
+    }
+    self::checkAgent($agent);
+    if ($seat->agent === $agent) {
+      return $seat;
+    }
+    $this->refuseAtWork($seat);
+    $seat->agent = $agent;
+    $this->unit->atomic(static fn () => NULL);
+    $this->unit->raise(new SeatReported($seat));
+    return $seat;
   }
 
   /**
@@ -185,19 +231,8 @@ final class Seats {
     if ($seat === NULL) {
       throw CockpitError::notFound(sprintf('no seat named %s.', $name));
     }
-    $open = $this->unit->em->createQuery('SELECT s.id FROM ' . AgentSession::class . ' s WHERE s.seat = :seat AND s.status IN (:open) ORDER BY s.id')
-      ->setParameter('seat', $seat)
-      ->setParameter('open', AgentSession::OPEN)
-      ->getSingleColumnResult();
-    $open = array_map(static fn (mixed $one): string => is_scalar($one) ? (string) $one : '', $open);
-    if ($open !== []) {
-      throw CockpitError::conflict(sprintf(count($open) === 1 ? 'the seat %s hosts session %s, which is open: stop it on its page first.' : 'the seat %s hosts sessions %s, which are open: stop each on its page first.', $seat->name, implode(', ', $open)));
-    }
+    $this->refuseAtWork($seat);
     $held = $this->holding($seat);
-    $working = array_values(array_filter($held, static fn (Ticket $ticket): bool => $ticket->status === 'in_progress'));
-    if ($working !== []) {
-      throw CockpitError::conflict(sprintf('the seat %s holds %s in progress: move %s on, or back to the queue, first.', $seat->name, implode(', ', array_map(static fn (Ticket $ticket): string => $ticket->key, $working)), count($working) === 1 ? 'it' : 'them'));
-    }
     return $this->unit->atomic(function () use ($seat, $held, $by, $reason): Removal {
       foreach ($held as $ticket) {
         $this->tickets->release($ticket->project->id, $ticket->key, $by, sprintf('the seat %s was removed', $seat->name));
@@ -224,8 +259,9 @@ final class Seats {
    *   Whether the managers bound to no project are among them.
    *
    * @return list<array<string, mixed>>
-   *   Each seat: name, role, host, project, when it was last seen, what it
-   *   says it is doing, and the tickets it holds.
+   *   Each seat: name, role, host, the agent its supervisor starts (an
+   *   agent's seat), project, when it was last seen, what it says it is
+   *   doing, and the tickets it holds.
    */
   public function list(int|array|null $projectId = NULL, bool $unbound = TRUE): array {
     $seats = [];
@@ -234,6 +270,7 @@ final class Seats {
         'name' => $seat->name,
         'role' => $seat->role,
         'host' => $seat->host,
+        'agent' => $seat->role === Seat::AGENT ? $seat->agent : NULL,
         'project' => $seat->project?->slug,
         'last_seen_at' => Time::text($seat->lastSeenAt),
         'state' => $seat->state === '' ? NULL : $seat->state,
@@ -279,6 +316,36 @@ final class Seats {
     return $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . " t JOIN t.project p WHERE t.assignee = :seat AND t.status <> 'done' AND t.removedAt IS NULL AND p.removedAt IS NULL ORDER BY t.number")
       ->setParameter('seat', $seat)
       ->getResult();
+  }
+
+  /**
+   * Refuses a seat at work.
+   *
+   * A seat is at work while a session it hosts is open, or a ticket it holds
+   * is in progress.
+   */
+  private function refuseAtWork(Seat $seat): void {
+    $open = $this->unit->em->createQuery('SELECT s.id FROM ' . AgentSession::class . ' s WHERE s.seat = :seat AND s.status IN (:open) ORDER BY s.id')
+      ->setParameter('seat', $seat)
+      ->setParameter('open', AgentSession::OPEN)
+      ->getSingleColumnResult();
+    $open = array_map(static fn (mixed $one): string => is_scalar($one) ? (string) $one : '', $open);
+    if ($open !== []) {
+      throw CockpitError::conflict(sprintf(count($open) === 1 ? 'the seat %s hosts session %s, which is open: stop it on its page first.' : 'the seat %s hosts sessions %s, which are open: stop each on its page first.', $seat->name, implode(', ', $open)));
+    }
+    $working = array_values(array_filter($this->holding($seat), static fn (Ticket $ticket): bool => $ticket->status === 'in_progress'));
+    if ($working !== []) {
+      throw CockpitError::conflict(sprintf('the seat %s holds %s in progress: move %s on, or back to the queue, first.', $seat->name, implode(', ', array_map(static fn (Ticket $ticket): string => $ticket->key, $working)), count($working) === 1 ? 'it' : 'them'));
+    }
+  }
+
+  /**
+   * Refuses a value that is no agent a supervisor starts.
+   */
+  private static function checkAgent(string $agent): void {
+    if (!in_array($agent, Seat::AGENTS, TRUE)) {
+      throw CockpitError::invalid(sprintf('a seat\'s agent is %s, not "%s".', implode(' or ', Seat::AGENTS), $agent));
+    }
   }
 
 }

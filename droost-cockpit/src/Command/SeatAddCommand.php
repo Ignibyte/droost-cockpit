@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Command;
 use Droost\Cockpit\Cli\Streams;
 use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Seats;
+use Droost\Cockpit\Entity\Seat;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -36,11 +37,14 @@ final class SeatAddCommand extends CockpitCommand {
     ?string $project = NULL,
     #[Option('What sits in it: claude-desktop, codex, claude-code.')]
     string $host = '',
+    #[Option('For an agent\'s seat, which agent its supervisor starts: claude-code (the default) or codex.')]
+    string $agent = Seat::CLAUDE_CODE,
   ): int {
-    return $this->attempt($output, function (Streams $to) use ($name, $role, $project, $host): int {
-      $made = $this->seats->create($name, $role, $project === NULL ? NULL : $this->projects->id($project), $host);
+    return $this->attempt($output, function (Streams $to) use ($name, $role, $project, $host, $agent): int {
+      $made = $this->seats->create($name, $role, $project === NULL ? NULL : $this->projects->id($project), $host, $agent);
       $bound = $project === NULL ? '' : ', ' . $project;
-      $to->say(sprintf('Seat %s (%s%s) added. Its token, shown this once:', $made['seat']->name, $made['seat']->role, $bound));
+      $starts = $made['seat']->role === Seat::AGENT ? ', its supervisor starts ' . $made['seat']->agent : '';
+      $to->say(sprintf('Seat %s (%s%s%s) added. Its token, shown this once:', $made['seat']->name, $made['seat']->role, $bound, $starts));
       $to->say($made['token']);
       return 0;
     });

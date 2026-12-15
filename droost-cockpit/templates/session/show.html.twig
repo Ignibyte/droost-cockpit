@@ -115,15 +115,29 @@
           <dl class="meta">
             <div class="meta__row"><dt>State</dt><dd>{{ ui.session_state(session) }}</dd></div>
             <div class="meta__row"><dt>Supervisor</dt><dd title="{{ session.heartbeatAt|when }}">{% if session.isOpen %}synced {{ session.heartbeatAt|ago }}{% else %}ended {{ session.endedAt|ago }}{% endif %}</dd></div>
+            <div class="meta__row"><dt>Agent</dt><dd id="session-agent">{{ ui.agent(session.agent) }}</dd></div>
             <div class="meta__row"><dt>Machine</dt><dd>{{ session.host ?: '—' }}</dd></div>
             <div class="meta__row"><dt>Works in</dt><dd class="mono">{{ session.cwd ?: '—' }}</dd></div>
             <div class="meta__row"><dt>Started</dt><dd title="{{ session.startedAt|when }}">{{ session.startedAt|ago }}</dd></div>
             <div class="meta__row"><dt>Turns</dt><dd>{{ session.turns }}</dd></div>
-            <div class="meta__row"><dt>Cost</dt><dd>${{ session.costUsd|number_format(2) }}{% if session.budgetUsd %} <span class="muted">of ${{ session.budgetUsd|number_format(2) }}</span>{% endif %}{% if session.narratorCostUsd > 0 %} <span class="muted">+ ${{ session.narratorCostUsd|number_format(3) }} for the journal</span>{% endif %}</dd></div>
+            {% if session.agent == 'codex' %}
+              <div class="meta__row"><dt>Cost</dt><dd id="session-cost">Not known: Codex reports tokens, not dollars, so this session is not counted against a day's cost or a session's limit. Each turn's end line says the tokens it has used.{% if session.narratorCostUsd > 0 %} <span class="muted">The journal cost ${{ session.narratorCostUsd|number_format(3) }}.</span>{% endif %}</dd></div>
+            {% else %}
+              <div class="meta__row"><dt>Cost</dt><dd id="session-cost">${{ session.costUsd|number_format(2) }}{% if session.budgetUsd %} <span class="muted">of ${{ session.budgetUsd|number_format(2) }}</span>{% endif %}{% if session.narratorCostUsd > 0 %} <span class="muted">+ ${{ session.narratorCostUsd|number_format(3) }} for the journal</span>{% endif %}</dd></div>
+            {% endif %}
             <div class="meta__row"><dt>A person stepped in</dt><dd>{{ session.interventions }} time{{ session.interventions == 1 ? '' : 's' }}</dd></div>
           </dl>
         </div>
       </div>
+      {% if session.agent == 'codex' %}
+        <div class="card" id="not-for-codex">
+          <div class="card__header"><div class="card__title">What does not hold for Codex</div></div>
+          <ul class="card__body health">
+            <li class="health__check">{{ ui.dot('warn') }} <span>The supervisor's refusal of a gate run with nothing changed: it sees a Codex command only once it has run, unless Codex asks first.</span></li>
+            <li class="health__check">{{ ui.dot('warn') }} <span>A droost human-led hold released by a click: droost takes that answer from Claude Code's dialog or a person's terminal, not from Codex.</span></li>
+          </ul>
+        </div>
+      {% endif %}
       {% if session.isOpen and session.status != 'paused' %}
         <div class="card">
           <div class="card__header"><div class="card__title">How it works</div></div>
@@ -132,7 +146,10 @@
               <input type="hidden" name="_token" value="{{ csrf_token('session') }}"><input type="hidden" name="type" value="mode">
               <label for="mode">Approvals</label>
               <select class="select" id="mode" name="mode">
-                {% for mode, words in {auto: 'auto: asks only for what looks risky', default: 'default: asks for all the project does not allow', acceptEdits: 'accept edits: file changes need no asking'} %}<option value="{{ mode }}"{{ session.permissionMode == mode ? ' selected' }}>{{ words }}</option>{% endfor %}
+                {% set modes = session.agent == 'codex'
+                  ? {auto: 'auto: asks when Codex asks to go beyond its sandbox', default: 'default: asks for every command Codex does not count safe'}
+                  : {auto: 'auto: asks only for what looks risky', default: 'default: asks for all the project does not allow', acceptEdits: 'accept edits: file changes need no asking'} %}
+                {% for mode, words in modes %}<option value="{{ mode }}"{{ session.permissionMode == mode ? ' selected' }}>{{ words }}</option>{% endfor %}
               </select>
               <button class="btn btn--small" type="submit">Set</button>
             </form>
@@ -142,7 +159,11 @@
               <input class="input mono" id="model" name="model" value="{{ session.model }}" size="18">
               <button class="btn btn--small" type="submit">Set</button>
             </form>
-            <p class="field__help">No setting lets it skip permissions. What the project's own settings do not allow comes here as an approval.</p>
+            {% if session.agent == 'codex' %}
+              <p class="field__help">It works in Codex's workspace-write sandbox, and no setting turns approvals or the sandbox off. Every approval comes here, none to Codex's own reviewer. Accept edits has no match in Codex, which already changes files in its folder without asking.</p>
+            {% else %}
+              <p class="field__help">No setting lets it skip permissions. What the project's own settings do not allow comes here as an approval.</p>
+            {% endif %}
           </div>
         </div>
       {% endif %}

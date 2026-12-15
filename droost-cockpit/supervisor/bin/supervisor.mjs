@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// The Droost Cockpit's supervisor: hosts an agent's Claude Code session on
-// this machine and dials in to the cockpit. Run it where the agent works, in
-// a terminal you keep open.
+// The Droost Cockpit's supervisor: hosts an agent's session on this machine,
+// Claude Code's or Codex's as its seat says, and dials in to the cockpit.
+// Run it where the agent works, in a terminal you keep open.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Cockpit } from '../lib/cockpit.mjs';
+import { NO_ACCEPT_EDITS } from '../lib/codex.mjs';
 import { budget, firstWords, fitness, look, work } from '../lib/dispatch.mjs';
 import { MODES, SupervisedSession } from '../lib/session.mjs';
 import { letGo } from '../lib/worktree.mjs';
@@ -15,10 +16,10 @@ const HELP = `cockpit-supervisor --url=<the cockpit> --token-file=<file> [option
 
 Sits in an agent's seat and asks the cockpit's queue for work. The queue gives
 it the next ready ticket that may start, as the project's limits allow; the
-supervisor opens a Claude Code session in the project's directory and works
-it. What the agent asks its human, and each step that needs approval, appears
-on the cockpit's Questions page; the answer given there goes back into the
-session.
+supervisor opens a session in the project's directory with the agent the seat
+names, Claude Code or Codex, and works it. What the agent asks its human, and
+each step that needs approval, appears on the cockpit's Questions page; the
+answer given there goes back into the session.
 
   --url=…             the cockpit, e.g. https://cockpit.example or http://my-site.ddev.site:8786
   --token-file=…      a file holding DROOST_COCKPIT_TOKEN=<the seat's token>
@@ -27,12 +28,15 @@ session.
                       (set on its page in the cockpit); {ticket}, {title} and {body}
                       are filled in
   --ticket=ID         work this one ticket (it has to be handed to the seat)
-  --mode=auto         approvals: auto (asks for what looks risky), default (asks for
-                      everything the project's settings do not allow) or acceptEdits.
+  --mode=auto         approvals: auto (asks for what looks risky; for Codex, whenever
+                      it asks to go beyond its sandbox), default (asks for everything
+                      the project's settings do not allow; for Codex, every command
+                      it does not count safe) or acceptEdits (Claude Code only).
                       There is no mode that skips permissions.
-  --model=…           the agent's model (default: the Claude Code default)
+  --model=…           the agent's model (default: the agent's own default)
   --max-cost=USD      pause a session whose work has cost this much (the
-                      project's own limit, set on the Queue page, also holds)
+                      project's own limit, set on the Queue page, also holds).
+                      Not in a Codex seat: Codex reports tokens, not dollars.
   --allow-dirty       start a ticket though the checkout has uncommitted changes
   --preflight='…'     a command of your own that has to succeed in the checkout
                       before a ticket starts (the site is up, the branch is right)
@@ -46,12 +50,16 @@ session.
                       work in (e.g. composer install), run in it until it has
                       succeeded once; it has COCKPIT_TICKET, COCKPIT_WORKTREE and
                       COCKPIT_CHECKOUT. Only with --worktrees.
-  --no-narrator       no plain-words journal (it is a small extra model call)
+  --no-narrator       no plain-words journal (it is a small extra model call,
+                      made with the claude command when it is on this machine)
   --narrator-model=…  default haiku
   --idle-minutes=240  end a session this long after its last turn
   --interval=20       seconds between looks for a ticket
   --once              work one ticket and exit (1 when there was none)
   --help
+
+A Claude Code seat needs the claude command, signed in. A Codex seat needs the
+codex command, signed in (codex login); \`codex --version\` has to succeed.
 `;
 
 const options = {};
@@ -96,13 +104,7 @@ if (!fs.existsSync(cwd)) fail(`${cwd} is not there.`);
 const interval = Math.max(2, Number(options.interval ?? 20)) * 1000;
 const say = (line) => process.stdout.write(`${new Date().toTimeString().slice(0, 8)} ${line}\n`);
 
-const which = spawnSync('/bin/sh', ['-lc', 'command -v claude']);
-const claudePath = which.status === 0 ? which.stdout.toString().trim() : undefined;
-if (!claudePath) fail('the claude command is not on this machine\'s PATH. The supervisor runs sessions with it, signed in as you.');
-
-const { query } = await import('@anthropic-ai/claude-agent-sdk').catch(() => fail('the Agent SDK is not installed here: run `npm install --omit=dev` in the supervisor\'s folder.'));
 const cockpit = new Cockpit(options.url, token);
-
 let seat;
 try {
   seat = await cockpit.seat();
@@ -110,7 +112,44 @@ try {
   fail(err.status === 401 ? 'the cockpit does not know this token.' : err.message);
 }
 if (seat.role !== 'agent') fail(`the seat ${seat.name} is a ${seat.role}'s: a supervisor sits in an agent's seat.`);
-say(`In the seat ${seat.name} at ${options.url}, working in ${cwd}.`);
+// A cockpit older than the setting names no agent: Claude Code, as then.
+const agent = seat.agent ?? 'claude-code';
+
+// Each agent's command, as a login shell finds it.
+const found = (name) => {
+  const which = spawnSync('/bin/sh', ['-lc', `command -v ${name}`]);
+  return which.status === 0 ? which.stdout.toString().trim() || undefined : undefined;
+};
+const claudePath = found('claude');
+const codexPath = found('codex');
+const ran = codexPath ? spawnSync(codexPath, ['--version'], { timeout: 20_000 }) : null;
+const codexVersion = ran?.status === 0 ? ran.stdout.toString().trim().split('\n').at(-1) : '';
+const noCodex = `\`codex --version\` did not succeed on this machine${codexPath ? ` (${codexPath})` : ''}: install Codex, put it on the PATH and sign in to it (codex login).`;
+const noClaude = 'the claude command is not on this machine\'s PATH. The supervisor runs sessions with it, signed in as you.';
+
+if (agent === 'codex') {
+  if (mode === 'acceptEdits') fail(`the seat ${seat.name} starts Codex, and ${NO_ACCEPT_EDITS}`);
+  if (options['max-cost'] !== undefined) fail(`the seat ${seat.name} starts Codex, and --max-cost is a limit in dollars it cannot keep: Codex reports tokens, not dollars.`);
+  if (!codexVersion) fail(`the seat ${seat.name} starts Codex, and ${noCodex}`);
+} else if (!claudePath) {
+  fail(noClaude);
+}
+
+// The Agent SDK hosts Claude Code, and writes the journal with the claude
+// command where there is one.
+const sdk = await import('@anthropic-ai/claude-agent-sdk').catch(() => null);
+if (!sdk && agent === 'claude-code') fail('the Agent SDK is not installed here: run `npm install --omit=dev` in the supervisor\'s folder.');
+const query = sdk?.query ?? null;
+
+say(`In the seat ${seat.name} at ${options.url}, working in ${cwd}, with ${agent === 'codex' ? 'Codex' : 'Claude Code'}.`);
+if (codexVersion) say(`Codex is ${codexVersion}${agent === 'codex' && !claudePath ? '; without the claude command, the journal is the agent\'s own words' : ''}.`);
+
+// Whether this machine can start the agent a ticket's session runs; '' when
+// it can. The seat's agent may change between tickets.
+const cannot = (wanted) => {
+  if (wanted === 'codex') return codexVersion ? '' : `the seat now starts Codex, and ${noCodex}`;
+  return claudePath && sdk ? '' : `the seat now starts Claude Code, and ${noClaude}`;
+};
 
 // A supervisor that restarts finds the sessions its last life left open, and
 // closes them: nothing hosts them any more.
@@ -119,7 +158,7 @@ for (const left of await cockpit.openSessions().catch(() => [])) {
   await cockpit.sync(left.id, { status: 'stopped', events: [line] }).catch(() => {});
 }
 
-const about = { host: os.hostname(), supervisor: '0.4.0' };
+const about = { host: os.hostname(), supervisor: '0.4.0', ...(codexVersion ? { codex: codexVersion } : {}) };
 let stopping = false;
 let current = null;
 process.on('SIGINT', () => {
@@ -161,8 +200,10 @@ for (;;) {
     continue;
   }
   lastWhy = '';
-  const maxCostUsd = budget(options['max-cost'] ? Number(options['max-cost']) : undefined, given.run_budget_usd);
-  say(`${ticket.id}: opening a session for "${ticket.title}"${maxCostUsd ? `, to cost $${maxCostUsd.toFixed(2)} at most before it is paused` : ''}.`);
+  // The session runs the agent the seat names now, as the queue says.
+  const runs = given.agent ?? agent;
+  const maxCostUsd = runs === 'codex' ? undefined : budget(options['max-cost'] ? Number(options['max-cost']) : undefined, given.run_budget_usd);
+  say(`${ticket.id}: opening a ${runs === 'codex' ? 'Codex' : 'Claude Code'} session for "${ticket.title}"${maxCostUsd ? `, to cost $${maxCostUsd.toFixed(2)} at most before it is paused` : ''}.`);
   const ended = await work({
     cockpit,
     given,
@@ -172,10 +213,15 @@ for (;;) {
     setup: options['worktree-setup'] ?? '',
     once: Boolean(options.once),
     log: say,
+    cannot: cannot(runs),
     makeSession: (worktree) => {
       current = new SupervisedSession({
         cockpit,
-        queryFn: query,
+        agent: runs,
+        // The journal is a small model call with the claude command; without
+        // it, the agent's own words.
+        queryFn: claudePath ? query : null,
+        codex: { command: [codexPath] },
         cwd,
         worktree,
         ticket: ticket.id,
@@ -189,6 +235,7 @@ for (;;) {
         narratorModel: options['narrator-model'] ?? 'haiku',
         idleMs: Math.max(1, Number(options['idle-minutes'] ?? 240)) * 60_000,
         maxCostUsd,
+        projectBudgetUsd: given.run_budget_usd ?? null,
         opened: given.session,
         log: say,
       });

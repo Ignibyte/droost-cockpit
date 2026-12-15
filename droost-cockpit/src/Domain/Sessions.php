@@ -42,6 +42,16 @@ final class Sessions {
   public const MODES = ['default', 'acceptEdits', 'auto'];
 
   /**
+   * The modes a Codex session may be put in: acceptEdits has no match.
+   */
+  public const CODEX_MODES = ['auto', 'default'];
+
+  /**
+   * Why a Codex session is not put in acceptEdits.
+   */
+  public const NO_ACCEPT_EDITS = 'a Codex session runs in auto or default: acceptEdits has no match in Codex, whose sandbox already lets it change files in its folder without asking.';
+
+  /**
    * The most lines of events the cockpit keeps for one session.
    */
   public const MAX_EVENTS = 2000;
@@ -118,6 +128,9 @@ final class Sessions {
     if (!in_array($mode, self::MODES, TRUE)) {
       throw CockpitError::invalid(sprintf('a session runs in %s, not "%s": none of them skips permissions.', implode(', ', self::MODES), $mode));
     }
+    if ($seat->agent === Seat::CODEX && !in_array($mode, self::CODEX_MODES, TRUE)) {
+      throw CockpitError::invalid(self::NO_ACCEPT_EDITS);
+    }
     $title = trim(Json::string($given, 'title'));
     $session = new AgentSession(
       $seat->project,
@@ -129,7 +142,10 @@ final class Sessions {
     );
     $session->model = mb_substr(Json::string($given, 'model'), 0, 100);
     $session->permissionMode = $mode;
-    $session->budgetUsd = $budgetUsd;
+    // A session keeps the agent its seat named when it was opened. A Codex
+    // session's cost is not known in dollars, so no limit on it holds.
+    $session->agent = $seat->agent;
+    $session->budgetUsd = $session->agent === Seat::CODEX ? NULL : $budgetUsd;
     $this->unit->atomic(function () use ($session): void {
       $this->unit->em->persist($session);
       $this->unit->raise(new SessionChanged($session, SessionChanged::OPENED));
@@ -183,10 +199,16 @@ final class Sessions {
       if (is_string($given['cwd'] ?? NULL) && trim($given['cwd']) !== '') {
         $session->cwd = mb_substr($given['cwd'], 0, 500);
       }
-      if (is_string($given['permission_mode'] ?? NULL) && in_array($given['permission_mode'], self::MODES, TRUE)) {
+      if (is_string($given['permission_mode'] ?? NULL) && in_array($given['permission_mode'], self::modes($session), TRUE)) {
         $session->permissionMode = $given['permission_mode'];
       }
-      foreach (['cost_usd' => 'costUsd', 'narrator_cost_usd' => 'narratorCostUsd'] as $key => $property) {
+      // Codex reports tokens, not dollars: a Codex session's cost is not
+      // known, and nothing a supervisor says counts it.
+      $costs = ['narrator_cost_usd' => 'narratorCostUsd'];
+      if ($session->agent !== Seat::CODEX) {
+        $costs['cost_usd'] = 'costUsd';
+      }
+      foreach ($costs as $key => $property) {
         if (is_int($given[$key] ?? NULL) || is_float($given[$key] ?? NULL)) {
           $session->{$property} = max(0.0, (float) $given[$key]);
         }
@@ -506,6 +528,9 @@ final class Sessions {
       $kept['mode'] = $payload['mode'] ?? '';
       if (!in_array($kept['mode'], self::MODES, TRUE)) {
         throw CockpitError::invalid(sprintf('a session runs in %s: none of them skips permissions.', implode(', ', self::MODES)));
+      }
+      if (!in_array($kept['mode'], self::modes($session), TRUE)) {
+        throw CockpitError::invalid(self::NO_ACCEPT_EDITS);
       }
     }
     elseif ($type === 'model') {
@@ -848,6 +873,7 @@ final class Sessions {
       'session_id' => $session->agentSessionId === '' ? NULL : $session->agentSessionId,
       'cwd' => $session->cwd,
       'host' => $session->host,
+      'agent' => $session->agent,
       'model' => $session->model,
       'permission_mode' => $session->permissionMode,
       'last_text' => $session->lastText,
@@ -861,6 +887,16 @@ final class Sessions {
       'heartbeat_at' => Time::text($session->heartbeatAt),
       'ended_at' => Time::text($session->endedAt),
     ];
+  }
+
+  /**
+   * The modes a session may be put in: a Codex session has no acceptEdits.
+   *
+   * @return list<string>
+   *   The modes, as the session's page offers them.
+   */
+  public static function modes(AgentSession $session): array {
+    return $session->agent === Seat::CODEX ? self::CODEX_MODES : ['auto', 'default', 'acceptEdits'];
   }
 
   /**
@@ -987,9 +1023,12 @@ final class Sessions {
    */
   private function repeat(AgentSession $session): ?string {
     // A command, not an edit: one file is rightly changed many times over.
+    // Claude Code's commands are Bash steps, Codex's are Shell steps.
     $command = $this->same($session, 'tool', self::REPEATS);
-    if ($command !== NULL && str_starts_with($command, 'Bash ')) {
-      return sprintf('It ran one command %d times in a row, with no other step between: %s', self::REPEATS, mb_substr($command, 5, 300));
+    foreach (['Bash ', 'Shell '] as $step) {
+      if ($command !== NULL && str_starts_with($command, $step)) {
+        return sprintf('It ran one command %d times in a row, with no other step between: %s', self::REPEATS, mb_substr($command, strlen($step), 300));
+      }
     }
     $failure = $this->same($session, 'tool_error', self::FAILURES);
     if ($failure !== NULL) {

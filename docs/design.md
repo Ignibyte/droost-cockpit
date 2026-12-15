@@ -724,6 +724,88 @@ the first agent that asks. Before, the supervisor took only tickets handed
 to its seat. Handing a ticket to a seat still works, and still means that
 seat and no other.
 
+### Codex under the supervisor
+
+**A seat says which agent its supervisor starts, Claude Code or Codex, and a
+Codex session is hosted through Codex's own app-server** (2026-12-15). Read
+in the Codex installed here (codex-cli 0.154.0, its help and the protocol
+`codex app-server generate-ts` writes) and in Codex's documentation, nobody
+signed in:
+
+- **The app-server, not `codex exec` or an SDK.** `codex app-server`
+  speaks JSON-RPC over stdio, and an approval of a command or a file change
+  is the server's request to its client, which waits for the answer: the
+  one way Codex lets a host answer for it. `codex exec` sets an approval
+  policy up front and asks nobody, or sends approvals to Codex's own
+  reviewer, a model; that is why the runner cannot relay a question.
+  Turned down: `@openai/codex-sdk`, which runs the CLI over JSON lines and
+  cannot answer an approval, and a package for JSON-RPC, since the protocol
+  is JSON lines over a child's stdio and the supervisor keeps its one
+  package. The app-server is marked experimental in Codex's own help, and
+  so are the dynamic tools: a Codex that changes them fails its sessions
+  with an error that says what it refused, and the supervisor prints the
+  Codex version it found.
+- **Questions come through a tool the supervisor gives the thread, named
+  `AskUserQuestion` and taking Claude Code's input.** The cockpit's first
+  words, the supervised note and droost's skills already say "ask with
+  AskUserQuestion", so the request raised is the `question` it is for
+  Claude Code, and the record, its offers and droost's word-for-word match
+  carry over. Turned down: Codex's own `request_user_input`, which its
+  default mode has only behind a feature under development, and which its
+  instructions keep to optional questions; reading a turn that ends with a
+  question as a question, which is guessing (such a turn leaves the
+  session idle, and a message from the page answers it); an MCP server of
+  the supervisor's, a second protocol for one tool.
+- **The seat holds the choice, in a column of its own** (`agent`). The
+  free-text `host` describes a seat for a person and says `droost` for every
+  seat setup made; reading it would start whatever someone once typed. An
+  admin sets it, as an admin makes seats, and a change waits until the seat
+  holds no open session and no ticket in progress, as removing one does.
+  The supervisor reads it from the queue's answer for each ticket, and a
+  session keeps the agent it was opened with. Turned down: an `--agent`
+  flag, which could disagree with the seat and make the cockpit's page
+  wrong.
+- **The modes map onto Codex's, and none skips anything.** The supervisor
+  always passes `sandbox: workspace-write` and `approvalsReviewer: user`,
+  whatever the person's Codex config says, so a config with
+  `danger-full-access` or `auto_review` does not reach a hosted session.
+  `auto` is `on-request`, `default` is `untrusted`. `acceptEdits` has no
+  match, since the sandbox already lets Codex change files in its folder,
+  so it is refused rather than given a meaning it does not have. An allowed
+  approval is `accept` and a denied one `decline`; `acceptForSession` and
+  rule amendments are never sent, since the person approved one step.
+- **Pause ends the `codex` process; hand back starts a new one.** A person
+  works by hand with `codex resume <thread>` in another process, so the
+  thread an app-server held in memory would not have their turns; a new
+  process and `thread/resume` read the thread as it now is, its tool
+  included.
+- **Cost: tokens, said; nothing counted.** Codex reports tokens with each
+  turn, not dollars. The supervisor sends no cost, says the tokens in each
+  turn's end line, refuses `--max-cost` in a Codex seat (a limit it cannot
+  keep) and says once in the session's events that a project's limit on one
+  session does not hold; the day's cost does not count the session, as it
+  does not count the runner's. Turned down for now: Codex's
+  `estimatedUsageUsdMicros`, given only on some sign-ins and not seen
+  (TICKET-53); giving a Codex seat no ticket in a project with a cost limit,
+  which the owner did not choose.
+- **The journal stays Claude's small model call** where `claude` is on the
+  machine, and is the agent's own words where it is not. Turned down:
+  writing it with Codex, a second paid call nobody counts.
+- **The environment and the network are the person's Codex config.** By
+  Codex's default its commands see the supervisor's whole environment, as
+  Claude Code's do, so droost reaches the cockpit with the variables the
+  README says to export, and the README says how to keep other secrets out.
+  Turned down: the supervisor setting `shell_environment_policy` or network
+  access itself, which would differ from the person's own Codex and from
+  Claude Code.
+- **One cockpit side, two agents.** The sync, requests, commands, the pause
+  loop, the diff and the report stay one class; what talks to the agent is
+  a driver, Claude Code's or Codex's. Two things do not hold for Codex, and
+  its session's page says so: the gate guard, since the supervisor sees a
+  Codex command only once it has run unless Codex asks first (TICKET-54),
+  and a droost hold released by a click, since droost takes that answer
+  from Claude Code's dialog (TICKET-52).
+
 ## Two moves the Drupal cockpit did not have
 
 `ready` to `backlog`, and `in_progress` to `ready`. Without the second a

@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
 #ddev-generated
-## Description: Host an agent's Claude Code session for each ticket the cockpit's queue gives this project's agent seat
+## Description: Host an agent's session, Claude Code's or Codex's as the seat says, for each ticket the cockpit's queue gives this project's agent seat
 ## Usage: cockpit-supervisor [--once] [--ticket=ID] [--mode=auto|default|acceptEdits] [--model=…] [--max-cost=USD] [--allow-dirty] [--preflight='…'] [--worktrees] [--worktree-setup='…'] [--prompt='…'] [--token-file=…]
 ## Example: "ddev cockpit-supervisor", "ddev cockpit-supervisor --ticket=TICKET-3 --once --max-cost=5"
 
-# Runs on the host, where the claude command is signed in, with the host's
-# Node. It sits in the project's agent seat (the token `ddev cockpit setup`
-# wrote) and reaches the cockpit on its plain-HTTP port, which needs no CA.
-# What the agent asks its human appears on the cockpit's Questions page.
+# Runs on the host, where the agent's command (claude, or codex) is signed
+# in, with the host's Node. It sits in the project's agent seat (the token
+# `ddev cockpit setup` wrote) and reaches the cockpit on its plain-HTTP port,
+# which needs no CA. The supervisor reads which agent the seat starts and
+# says what is missing for it. What the agent asks its human appears on the
+# cockpit's Questions page.
 
 set -eu
 supervisor="${DDEV_APPROOT}/.ddev/droost-cockpit/supervisor"
 if ! command -v node >/dev/null 2>&1; then
-  echo "cockpit-supervisor needs Node 22 or later on this machine: it runs here, beside the claude command, and not in the container." >&2
-  exit 1
-fi
-if ! command -v claude >/dev/null 2>&1; then
-  echo "cockpit-supervisor runs sessions with the claude command, signed in as you, and it is not on this machine's PATH." >&2
+  echo "cockpit-supervisor needs Node 22 or later on this machine: it runs here, beside the agent's command, and not in the container." >&2
   exit 1
 fi
 if [ ! -d "${supervisor}/node_modules/@anthropic-ai/claude-agent-sdk" ]; then

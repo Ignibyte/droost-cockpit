@@ -66,6 +66,12 @@ class AgentSession {
   public string $model = '';
 
   /**
+   * The agent it runs: claude-code or codex, its seat's when it was opened.
+   */
+  #[ORM\Column(length: 16, options: ['default' => Seat::CLAUDE_CODE])]
+  public string $agent = Seat::CLAUDE_CODE;
+
+  /**
    * How it treats a step nobody allowed: default, acceptEdits or auto.
    */
   #[ORM\Column(length: 32)]

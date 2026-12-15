@@ -25,6 +25,14 @@
           </select>
         </div>
         <div class="field">
+          <label class="field__label" for="agent">Its supervisor starts</label>
+          <select class="select" id="agent" name="agent">
+            <option value="claude-code"{{ values.agent == 'claude-code' ? ' selected' }}>Claude Code</option>
+            <option value="codex"{{ values.agent == 'codex' ? ' selected' }}>Codex</option>
+          </select>
+          <div class="field__help">For an agent's seat: the agent the supervisor hosts for each ticket. A manager's seat hosts none.</div>
+        </div>
+        <div class="field">
           <label class="field__label" for="project">Project</label>
           <select class="select" id="project" name="project">
             <option value="">Every project (a manager only)</option>

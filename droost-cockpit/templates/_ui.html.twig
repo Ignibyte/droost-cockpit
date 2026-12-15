@@ -215,5 +215,8 @@
 {% endmacro %}
 
 {# A session's state, as a badge. #}
+{# Which agent a seat's supervisor starts, or a session runs, by its name. #}
+{% macro agent(name) %}{{ {'claude-code': 'Claude Code', codex: 'Codex'}[name] ?? name }}{% endmacro %}
+
 {% macro session_state(s) %}<span class="badge badge--{{ {starting: 'running', done: 'completed', stopped: 'reset', error: 'danger'}[s.status] ?? s.status }}">{{ s.status|label }}</span>{% set stuck = cockpit_stuck(s) %}{% if stuck %} <span class="badge badge--danger" title="{{ stuck.detail }}">{{ stuck.kind }}</span>{% endif %}{% endmacro %}
 

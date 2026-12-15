@@ -31,7 +31,13 @@ final class AgentController extends WebController {
   #[Route('/agents/new', name: 'cockpit_agent_new', methods: ['GET', 'POST'], priority: 10)]
   #[IsGranted('ROLE_ADMIN')]
   public function new(Request $request): Response {
-    $values = ['name' => '', 'role' => Seat::AGENT, 'project' => $this->workbench->project()->slug ?? '', 'host' => ''];
+    $values = [
+      'name' => '',
+      'role' => Seat::AGENT,
+      'project' => $this->workbench->project()->slug ?? '',
+      'host' => '',
+      'agent' => Seat::CLAUDE_CODE,
+    ];
     if ($request->isMethod('POST')) {
       $this->fromOurForm($request, 'seat');
       foreach (array_keys($values) as $name) {
@@ -40,7 +46,7 @@ final class AgentController extends WebController {
       $made = NULL;
       $this->attempt(function () use ($values, &$made): void {
         $project = trim($values['project']) === '' ? NULL : $this->cockpit->projects->id($values['project']);
-        $made = $this->cockpit->seats->create($values['name'], $values['role'], $project, $values['host']);
+        $made = $this->cockpit->seats->create($values['name'], $values['role'], $project, $values['host'], $values['agent']);
       });
       if (is_array($made)) {
         // The token is shown on this answer and kept nowhere: a reload of
@@ -53,6 +59,22 @@ final class AgentController extends WebController {
       }
     }
     return $this->render('agent/form.html.twig', ['values' => $values, 'roles' => Seat::ROLES]);
+  }
+
+  /**
+   * Changes which agent a seat's supervisor starts.
+   */
+  #[Route('/agents/{name}/agent', name: 'cockpit_agent_agent', methods: ['POST'])]
+  #[IsGranted('ROLE_ADMIN')]
+  public function agent(Request $request, string $name): Response {
+    $this->fromOurForm($request, 'seat-agent');
+    $seat = $this->seat($name);
+    $agent = self::field($request, 'agent');
+    $this->attempt(
+      fn () => $this->cockpit->seats->setAgent($seat->name, $agent, $this->person()),
+      sprintf('The seat %s\'s supervisor starts %s from its next ticket.', $seat->name, $agent === Seat::CODEX ? 'Codex' : 'Claude Code'),
+    );
+    return $this->redirectToRoute('cockpit_agent', ['name' => $seat->name], Response::HTTP_SEE_OTHER);
   }
 
   /**
