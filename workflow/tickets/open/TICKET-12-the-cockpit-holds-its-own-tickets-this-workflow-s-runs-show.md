@@ -1,6 +1,6 @@
 ---
 title: The cockpit holds its own tickets: this workflow's runs show on its pages
-status: backlog
+status: review
 ticket_number: 12
 type: feature
 priority: 120

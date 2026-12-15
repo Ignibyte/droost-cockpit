@@ -47,3 +47,18 @@ A ticket says what is wanted (Summary), why it matters now (Why), and what
 a person could check to call it done (Done when). How to build it is the
 plan's business, not the ticket's. Something found during a run that the
 run will not fix is filed the same way.
+
+## The cockpit's copy
+
+When `workflow/state/cockpit.env` is there, a cockpit holds a copy of these
+tickets (the project `droost-cockpit` on the development cockpit). After
+you file a ticket, change one's words or order, or move one on the person's
+word, bring the cockpit's copy up to date:
+
+```bash
+ddev exec 'cd droost-cockpit && php bin/cockpit ticket:import droost-cockpit /var/www/html/workflow/tickets --update'
+```
+
+The files are the truth: this puts the cockpit right, and never the other
+way round. If the cockpit is not running, say so and go on; nothing in the
+workflow waits on it.

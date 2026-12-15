@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from './config.mjs';
-import { advance, approve, begin, gate, reportable, reset, status } from './engine.mjs';
+import { advance, approve, begin, gate, reportable, reset, SCHEMA, status } from './engine.mjs';
+import { relay, TIMEOUT_MS } from './relay.mjs';
 import { findTicket, listTickets, moveTicket, newTicket, queue, STATES } from './tickets.mjs';
 import { Refusal } from './util.mjs';
 
@@ -18,14 +19,22 @@ const HELP = `The workflow: every change is a ticket taken through plan → code
   workflow approve [--by=<name>]        the person's yes to a held phase
   workflow report [--json]              each phase, each gate's verdict and why
   workflow reset --force                give the run up; its ticket goes back to ready
+  workflow relay [--all]                send a cockpit the events it has not taken (--all: the whole log)
 
   workflow ticket list [--status=<s>]   the tickets
   workflow ticket show <id>             one ticket
   workflow ticket new "<title>"         file one in the backlog (--type=, --priority=)
   workflow ticket move <id> <state>     ${STATES.join(' | ')}
 
+When workflow/state/cockpit.env names a cockpit (DROOST_COCKPIT_URL and
+DROOST_COCKPIT_TOKEN), run, gate, advance, approve and reset end by relaying
+the run's events to it. A cockpit that does not take them never holds a run.
+
 The levers are workflow/workflow.config.mjs. More: workflow/README.md
 `;
+
+// The commands that end by relaying the run's events to a cockpit.
+const RELAYED = ['run', 'gate', 'advance', 'approve', 'reset'];
 
 function parse(argv) {
   const words = [];
@@ -167,11 +176,38 @@ function movedLines(result) {
 }
 
 /**
- * Runs one command. Answers the exit code; `out` takes the lines.
+ * Runs one command. Answers the exit code; `out` takes the lines, `err` the
+ * refusals and the relay's one line, `progress` the gates as they run.
+ *
+ * After run, gate, advance, approve and reset, the events a cockpit has not
+ * taken are relayed to it, whatever the command answered; the command's own
+ * exit code stands. `relayTimeout` is the time each request to the cockpit
+ * is allowed, in milliseconds.
  */
-export async function main(argv, { root, out = console.log, progress = (line) => process.stderr.write(`${line}\n`) } = {}) {
+export async function main(argv, {
+  root,
+  out = console.log,
+  err = (line) => process.stderr.write(`${line}\n`),
+  progress = (line) => process.stderr.write(`${line}\n`),
+  relayTimeout = TIMEOUT_MS,
+} = {}) {
   const { words, flags } = parse(argv);
   const [command = 'help', ...rest] = words;
+  const code = await perform(command, rest, flags, { root, out, err, progress, relayTimeout });
+  if (RELAYED.includes(command) && !flags.help) {
+    try {
+      const ctx = { root, config: await loadConfig(root) };
+      await relay(ctx, { timeout: relayTimeout, warn: err });
+    }
+    catch {
+      // The relay never fails a command: levers that do not load were said
+      // already, and a log that cannot be read waits for workflow relay.
+    }
+  }
+  return code;
+}
+
+async function perform(command, rest, flags, { root, out, err, progress, relayTimeout }) {
   try {
     if (command === 'help' || flags.help) {
       out(HELP);
@@ -244,6 +280,18 @@ export async function main(argv, { root, out = console.log, progress = (line) =>
         return 0;
       }
 
+      case 'relay': {
+        const result = await relay(ctx, { all: flags.all === true, timeout: relayTimeout, warn: err });
+        if (result === null) {
+          throw new Refusal(`No cockpit is named. ${ctx.config.state}/cockpit.env names one: a line DROOST_COCKPIT_URL=<the cockpit's address> and a line DROOST_COCKPIT_TOKEN=<an agent seat's token>.`);
+        }
+        say([
+          `The cockpit at ${result.origin} took ${result.taken} event(s); ${result.waiting} wait.`
+          + (result.passedOver > 0 ? ` ${result.passedOver} line(s) of the log are not ${SCHEMA} and were passed over.` : ''),
+        ]);
+        return result.waiting === 0 ? 0 : 1;
+      }
+
       case 'ticket': {
         const [verb = 'list', ...args] = rest;
         if (verb === 'list') {
@@ -278,7 +326,7 @@ export async function main(argv, { root, out = console.log, progress = (line) =>
   }
   catch (error) {
     if (error instanceof Refusal) {
-      process.stderr.write(`${error.message}\n`);
+      err(error.message);
       return 2;
     }
     throw error;

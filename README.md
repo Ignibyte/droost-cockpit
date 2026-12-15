@@ -64,7 +64,15 @@ work_item:
 The add-on sets both variables in the web container. A project that kept
 its tickets as Markdown files brings them in with
 `ddev cockpit ticket:import` (default folder `droost/tickets`); each keeps
-its number, state and text.
+its number, state and text. A file's `priority` and `waits_on` become the
+cockpit's own: lower in the file is sooner in the queue (the cockpit's
+priority is 100 less the file's, and 0 for a file that names none), and a
+`waits_on` that names a ticket the folder does not have, or that would make
+two tickets wait on each other, is said and left out. A ticket the cockpit
+already has is left alone; `ddev cockpit ticket:import <folder> --update`
+brings it up to its file instead (its title, type, text, state, order and
+what it waits on, logged as `import`), for a project whose files are the
+truth and the cockpit a mirror of them. Nothing is deleted by an import.
 
 What the add-on adds to the project:
 
@@ -693,6 +701,28 @@ checks of the spec against the diff): [workflow/README.md](workflow/README.md).
 `workflow/bin/workflow next` says what is to be built next; the tickets are
 in `workflow/tickets/`.
 
+The cockpit holds its own tickets. On the development cockpit they are the
+project `droost-cockpit`, beside the demo, and every run of the workflow is
+relayed to it, so its board shows the tickets in their states and its Runs
+page each run's phase, attempts and failing gates. The files stay the
+truth: set it up once, and again after a re-seed (which empties it), with
+
+```bash
+mkdir -p workflow/state
+ddev exec 'cd droost-cockpit && php bin/cockpit setup droost-cockpit --name="Droost Cockpit" --dir=/var/www/html --env-file=/var/www/html/workflow/state/cockpit.env'
+echo 'DROOST_COCKPIT_URL=https://droost-cockpit.ddev.site' >> workflow/state/cockpit.env
+ddev exec 'cd droost-cockpit && php bin/cockpit ticket:import droost-cockpit /var/www/html/workflow/tickets --update'
+workflow/bin/workflow relay --all
+```
+
+`setup` makes the project, its agent seat and the seat's token, which it
+writes to `workflow/state/cockpit.env` (ignored by git); run again, it
+writes over the old line. An admin sees the project at once; anyone else
+is let in on its About page or with `cockpit member:add`. After a ticket is
+moved or filed in the files, the fourth command brings the cockpit's copy
+up to date. Under ddev on macOS the env file can take a moment to appear on
+the host after `setup` writes it in the container.
+
 ## What is not built
 
 - **A whole droost run under the supervisor.** One live session was run
@@ -746,6 +776,17 @@ in `workflow/tickets/`.
 - **Putting back** what was removed, on a page. A removed ticket, spec or
   project is kept, and whoever runs the cockpit can put it back in the
   database; nobody else can yet.
+- **A held plan as a question.** A run of this repository's workflow held
+  at plan for a person's yes is listed among the run's events; it does not
+  show as waiting on the Questions page, and a yes is given with
+  `workflow approve`, not there.
+- **A mirror that keeps itself up to date.** What a run does to a ticket
+  reaches the cockpit with the run's events. What a person does in the
+  files (ready, done, a new ticket, new words) reaches it only when
+  `ticket:import --update` is run, and what a person does to these tickets
+  in the cockpit is not written back to the files: the next `--update` puts
+  the file's state and words back. A run given up leaves its ticket in
+  progress in the cockpit until then.
 - **Erasing for good.** Nothing is deleted through a page, a tool or the
   command, apart from documents a project no longer has: a removed thing's
   rows, a project's run events among them, stay in the database.

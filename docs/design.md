@@ -475,6 +475,60 @@ Claude reaches a connector only from Anthropic's servers, at a public
 https address on port 443, so a local cockpit still needs the stdio lines
 or a tunnel.
 
+**The cockpit holds its own tickets, and the files stay the truth**
+(2026-12-15). This repository's workflow keeps its tickets as files and
+relays every run to a cockpit, where they are the project `droost-cockpit`.
+
+- *The workflow writes droost's run events.* Its log is
+  `droost.run-event/1`, with droost's payloads: `preset` and `enforcement`
+  on `run.started` (`cockpit-workflow`, so its runs are told from droost's,
+  and `off`), droost's phase report on `phase.attempted` (each gate's
+  verdict as its `status`, its reason as its `summary`), an `outcome` object
+  on `run.completed`, `archived_run_id` on `run.reset`. The cockpit's
+  reading of events did not change. Turned down: the cockpit learning a
+  second schema (the contract document is held to droost's copy, and every
+  reader of events would have two shapes to know for ever), and the log
+  keeping its own schema while the relay translates (the log and the
+  cockpit's record would differ). A hold is not relayed as a question: the
+  workflow takes no answer from a cockpit, so a yes given there would
+  release nothing.
+- *The files are the truth and the cockpit a mirror.* The workflow works
+  from a plain checkout with no cockpit; a ticket's move is part of the
+  commit that reviews the change; the cockpit that would hold the queue is
+  the one a run changes; and a cockpit that cannot be reached must never
+  hold a run, which a queue read from it would. What it costs: a person's
+  ready, done, new ticket and new words reach the cockpit only when
+  `ticket:import --update` is run, and its board is behind until then; what
+  a person does to these tickets in the cockpit is put back by the next
+  `--update`; a run given up leaves its ticket in progress there until
+  then; and each checkout relays its own log, with its own `cockpit.env`.
+- *A person's moves reach the mirror through `ticket:import --update`*, at
+  the cockpit's command line, where the actor is the operator. `--update`
+  sets the file's state as it is, not through the table of moves, and asks
+  no listener: the file is the truth, and a mirror that missed a step must
+  still be made true. It is off unless given, for a project whose tickets
+  live in the cockpit. A file's `priority` and `waits_on` are read as the
+  workflow means them: the cockpit's priority is 100 less the file's, so a
+  file that names none (100 to the workflow) is 0, and a place a person
+  gave in the queue gives way to the file's order. Turned down: the
+  workflow sending tickets over HTTP with the seat's token, or an event
+  that moves a ticket to ready or done, either of which would have an
+  agent's seat do the one thing the cockpit never lets it.
+- *The address and the token are in `workflow/state/cockpit.env`*, as the
+  `DROOST_COCKPIT_URL` and `DROOST_COCKPIT_TOKEN` droost reads, in the file
+  `cockpit setup --env-file` writes, in a folder git ignores. Turned down:
+  the levers (they cannot change during a run, and a token is not for git),
+  and environment variables (one set in a shell follows a person into every
+  checkout, and into the workflow's own tests).
+- *The relay is droost's, in Node* (`workflow/lib/relay.mjs`): the log is
+  the outbox, a cursor file the whole state, and the first failure stops
+  the relay for that command, so a cockpit that is down costs one wait of
+  at most 5 seconds.
+- *The development cockpit holds it*, beside the demo. A re-seed empties
+  it, and that loses only what was written in the cockpit alone (comments
+  on these tickets): the tickets are files, the events a log, and the
+  README's commands bring both back.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

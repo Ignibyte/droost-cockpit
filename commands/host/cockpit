@@ -69,7 +69,10 @@ case "$command" in
     if command -v open >/dev/null 2>&1; then open "$url"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url"; fi
     ;;
   ticket:import)
-    cockpit ticket:import "$project" "/project/${1:-droost/tickets}"
+    # The folder, then what follows it (--update) on to the command.
+    folder="droost/tickets"
+    if [ $# -gt 0 ] && [ "${1#--}" = "$1" ]; then folder="$1"; shift; fi
+    cockpit ticket:import "$project" "/project/${folder}" "$@"
     ;;
   ticket:diff)
     ticket="${1:?name the ticket: ddev cockpit ticket:diff TICKET-3}"

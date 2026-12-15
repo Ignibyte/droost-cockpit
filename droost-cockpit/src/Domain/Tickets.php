@@ -137,16 +137,21 @@ final class Tickets {
    *   Its text.
    * @param array<string, mixed> $extra
    *   Any other fields.
+   * @param int $priority
+   *   Its place in the order: higher is sooner.
+   * @param list<string> $waitsOn
+   *   The ids of the tickets it waits on, which the caller has made sense
+   *   of: each one of the tickets brought in, and none waiting on another.
    *
    * @return bool
    *   Whether it was brought in; FALSE when the project has that number,
    *   a removed ticket's included.
    */
-  public function import(int $projectId, int $number, string $title, string $type, string $status, string $body, array $extra): bool {
+  public function import(int $projectId, int $number, string $title, string $type, string $status, string $body, array $extra, int $priority = 0, array $waitsOn = []): bool {
     if (!in_array($status, self::STATES, TRUE)) {
       throw CockpitError::invalid(sprintf('unknown state "%s": a ticket is %s.', $status, implode(', ', self::STATES)));
     }
-    return $this->unit->atomic(function () use ($projectId, $number, $title, $type, $status, $body, $extra): bool {
+    return $this->unit->atomic(function () use ($projectId, $number, $title, $type, $status, $body, $extra, $priority, $waitsOn): bool {
       $project = $this->unit->em->find(Project::class, $projectId, LockMode::PESSIMISTIC_WRITE);
       if ($project === NULL || $project->removedAt !== NULL) {
         throw CockpitError::notFound('no such project.');
@@ -160,11 +165,108 @@ final class Tickets {
       $ticket->status = $status;
       $ticket->body = $body;
       $ticket->extra = $extra;
+      $ticket->priority = max(-999, min(999, $priority));
+      $ticket->waitsOn = array_slice($waitsOn, 0, 20);
       $ticket->createdBy = 'import';
       $project->nextNumber = max($project->nextNumber, $number + 1);
       $this->unit->em->persist($ticket);
       $this->log($ticket, NULL, 'created', NULL, $status, 'imported', 'import');
       return TRUE;
+    });
+  }
+
+  /**
+   * Brings a ticket the cockpit has up to what its file now says.
+   *
+   * For a project whose tickets are files and the cockpit a mirror of them:
+   * the file is the truth, so its state is set as it is and not through the
+   * table of moves, and no listener may refuse it. Only what differs
+   * changes. The log says, as `import`, a move from the state the ticket
+   * had to the file's and the words that were edited; a ticket that becomes
+   * done or goes back to the backlog lets go of its seat and its place in
+   * the queue, as a move does. Its comments, log, runs and diff are kept.
+   *
+   * @param int $projectId
+   *   The project.
+   * @param int $number
+   *   The ticket's number.
+   * @param string $title
+   *   The file's title.
+   * @param string $type
+   *   The file's type.
+   * @param string $status
+   *   The file's state.
+   * @param string $body
+   *   The file's text.
+   * @param int $priority
+   *   The file's place in the order, as the cockpit counts it: higher is
+   *   sooner. A place a person gave it in the queue gives way to it.
+   * @param list<string> $waitsOn
+   *   The ids of the tickets the file says it waits on, made sense of.
+   *
+   * @return list<string>|null
+   *   What changed, each in a word or two ([] for nothing), or NULL when the
+   *   project has no such ticket, or has it removed.
+   */
+  public function bringUpToDate(int $projectId, int $number, string $title, string $type, string $status, string $body, int $priority, array $waitsOn): ?array {
+    if (!in_array($status, self::STATES, TRUE)) {
+      throw CockpitError::invalid(sprintf('unknown state "%s": a ticket is %s.', $status, implode(', ', self::STATES)));
+    }
+    return $this->unit->atomic(function () use ($projectId, $number, $title, $type, $status, $body, $priority, $waitsOn): ?array {
+      $ticket = $this->locked('t.project = :project AND t.number = :number', [
+        'project' => $projectId,
+        'number' => $number,
+      ]);
+      if ($ticket === NULL) {
+        return NULL;
+      }
+      $changed = [];
+      $title = mb_substr(trim($title), 0, 255);
+      if ($title !== '' && $title !== $ticket->title) {
+        $ticket->title = $title;
+        $changed[] = 'title';
+      }
+      $type = strtolower(trim($type));
+      if (preg_match('/^[a-z0-9][a-z0-9_-]{0,31}$/', $type) === 1 && $type !== $ticket->type) {
+        $ticket->type = $type;
+        $changed[] = 'type';
+      }
+      if ($body !== $ticket->body) {
+        $ticket->body = $body;
+        $changed[] = 'body';
+      }
+      $priority = max(-999, min(999, $priority));
+      if ($priority !== $ticket->priority || $ticket->queueRank !== 0) {
+        $ticket->priority = $priority;
+        $ticket->queueRank = 0;
+        $changed[] = 'order';
+      }
+      $waitsOn = array_slice($waitsOn, 0, 20);
+      if ($waitsOn !== $ticket->waitsOn) {
+        $ticket->waitsOn = $waitsOn;
+        $changed[] = 'what it waits on';
+      }
+      $from = $ticket->status;
+      if ($changed === [] && $from === $status) {
+        return [];
+      }
+      $ticket->updatedAt = Time::now();
+      if ($changed !== []) {
+        $this->log($ticket, NULL, 'edited', NULL, NULL, implode(', ', $changed), 'import');
+        $this->unit->raise(new TicketChanged($ticket, NULL, 'edited', implode(', ', $changed)));
+      }
+      if ($from !== $status) {
+        $ticket->status = $status;
+        if ($status === 'done' || $status === 'backlog') {
+          $ticket->assignee = NULL;
+          $ticket->claimedAt = NULL;
+          $ticket->queueRank = 0;
+        }
+        $this->log($ticket, NULL, 'moved', $from, $status, 'as its file says', 'import');
+        $this->unit->raise(new TicketMoved($ticket, NULL, $from, $status, 'as its file says', FALSE));
+        $changed[] = 'state';
+      }
+      return $changed;
     });
   }
 

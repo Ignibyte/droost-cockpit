@@ -47,14 +47,23 @@ function save(ctx, run) {
 }
 
 /**
- * Appends one event to events.jsonl, the log a relay or a page could read.
+ * The schema of every event the workflow writes: droost's own run events,
+ * which a cockpit reads as it reads droost's.
+ */
+export const SCHEMA = 'droost.run-event/1';
+
+/**
+ * Appends one event to events.jsonl, the log the relay carries to a cockpit.
+ *
+ * An event's `seq` is its line's number in the log, so a line written before
+ * the schema changed still holds its place.
  */
 function emit(ctx, run, type, payload = {}) {
   const file = files(ctx).events;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const seq = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter((line) => line !== '').length + 1 : 1;
   fs.appendFileSync(file, `${JSON.stringify({
-    schema: 'droost-cockpit.workflow-event/1',
+    schema: SCHEMA,
     event_id: `evt-${crypto.randomBytes(8).toString('hex')}`,
     seq,
     run_id: run.run_id,
@@ -128,7 +137,16 @@ export function begin(ctx, ticketId, { allowDirty = false } = {}) {
   };
   moveTicket(ctx, ticket.id, 'in_progress');
   save(ctx, run);
-  emit(ctx, run, 'run.started', { mode: run.mode, phases, spec: run.spec, base_commit: run.base_commit });
+  // preset tells these runs from droost's on a cockpit's pages; enforcement
+  // off is droost's word for a run no hook holds.
+  emit(ctx, run, 'run.started', {
+    preset: 'cockpit-workflow',
+    mode: run.mode,
+    enforcement: 'off',
+    phases,
+    spec: run.spec,
+    base_commit: run.base_commit,
+  });
   emit(ctx, run, 'phase.began', { phase: run.current_phase });
   return run;
 }
@@ -193,13 +211,25 @@ function attempt(ctx, run, { say = () => {} } = {}) {
   };
   run.attempts.push(report);
   save(ctx, run);
-  emit(ctx, run, 'phase.attempted', {
-    phase,
-    attempt: report.attempt,
-    advance: report.advance,
-    gates: gates.map(({ gate, verdict, why }) => ({ gate, verdict, why })),
-  });
+  emit(ctx, run, 'phase.attempted', { phase, attempt: report.attempt, report: phaseReport(report) });
   return report;
+}
+
+/**
+ * An attempt as droost's phase report: each verdict is the gate's status
+ * and its reason the summary, and the tally counts the gates by status.
+ */
+function phaseReport(report) {
+  const tally = {};
+  for (const one of report.gates) {
+    tally[one.verdict] = (tally[one.verdict] ?? 0) + 1;
+  }
+  return {
+    phase: report.phase,
+    advance: report.advance,
+    tally,
+    gates: report.gates.map(({ gate, verdict, why }) => ({ gate, status: verdict, summary: why ?? '' })),
+  };
 }
 
 /**
@@ -267,7 +297,12 @@ function finish(ctx, run, outcome) {
   const paths = files(ctx);
   writeAtomic(path.join(paths.history, `${run.run_id}.json`), `${JSON.stringify(run, null, 2)}\n`);
   fs.rmSync(paths.run, { force: true });
-  emit(ctx, run, outcome === 'completed' ? 'run.completed' : 'run.reset', { outcome, notes });
+  if (outcome === 'completed') {
+    emit(ctx, run, 'run.completed', { outcome: { outcome, notes } });
+  }
+  else {
+    emit(ctx, run, 'run.reset', { archived_run_id: run.run_id, notes });
+  }
   return { outcome, run, notes };
 }
 

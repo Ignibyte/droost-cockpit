@@ -81,18 +81,18 @@ Left out, by name:
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | `ticket:import` brings in a folder of tickets in the workflow's shape (`open/` and `closed/`, a frontmatter of `title`, `status`, `ticket_number`, `type`, `priority`, `waits_on` and `created`): each ticket has its file's number, title, type, state and text, a title with a colon in it is kept whole, and a ticket under `closed/` is done. | |
-| AC-2 | A file's `priority` and `waits_on` come in as the cockpit's own and not as extra fields: the cockpit's queue for the project lists its ready tickets in the order `workflow next` gives them (the lower `priority` first, a file that names none counted as 100, then the lower number), and passes over one that waits on a ticket that is not done, saying which. A `waits_on` that names a ticket the folder does not have, or that would make two tickets wait on each other, is said on stderr and left out, and the rest of the import goes on. | |
-| AC-3 | Run with `--update`, `ticket:import` brings a ticket the cockpit already has up to its file: its title, type, text, state, order and what it waits on become the file's. The ticket's log says, as `import`, what changed; a change of state is there as a move from the state it had to the file's. The command says how many tickets it imported, how many it brought up to date and how many it left alone. | |
-| AC-4 | Without `--update`, a ticket the cockpit already has is left as it is, whatever its file says. With it, a ticket whose file says what the cockpit has gains no line in its log; a ticket the cockpit has and the folder does not is left as it is; and a ticket brought up to date keeps its comments, its log, its runs and its diff. | |
-| AC-5 | When an agent's seat of a project posts to `/work-items/v1/events` the events of a run as the workflow writes them, the ticket goes to in progress as the run starts and to review as it completes, and the project's Runs pages show the run with its ticket, its phase and its attempt. After an attempt in which a gate failed or did not run, the run's page names that gate under "Failing now" with its verdict and the workflow's reason, and a gate that passed or was skipped is not there; after the next attempt in which no gate blocks, nothing is failing. `phase.held` and `phase.approved` are listed among the run's events and change nothing else. A run that was given up shows as reset. | |
-| AC-6 | Every event the workflow writes to `workflow/state/events.jsonl` is a `droost.run-event/1`: `run.started` carries `preset` (`cockpit-workflow`), `mode`, `enforcement` (`off`), `phases`, `spec` and `base_commit`; `phase.attempted` carries `phase`, `attempt` and a `report` with `advance`, a `tally` and, for every gate, its `gate`, its `status` (the verdict) and its `summary` (the reason); `run.completed` carries an `outcome` that is an object; `run.reset` carries `archived_run_id`, the run's own id. `phase.held` and `phase.approved` are written in the same envelope. The events the cockpit's tests post for AC-5 are what the engine writes for the same steps, ids, times and the commit aside. | |
-| AC-7 | With `workflow/state/cockpit.env` naming a cockpit (`DROOST_COCKPIT_URL`) and a seat's token (`DROOST_COCKPIT_TOKEN`), each of `workflow run`, `gate`, `advance`, `approve` and `reset` ends by posting the events the cockpit has not yet taken to `<URL>/work-items/v1/events`, as `{"events": [...]}` with `Authorization: Bearer <token>`, in `seq` order, at most 100 events and 256 KiB of events a request. An answer of 2xx with whole numbers `accepted` and `duplicates` is the cockpit taking them: the next command does not send them again. | |
-| AC-8 | A cockpit that cannot be reached never fails or blocks a run. When it refuses the connection, does not answer in the time allowed, or answers anything but a 2xx with `accepted` and `duplicates` (a 401, a 500, or a redirect, which is not followed), the command does all it would have done with no cockpit named and exits with the same code. It says so in one line on stderr that names the cockpit's origin and how many events wait, sends nothing more in that command, and the events go with the next command that relays. | |
-| AC-9 | The token is read from `cockpit.env` and is written nowhere else: not in that line on stderr, not in what a command prints, not in `events.jsonl`, `run.json`, the history or the relay's own files. With no `cockpit.env`, or one that lacks the URL or the token, nothing is sent, the five commands say nothing of a cockpit, and no relay file is written. | |
-| AC-10 | `workflow relay` sends what waits and says how many events the cockpit took and how many still wait. It exits 0 when none waits, 1 when the cockpit did not take them, and 2 when no cockpit is named, saying where one is named. `workflow relay --all` sends the log again from its first event. | |
-| AC-11 | A line of the log that is not a `droost.run-event/1` (one written before this change, or one that does not parse) is never sent and does not hold back the events after it; `workflow relay` says how many such lines it passed over. An event that alone is over 256 KiB is sent as the contract's stand-in, its envelope whole and its payload `{"omitted_bytes": n}`, and stays whole in the log. | |
-| AC-12 | On the development cockpit, set up with the commands the README gives, the board of the project `droost-cockpit` shows this repository's tickets in their states, and its Runs page shows a run of this workflow with its phase, its attempts and a gate that failed. Judged by eyes: only a live cockpit and a browser show it. | |
+| AC-1 | `ticket:import` brings in a folder of tickets in the workflow's shape (`open/` and `closed/`, a frontmatter of `title`, `status`, `ticket_number`, `type`, `priority`, `waits_on` and `created`): each ticket has its file's number, title, type, state and text, a title with a colon in it is kept whole, and a ticket under `closed/` is done. | `droost-cockpit/tests/CliTest.php::testWorkflowTicketsAreImported` |
+| AC-2 | A file's `priority` and `waits_on` come in as the cockpit's own and not as extra fields: the cockpit's queue for the project lists its ready tickets in the order `workflow next` gives them (the lower `priority` first, a file that names none counted as 100, then the lower number), and passes over one that waits on a ticket that is not done, saying which. A `waits_on` that names a ticket the folder does not have, or that would make two tickets wait on each other, is said on stderr and left out, and the rest of the import goes on. | `droost-cockpit/tests/CliTest.php::testWorkflowTicketsAreQueuedInTheWorkflowsOrder` |
+| AC-3 | Run with `--update`, `ticket:import` brings a ticket the cockpit already has up to its file: its title, type, text, state, order and what it waits on become the file's. The ticket's log says, as `import`, what changed; a change of state is there as a move from the state it had to the file's. The command says how many tickets it imported, how many it brought up to date and how many it left alone. | `droost-cockpit/tests/CliTest.php::testWorkflowTicketsAreBroughtUpToDate` |
+| AC-4 | Without `--update`, a ticket the cockpit already has is left as it is, whatever its file says. With it, a ticket whose file says what the cockpit has gains no line in its log; a ticket the cockpit has and the folder does not is left as it is; and a ticket brought up to date keeps its comments, its log, its runs and its diff. | `droost-cockpit/tests/CliTest.php::testWorkflowTicketsAreBroughtUpToDate` |
+| AC-5 | When an agent's seat of a project posts to `/work-items/v1/events` the events of a run as the workflow writes them, the ticket goes to in progress as the run starts and to review as it completes, and the project's Runs pages show the run with its ticket, its phase and its attempt. After an attempt in which a gate failed or did not run, the run's page names that gate under "Failing now" with its verdict and the workflow's reason, and a gate that passed or was skipped is not there; after the next attempt in which no gate blocks, nothing is failing. `phase.held` and `phase.approved` are listed among the run's events and change nothing else. A run that was given up shows as reset. | `droost-cockpit/tests/WorkflowRunTest.php::testWorkflowRunShowsOnTheRunsPages` |
+| AC-6 | Every event the workflow writes to `workflow/state/events.jsonl` is a `droost.run-event/1`: `run.started` carries `preset` (`cockpit-workflow`), `mode`, `enforcement` (`off`), `phases`, `spec` and `base_commit`; `phase.attempted` carries `phase`, `attempt` and a `report` with `advance`, a `tally` and, for every gate, its `gate`, its `status` (the verdict) and its `summary` (the reason); `run.completed` carries an `outcome` that is an object; `run.reset` carries `archived_run_id`, the run's own id. `phase.held` and `phase.approved` are written in the same envelope. The events the cockpit's tests post for AC-5 are what the engine writes for the same steps, ids, times and the commit aside. | `workflow/test/events.test.mjs::every event the workflow writes is a droost.run-event/1`, `workflow/test/events.test.mjs::the events the cockpit's tests post are the ones the engine writes` |
+| AC-7 | With `workflow/state/cockpit.env` naming a cockpit (`DROOST_COCKPIT_URL`) and a seat's token (`DROOST_COCKPIT_TOKEN`), each of `workflow run`, `gate`, `advance`, `approve` and `reset` ends by posting the events the cockpit has not yet taken to `<URL>/work-items/v1/events`, as `{"events": [...]}` with `Authorization: Bearer <token>`, in `seq` order, at most 100 events and 256 KiB of events a request. An answer of 2xx with whole numbers `accepted` and `duplicates` is the cockpit taking them: the next command does not send them again. | `workflow/test/relay.test.mjs::each of run, gate, advance, approve and reset ends by posting`, `workflow/test/relay.test.mjs::a request carries at most 100 events and 256 KiB` |
+| AC-8 | A cockpit that cannot be reached never fails or blocks a run. When it refuses the connection, does not answer in the time allowed, or answers anything but a 2xx with `accepted` and `duplicates` (a 401, a 500, or a redirect, which is not followed), the command does all it would have done with no cockpit named and exits with the same code. It says so in one line on stderr that names the cockpit's origin and how many events wait, sends nothing more in that command, and the events go with the next command that relays. | `workflow/test/relay.test.mjs::a cockpit that does not take the events never fails or blocks a run` |
+| AC-9 | The token is read from `cockpit.env` and is written nowhere else: not in that line on stderr, not in what a command prints, not in `events.jsonl`, `run.json`, the history or the relay's own files. With no `cockpit.env`, or one that lacks the URL or the token, nothing is sent, the five commands say nothing of a cockpit, and no relay file is written. | `workflow/test/relay.test.mjs::the token is written nowhere but cockpit.env` |
+| AC-10 | `workflow relay` sends what waits and says how many events the cockpit took and how many still wait. It exits 0 when none waits, 1 when the cockpit did not take them, and 2 when no cockpit is named, saying where one is named. `workflow relay --all` sends the log again from its first event. | `workflow/test/relay.test.mjs::workflow relay says what the cockpit took and what waits` |
+| AC-11 | A line of the log that is not a `droost.run-event/1` (one written before this change, or one that does not parse) is never sent and does not hold back the events after it; `workflow relay` says how many such lines it passed over. An event that alone is over 256 KiB is sent as the contract's stand-in, its envelope whole and its payload `{"omitted_bytes": n}`, and stays whole in the log. | `workflow/test/relay.test.mjs::a line that is not a droost run event is passed over` |
+| AC-12 | On the development cockpit, set up with the commands the README gives, the board of the project `droost-cockpit` shows this repository's tickets in their states, and its Runs page shows a run of this workflow with its phase, its attempts and a gate that failed. Judged by eyes: only a live cockpit and a browser show it. | manual — only a live cockpit and a browser show it; seen 2026-12-15 on https://droost-cockpit.ddev.site: the board of droost-cockpit with 31 tickets in their states, and run-e1bd14df3f92 at test, attempt 1, failing criteria_verified |
 
 ## Test plan
 
@@ -319,3 +319,92 @@ planning (other plans were being written in this checkout); run them at
 test, for AC-12. Node here reaches `https://droost-cockpit.ddev.site`; on a
 machine whose Node does not trust ddev's certificate,
 `http://droost-cockpit.ddev.site` answers too.
+
+## Realized
+
+**Why, where the diff does not say.**
+
+- The run was driven by the code it changed. `run.json` kept its shape, so
+  the open run was read and advanced by the new engine without a step. Its
+  log holds 150 lines of the older schema (the runs before it, and this
+  run's plan and the start of code); from seq 151, code's first attempt,
+  every line is `droost.run-event/1`. The relay passes the older lines over
+  (AC-11), so on the cockpit this run begins at that attempt, with no
+  `run.started`: the cockpit makes the run from its first event, and the
+  ticket came in as in progress from its file.
+- An event's `seq` is its line's number, as the engine already wrote it,
+  and `relay-cursor` holds the last line dealt with. A line that does not
+  parse has no `seq` of its own; the line number gives it a place, so it is
+  passed over once and never holds back what follows.
+- The import is one pass, not the two the Approach named. A file's
+  `waits_on` is made sense of over the whole folder first (a ticket the
+  folder lacks, and any wait that would close a circle, longer ones too, is
+  said on stderr and left out), and a ticket may then name one brought in
+  later in the same import, since `waits_on` is a list of ids. Without
+  `--update` the command says what it always said, so droost's shape reads
+  as before; with it, it counts imported, brought up to date and left alone.
+- `--update` also takes back a place a person gave a ticket in the queue
+  (`queue_rank`), logged as `order`: otherwise the cockpit's order would not
+  be the file's. The text logged for a change of words names the fields
+  (`title, body, order, what it waits on`); a change of state is a `moved`
+  line from and to, with the actor `import`. It raises `TicketChanged` and
+  `TicketMoved` with no actor, so pages and listeners hear of it, and asks
+  no `TicketMoving`.
+- Since TICKET-3 a project is seen by its members and every admin. `chad`
+  is an admin, so the README's commands need no `member:add`; the README
+  says how anyone else is let in.
+- `main()` takes `err` (the refusals and the relay's line) and
+  `relayTimeout`, so the tests read the command's own stderr and give a
+  cockpit that holds its socket 0.3 seconds. The relay runs after the five
+  commands whatever they answered, a refusal included, and never changes
+  the exit code.
+- Under ddev on macOS the token file `setup` writes in the container took a
+  moment to reach the host (mutagen); the README says so.
+
+**What was built, and where.**
+
+- `workflow/lib/engine.mjs`: `SCHEMA`, droost's payloads for `run.started`,
+  `phase.attempted` (`phaseReport()`), `run.completed`, `run.reset`.
+- `workflow/lib/relay.mjs` (new): `cockpit()` reads `cockpit.env`,
+  `relay()` posts batches of at most 100 events and 256 KiB with
+  `redirect: 'manual'` and a 5 second limit, keeps `relay-cursor` and
+  `relay-error`, sends the contract's stand-in for an event over 256 KiB.
+- `workflow/lib/cli.mjs`: the relay after `run`, `gate`, `advance`,
+  `approve`, `reset`; `workflow relay [--all]` (exit 0, 1, 2); the help.
+- `droost-cockpit/src/Cli/MarkdownTicket.php`: `priority` and `waits_on`.
+- `droost-cockpit/src/Cli/TicketImport.php`: the folder's waits, the
+  priority (100 less the file's), `--update`, the counts.
+- `droost-cockpit/src/Domain/Tickets.php`: `import()` takes the priority
+  and waits; `bringUpToDate()`.
+- `droost-cockpit/src/Command/TicketImportCommand.php`: `--update`.
+- `commands/host/cockpit`: `ticket:import` passes what follows the folder
+  on, so `ddev cockpit ticket:import --update` works (no suite covers it;
+  `bash -n` passes).
+- Tests: `workflow/test/events.test.mjs`, `workflow/test/relay.test.mjs`,
+  `workflow/test/support.mjs` (`twoRuns()`, `constant()`, `standIn()`);
+  `droost-cockpit/tests/WorkflowRunTest.php`, three tests in `CliTest`, the
+  fixtures `tests/fixtures/workflow-run.jsonl` (written from `twoRuns()`;
+  the workflow's test fails if the engine and it differ) and
+  `tests/fixtures/workflow-tickets/`.
+- Filed: TICKET-32 (a plan's hold on the Questions page) and TICKET-33 (the
+  workflow brings the cockpit up to date after a move), the two follow-ups
+  named in the Summary.
+- The development cockpit holds the project `droost-cockpit`, its seat
+  `droost-cockpit-agent`, the repository's 33 tickets and this run's events,
+  set up with the README's commands; `workflow/state/cockpit.env` names it.
+  This is the state the spec asks for, and it was left in place.
+
+**How to check it.**
+
+```bash
+node --test workflow/test/
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter "WorkflowRunTest|testWorkflowTickets"'
+workflow/bin/workflow relay        # took n event(s); 0 wait
+```
+
+Then, signed in as `chad` at `https://droost-cockpit.ddev.site`, the board
+of Droost Cockpit (`/p/droost-cockpit/tickets`) shows the tickets in their
+files' states and order, and its Runs page shows `run-e1bd14df3f92` with its
+phase, its attempts, and test's first attempt failing `criteria_verified`.
+To take it all out of the development cockpit: remove the project on its
+About page, and delete `workflow/state/cockpit.env`.

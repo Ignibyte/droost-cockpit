@@ -8,6 +8,7 @@ use Droost\Cockpit\Cli\CommandLine;
 use Droost\Cockpit\Domain\OAuthError;
 use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\User;
+use Droost\Cockpit\Extension\ReadinessFinding;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -471,6 +472,168 @@ final class CliTest extends CockpitTestCase {
     self::assertSame('TICKET-8', $this->cockpit->tickets->create($project, 'The next one', 'feature')['id']);
     self::assertStringContainsString('TICKET-7', $this->cockpit(['ticket:list', 'demo', '--status=ready'])['out']);
     self::assertStringNotContainsString('TICKET-1 ', $this->cockpit(['ticket:list', 'demo', '--status=ready'])['out']);
+  }
+
+  /**
+   * The workflow's tickets come in with their number, title, type and state.
+   */
+  public function testWorkflowTicketsAreImported(): void {
+    $project = $this->project();
+
+    $imported = $this->cockpit(['ticket:import', 'demo', __DIR__ . '/fixtures/workflow-tickets']);
+
+    self::assertSame(0, $imported['exit']);
+    self::assertSame("demo: 9 ticket(s) imported, 0 left alone.\n", $imported['out']);
+    $tickets = array_column($this->cockpit->tickets->list($project, NULL, NULL, NULL, 100), NULL, 'id');
+    ksort($tickets, SORT_NATURAL);
+    self::assertSame(range(1, 9), array_column($tickets, 'number'));
+    self::assertSame(
+      ['ready', 'ready', 'ready', 'ready', 'review', 'backlog', 'backlog', 'backlog', 'done'],
+      array_column($tickets, 'status'),
+      'each in its file\'s state, and the one under closed/ done',
+    );
+    self::assertSame('The board shows the files: states, order and waits', self::dig($tickets, 'TICKET-1', 'title'), 'a title with a colon in it is whole');
+    self::assertSame(['chore', 'bug'], self::pick(array_column($tickets, 'type', 'id'), 'TICKET-4', 'TICKET-9'));
+    self::assertSame("# TICKET-3: A run is relayed\n\n## Summary\n\nEvery run of the workflow reaches the cockpit.\n", self::dig($tickets, 'TICKET-3', 'body'));
+    self::assertSame(['created' => '2026-12-14'], self::dig($tickets, 'TICKET-4', 'extra'), 'priority and waits_on are not extra fields');
+    self::assertSame('TICKET-10', $this->cockpit->tickets->create($project, 'The next one', 'feature')['id']);
+  }
+
+  /**
+   * A file's priority and waits_on are the cockpit's own, as the workflow's.
+   *
+   * The queue is in the order `workflow next` gives, and waits as it does.
+   */
+  public function testWorkflowTicketsAreQueuedInTheWorkflowsOrder(): void {
+    $project = $this->project();
+
+    $imported = $this->cockpit(['ticket:import', 'demo', __DIR__ . '/fixtures/workflow-tickets']);
+
+    self::assertSame("demo: 9 ticket(s) imported, 0 left alone.\n", $imported['out'], 'the rest of the import goes on');
+    self::assertStringContainsString('TICKET-6 waits on TICKET-99, which the folder does not have: left out.', $imported['err']);
+    self::assertStringContainsString('TICKET-8 waits on TICKET-7, which waits on TICKET-8 already: left out, so the two do not wait on each other.', $imported['err']);
+    $tickets = array_column($this->cockpit->tickets->list($project, NULL, NULL, NULL, 100), NULL, 'id');
+    self::assertSame(
+      [['TICKET-9'], [], ['TICKET-5'], [], ['TICKET-8'], []],
+      self::pick(array_column($tickets, 'waits_on', 'id'), 'TICKET-2', 'TICKET-3', 'TICKET-4', 'TICKET-6', 'TICKET-7', 'TICKET-8'),
+    );
+    $priorities = array_column($tickets, 'priority', 'id');
+    self::assertSame([50, 0, 90], self::pick($priorities, 'TICKET-1', 'TICKET-2', 'TICKET-4'), '100 less the file\'s, and 0 for none');
+
+    // As `workflow next` orders them: the lower priority first (none is 100),
+    // then the lower number; one that waits on a ticket not done is passed
+    // over, and the next is the first that may start.
+    $look = $this->cockpit->queue->look($this->cockpit->projects->entity($project));
+    $said = [];
+    foreach ($look['queue'] as $row) {
+      $missing = array_filter($row['findings'], static fn (ReadinessFinding $f): bool => !$f->passes);
+      $said[$row['ticket']->key] = ($row['passes'] ? 'may start' : 'not yet') . ': ' . implode(' ', array_map(static fn (ReadinessFinding $f): string => $f->text, $missing));
+    }
+    self::assertSame(['TICKET-4', 'TICKET-1', 'TICKET-3', 'TICKET-2'], array_keys($said));
+    self::assertSame('not yet: It waits on TICKET-5 (review).', $said['TICKET-4']);
+    self::assertSame(['may start: ', 'may start: ', 'may start: '], self::pick($said, 'TICKET-1', 'TICKET-3', 'TICKET-2'));
+    self::assertSame('TICKET-1', $look['next']);
+  }
+
+  /**
+   * With --update a ticket the cockpit has is brought up to its file.
+   *
+   * Without it, the ticket is left alone.
+   */
+  public function testWorkflowTicketsAreBroughtUpToDate(): void {
+    $project = $this->project();
+    $dir = sys_get_temp_dir() . '/workflow-tickets-' . bin2hex(random_bytes(4));
+    $operator = new Operator();
+    try {
+      foreach (['open', 'closed'] as $part) {
+        mkdir($dir . '/' . $part, 0700, TRUE);
+        foreach (glob(__DIR__ . '/fixtures/workflow-tickets/' . $part . '/*.md') ?: [] as $file) {
+          copy($file, $dir . '/' . $part . '/' . basename($file));
+        }
+      }
+      $this->cockpit(['ticket:import', 'demo', $dir]);
+      // What the cockpit has of its own on a ticket: a comment, a diff, a run.
+      $this->cockpit->tickets->comment($project, 'TICKET-3', 'Read the relay first.', $operator);
+      $this->cockpit->tickets->putDiff($project, 'TICKET-3', "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n", 'base', 'head', $operator);
+      $this->cockpit->runs->ingest($project, $this->agent($project), [self::event(1, 'phase.began', ['phase' => 'plan'], 'run-000000000003', 'TICKET-3')]);
+      $logOf = fn (string $key): array => $this->cockpit->tickets->history($project, $key);
+      $before = [
+        'TICKET-1' => $logOf('TICKET-1'),
+        'TICKET-3' => $logOf('TICKET-3'),
+        'TICKET-6' => $this->cockpit->tickets->get($project, 'TICKET-6'),
+      ];
+
+      // The files move on: TICKET-3 is reworded, reordered, waits on TICKET-9
+      // and is in review (a move the cockpit's table has no step for from
+      // ready); TICKET-5 is done; TICKET-6's file is gone; TICKET-10 is new.
+      $three = $dir . '/open/TICKET-3-a-run-is-relayed.md';
+      file_put_contents($three, str_replace(
+        ['title: A run is relayed', 'status: ready', 'priority: 50', 'Every run of the workflow reaches the cockpit.'],
+        [
+          "title: A run is relayed: as it happens\nwaits_on: TICKET-9",
+          'status: review',
+          'priority: 5',
+          'Every run reaches the cockpit as it happens.',
+        ],
+        (string) file_get_contents($three),
+      ));
+      $five = (string) file_get_contents($dir . '/open/TICKET-5-in-review.md');
+      unlink($dir . '/open/TICKET-5-in-review.md');
+      file_put_contents($dir . '/closed/TICKET-5-in-review.md', str_replace('status: review', 'status: done', $five));
+      unlink($dir . '/open/TICKET-6-waits-on-one-not-here.md');
+      file_put_contents($dir . '/open/TICKET-10-new.md', "---\ntitle: New\nstatus: backlog\nticket_number: 10\ntype: feature\n---\n\nA new ticket with words in it.\n");
+
+      $plain = $this->cockpit(['ticket:import', 'demo', $dir]);
+      self::assertSame("demo: 1 ticket(s) imported, 8 left alone.\n", $plain['out']);
+      self::assertSame(['A run is relayed', 'ready'], self::pick($this->cockpit->tickets->get($project, 'TICKET-3'), 'title', 'status'), 'without --update, left as it is');
+      self::assertSame($before['TICKET-3'], $logOf('TICKET-3'));
+
+      $updated = $this->cockpit(['ticket:import', 'demo', $dir, '--update']);
+      self::assertSame(0, $updated['exit']);
+      self::assertSame("demo: 0 ticket(s) imported, 2 brought up to date, 7 left alone.\n", $updated['out']);
+
+      $three = $this->cockpit->tickets->get($project, 'TICKET-3');
+      self::assertSame(
+        [
+          'A run is relayed: as it happens',
+          'review',
+          95,
+          ['TICKET-9'],
+          "# TICKET-3: A run is relayed\n\n## Summary\n\nEvery run reaches the cockpit as it happens.\n",
+        ],
+        self::pick($three, 'title', 'status', 'priority', 'waits_on', 'body'),
+      );
+      $added = array_slice($logOf('TICKET-3'), count($before['TICKET-3']));
+      self::assertSame([
+        ['actor' => 'import', 'kind' => 'edited', 'text' => 'title, body, order, what it waits on'],
+        ['actor' => 'import', 'kind' => 'moved', 'from' => 'ready', 'to' => 'review', 'text' => 'as its file says'],
+      ], array_map(static fn (array $entry): array => array_diff_key($entry, ['at' => TRUE]), $added));
+      self::assertSame($before['TICKET-3'], array_slice($logOf('TICKET-3'), 0, count($before['TICKET-3'])), 'its log is kept');
+      self::assertContains('Read the relay first.', array_column($logOf('TICKET-3'), 'text'), 'its comment is kept');
+      self::assertNotNull($this->cockpit->tickets->diff($this->cockpit->tickets->entity($project, 'TICKET-3')), 'its diff is kept');
+      self::assertSame(['run-000000000003'], array_column($this->cockpit->runs->list($project, NULL, 'TICKET-3'), 'run_id'), 'its run is kept');
+
+      self::assertSame('done', $this->cockpit->tickets->get($project, 'TICKET-5')['status']);
+      self::assertSame($before['TICKET-1'], $logOf('TICKET-1'), 'a ticket whose file says what the cockpit has gains no line');
+      self::assertSame($before['TICKET-6'], $this->cockpit->tickets->get($project, 'TICKET-6'), 'one the folder no longer has is left as it is');
+
+      // A place a person gave in the queue gives way to the file's order.
+      $this->cockpit->tickets->place($project, 'TICKET-2', 'top', $this->manager());
+      self::assertSame('TICKET-2', $this->cockpit->queue->look($this->cockpit->projects->entity($project))['queue'][0]['ticket']->key);
+      $again = $this->cockpit(['ticket:import', 'demo', $dir, '--update']);
+      self::assertStringContainsString('brought up to date', $again['out']);
+      self::assertSame(['TICKET-4', 'TICKET-1', 'TICKET-2'], array_map(static fn (array $row): string => $row['ticket']->key, $this->cockpit->queue->look($this->cockpit->projects->entity($project))['queue']));
+      $two = $logOf('TICKET-2');
+      self::assertSame('order', end($two)['text'] ?? NULL);
+    }
+    finally {
+      foreach (glob($dir . '/*/*.md') ?: [] as $file) {
+        unlink($file);
+      }
+      foreach (['open', 'closed', ''] as $part) {
+        @rmdir($dir . '/' . $part);
+      }
+    }
   }
 
   /**

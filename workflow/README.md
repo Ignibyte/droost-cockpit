@@ -40,10 +40,15 @@ workflow/bin/workflow approve                   the person's yes to a held phase
 workflow/bin/workflow status                    where the run is
 workflow/bin/workflow report                    each phase, each gate's verdict and why
 workflow/bin/workflow reset --force             give the run up
+workflow/bin/workflow relay [--all]             send a cockpit the events it has not taken
 ```
 
 It exits 0 when it did what was asked, 1 when a gate blocks, and 2 when it
-refuses (and says why).
+refuses (and says why). `workflow relay` exits 0 when no event waits, 1
+when the cockpit did not take them, and 2 when no cockpit is named; it says
+how many events the cockpit took, how many still wait, and how many lines
+of the log it passed over. `--all` sends the log again from its first
+event.
 
 ## Tickets
 
@@ -64,6 +69,18 @@ completes leaves its ticket in review. The workflow moves a ticket to
 `workflow next` reads the tickets as a queue: the ready ones in order, one
 that waits on unfinished work passed over, and one line that says what
 starts next or why nothing does.
+
+The files are the truth, and a cockpit is a mirror of them. The workflow
+never asks a cockpit what is next, and works from a plain checkout with no
+cockpit running. What a run does to a ticket (in progress, review) reaches
+the cockpit with the run's events. What a person does in the files (ready,
+done, a new ticket, new words) reaches it when
+`cockpit ticket:import <project> workflow/tickets --update` is run at the
+cockpit's command line; until then its board is behind. A run given up
+leaves its ticket in progress there until that command, or the next run.
+What a person does to these tickets in the cockpit is not read back, and
+the next `--update` puts the file's state and words back. The README's
+Develop section has the commands that set the development cockpit up.
 
 ## The spec
 
@@ -179,10 +196,44 @@ State is in `workflow/state/`, which git ignores:
 | File | What it is |
 |---|---|
 | `run.json` | the open run: its ticket, the commit it began at, each phase's state, every attempt with each gate's verdict. Written through a temporary file and a rename. One that does not parse is never replaced. |
-| `events.jsonl` | every change, one JSON event per line, in the envelope of droost's run events (`seq`, `run_id`, `work_item_id`, `at`, `type`, `payload`) under its own schema name, `droost-cockpit.workflow-event/1` |
+| `events.jsonl` | every change, one JSON event per line: droost's own run events, `droost.run-event/1` (`schema`, `event_id`, `seq`, `run_id`, `work_item_id`, `at`, `type`, `payload`). An event's `seq` is its line's number. |
 | `history/<run>.json` | each run that ended, completed or given up |
+| `cockpit.env` | a person's, not the workflow's: `DROOST_COCKPIT_URL=` the cockpit to relay to and `DROOST_COCKPIT_TOKEN=` an agent seat's token, as `cockpit setup --env-file` writes it. With no such file, or one that lacks either line, nothing is sent and nothing is said of a cockpit. |
+| `relay-cursor` | the last line of the log the cockpit took or the relay passed over |
+| `relay-error` | the last time the cockpit did not take the events, one line; gone after a delivery |
 
 One run per checkout.
+
+| Event | When | Payload |
+|---|---|---|
+| `run.started` | a run begins | `preset` (`cockpit-workflow`), `mode`, `enforcement` (`off`: no hook holds the run), `phases`, `spec`, `base_commit` |
+| `phase.began`, `phase.ended` | a phase becomes current, or is left | `phase` |
+| `phase.attempted` | a phase's gates ran | `phase`, `attempt`, `report`: `phase`, `advance`, `tally` (the gates counted by status) and `gates`, each `gate`, `status` (`passed`, `failed`, `did_not_run`, `skipped`) and `summary` (the reason) |
+| `phase.held` | a phase passed and waits on the person's yes | `phase` |
+| `phase.approved` | the person said yes | `phase`, `by`, `at` |
+| `run.completed` | the last phase passed | `outcome`: `outcome` (`completed`) and `notes` |
+| `run.reset` | the run was given up | `archived_run_id` (the run's own id), `notes` |
+
+Lines written before the workflow wrote droost's schema keep their
+`droost-cockpit.workflow-event/1`; they are never relayed, and they hold
+their places, so the events after them are numbered on.
+
+### Relaying to a cockpit
+
+When `cockpit.env` names a cockpit, each of `run`, `gate`, `advance`,
+`approve` and `reset` ends by posting the events the cockpit has not taken
+to `<URL>/work-items/v1/events` with the seat's token, in `seq` order, at
+most 100 events and 256 KiB of events a request, as the contract in
+`docs/cockpit-provider-api.md` asks. A 2xx answer with `accepted` and
+`duplicates` moves the cursor; the cockpit keeps each event once, so a
+batch sent again counts once. Anything else (no connection, no answer in
+5 seconds, a 401, a 500, a redirect, which is not followed) stops the relay
+for that command with one line on stderr that names the cockpit and how
+many events wait; the command does all it would have done and exits as it
+would have, and the events go with the next command that relays. A line
+that is not a `droost.run-event/1` is passed over, and an event over
+256 KiB goes as the contract's stand-in, its payload `{"omitted_bytes": n}`.
+The token is read from `cockpit.env` and written nowhere else.
 
 ## The levers
 
