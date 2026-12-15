@@ -56,13 +56,13 @@ for runs that have ended.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | Given the live run's recorded attempt (phpcs and phpstan `error-tool-missing`, house_rules `passed`, eslint, stylelint, prettier, phpunit, mutation and coverage `off`), the run's failing gates are phpcs and phpstan only, each with its verdict and summary, and the run's page's "Failing now" names those two and no other gate | |
-| AC-2 | That attempt's line in the run's events, on the run's page and in the `runs` tool, reads `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` | |
-| AC-3 | Of droost's verdicts, a gate that is `failed`, `error-tool-missing` or `error-tool-failed` is named as failing, and one that is `passed` (labelled or not), `off`, `waived`, `reported` or `skipped-no-site` is not; of the workflow's, `failed` and `did_not_run` are named and `passed` and `skipped` are not | |
-| AC-4 | A gate whose verdict is none of those ten words is named as failing, with its own word as its status | |
-| AC-5 | An attempt in which no gate is failing reads `every gate passed` only when every gate's verdict is `passed` and none is labelled; otherwise it reads `no gate failed;` and the counts, as in `code, attempt 2: no gate failed; 2 passed, 1 skipped`. The counts come in this order: passed, passed measuring nothing (a labelled pass), reported, waived, skipped, skipped-no-site, off | |
-| AC-6 | An attempt whose report holds no gate reads `no gates` after its phase and attempt, as in `plan, attempt 1: no gates` | |
-| AC-7 | A running run whose latest attempt has only gates that are off, waived, reported or passed shows no failing badge on the Runs list or the Dashboard, has an empty `failing` in the `runs` tool and the seat's overview, and at its third such attempt the seat's health does not say "Gates keep failing" | |
+| AC-1 | Given the live run's recorded attempt (phpcs and phpstan `error-tool-missing`, house_rules `passed`, eslint, stylelint, prettier, phpunit, mutation and coverage `off`), the run's failing gates are phpcs and phpstan only, each with its verdict and summary, and the run's page's "Failing now" names those two and no other gate | `droost-cockpit/tests/RunsTest.php::testTheLiveRunsAttemptFailsOnlyTheGatesThatCouldNotRun` |
+| AC-2 | That attempt's line in the run's events, on the run's page and in the `runs` tool, reads `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` | `droost-cockpit/tests/RunsTest.php::testTheLiveRunsAttemptFailsOnlyTheGatesThatCouldNotRun` |
+| AC-3 | Of droost's verdicts, a gate that is `failed`, `error-tool-missing` or `error-tool-failed` is named as failing, and one that is `passed` (labelled or not), `off`, `waived`, `reported` or `skipped-no-site` is not; of the workflow's, `failed` and `did_not_run` are named and `passed` and `skipped` are not | `droost-cockpit/tests/RunsTest.php::testOnlyTheVerdictsThatStopThePhaseAreFailing` |
+| AC-4 | A gate whose verdict is none of those ten words is named as failing, with its own word as its status | `droost-cockpit/tests/RunsTest.php::testAnUnknownVerdictIsFailing` |
+| AC-5 | An attempt in which no gate is failing reads `every gate passed` only when every gate's verdict is `passed` and none is labelled; otherwise it reads `no gate failed;` and the counts, as in `code, attempt 2: no gate failed; 2 passed, 1 skipped`. The counts come in this order: passed, passed measuring nothing (a labelled pass), reported, waived, skipped, skipped-no-site, off | `droost-cockpit/tests/RunsTest.php::testAnAttemptsLineCountsTheGatesThatDidNotFail`, `droost-cockpit/tests/RunsTest.php::testRunShowsTheGatesFailingNow` |
+| AC-6 | An attempt whose report holds no gate reads `no gates` after its phase and attempt, as in `plan, attempt 1: no gates` | `droost-cockpit/tests/RunsTest.php::testAnAttemptsLineCountsTheGatesThatDidNotFail` |
+| AC-7 | A running run whose latest attempt has only gates that are off, waived, reported or passed shows no failing badge on the Runs list or the Dashboard, has an empty `failing` in the `runs` tool and the seat's overview, and at its third such attempt the seat's health does not say "Gates keep failing" | `droost-cockpit/tests/RunsTest.php::testRunWhoseGatesDidNotFailShowsAsFailingNowhere` |
 
 ## Test plan
 
@@ -144,3 +144,50 @@ for runs that have ended.
   part under the project.
 - Relies on TICKET-12 for the workflow writing `droost.run-event/1` and on
   TICKET-1's record of the live run; nothing from TICKET-35 or TICKET-36.
+
+## Realized
+
+**Why.** A gate is failing when its verdict is not on `Runs::NOT_FAILING`
+(`passed`, `reported`, `waived`, `skipped`, `skipped-no-site`, `off`), so a
+verdict the cockpit does not know is named, with its word, as the owner
+chose. A gate row with no status is still left out, and counted nowhere. The
+spec named only the second line of `testRunShowsTheGatesFailingNow` as
+changing; its first line changes too, to `code, attempt 1: failing phpunit;
+1 passed, 1 skipped`, since AC-2's form (the failing names, then the counts)
+holds for every attempt with a failing gate. `RunsCheck` speaks from its
+`ATTEMPTS` (4) attempts, not from a third, so AC-7's test reads the seat's
+health at the third attempt, at the fourth and at the fifth, after four
+attempts that failed a gate and did make it speak, so that the test would
+fail if the old rule came back.
+
+**What.**
+
+- `droost-cockpit/src/Domain/Runs.php`: `NOT_FAILING`; `failing()` names
+  every gate whose status is not on it; `outcome()` makes the attempt's
+  line: the failing names, then the counts in AC-5's order, `every gate
+  passed` only when every gate passed unlabelled, `no gates` for none.
+  Nothing else changed: the pages, `RunsCheck`, the overview and the tools
+  read `Run::$failing` or `Runs::line()`.
+- `droost-cockpit/tests/fixtures/droost-attempt.json`: the live run's
+  `phase.attempted` at code, attempt 1 (`run-72cb055f19f8`), with each
+  gate's gate, status, summary and labelled, and the owner's machine's path
+  cut from the summaries.
+- `droost-cockpit/tests/RunsTest.php`: five new tests, and the changed
+  lines of `testRunShowsTheGatesFailingNow`.
+- `README.md`'s Runs row and a dated decision in `docs/design.md`.
+
+**How to check it.**
+
+```bash
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter RunsTest'
+```
+
+On `https://droost-cockpit.ddev.site`, the `droost-cockpit` project's run of
+this ticket (`run-17fe78fb3500`) reads `test, attempt 1: failing
+criteria_verified; 5 passed, 2 skipped`: the workflow's skipped gates are
+counted, not failing. The live attempt posted to a run of harbour showed
+"Failing now" with phpcs and phpstan only, the line `code, attempt 1:
+failing phpcs, phpstan; 1 passed, 6 off`, two badges on the Runs list and "2
+failing" on the Dashboard; a second attempt with every gate off, waived or
+passed showed no "Failing now", no badge and `no gate failed; 1 passed, 1
+waived, 7 off`. That run was removed after.

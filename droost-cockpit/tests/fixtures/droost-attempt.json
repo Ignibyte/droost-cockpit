@@ -1,0 +1,77 @@
+{
+  "phase": "code",
+  "attempt": 1,
+  "outcome": "failed",
+  "blocked": [],
+  "report": {
+    "phase": "code",
+    "advance": false,
+    "tally": {
+      "passed": 1,
+      "labelled": 0,
+      "failed": 0,
+      "reported": 0,
+      "skipped-no-site": 0,
+      "error-tool-missing": 2,
+      "error-tool-failed": 0,
+      "off": 6,
+      "waived": 0
+    },
+    "gates": [
+      {
+        "gate": "phpcs",
+        "status": "error-tool-missing",
+        "summary": "could not run: vendor/bin/phpcs -q --report=json --standard=Drupal --extensions=php,module,install,inc,theme,profile,engine --ignore=*/node_modules/*,*/vendor/*,*/.claude/*,*/droost/droost-workflow/*,*/droost/baseline/*,*/.droost-workflow/* web/modules/custom/dev_noindex/src/EventSubscriber/NoIndexSubscriber.php web/modules/custom/dev_noindex/tests/src/Kernel/NoIndexHeaderTest.php — ticket scope: 2 file(s) this run changed, not the whole configured set",
+        "labelled": false
+      },
+      {
+        "gate": "phpstan",
+        "status": "error-tool-missing",
+        "summary": "could not run: vendor/bin/phpstan analyse --no-progress --error-format=json --level=1 --memory-limit=1G web/modules/custom/dev_noindex/src/EventSubscriber/NoIndexSubscriber.php web/modules/custom/dev_noindex/tests/src/Kernel/NoIndexHeaderTest.php — ticket scope: 2 file(s) this run changed, not the whole configured set",
+        "labelled": false
+      },
+      {
+        "gate": "eslint",
+        "status": "off",
+        "summary": "off — by preset low",
+        "labelled": false
+      },
+      {
+        "gate": "stylelint",
+        "status": "off",
+        "summary": "off — by preset low",
+        "labelled": false
+      },
+      {
+        "gate": "prettier",
+        "status": "off",
+        "summary": "off — by preset low",
+        "labelled": false
+      },
+      {
+        "gate": "phpunit",
+        "status": "off",
+        "summary": "off — by preset low",
+        "labelled": false
+      },
+      {
+        "gate": "mutation",
+        "status": "off",
+        "summary": "off — by preset low",
+        "labelled": false
+      },
+      {
+        "gate": "coverage",
+        "status": "off",
+        "summary": "off — by preset low",
+        "labelled": false
+      },
+      {
+        "gate": "house_rules",
+        "status": "passed",
+        "summary": "house_rules passed — HR1, HR3 held (HR1 read 4 added file(s); HR3 read 6 guard record(s) of this run)",
+        "labelled": false
+      }
+    ]
+  }
+}

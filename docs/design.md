@@ -559,6 +559,38 @@ command.
   `install.yaml` leaves behind (`AddOnTest`). An install of the add-on into
   a new ddev project on every push is TICKET-48.
 
+**A gate is failing when its verdict is not one known not to fail**
+(2026-12-15). `Runs::NOT_FAILING` holds `passed`, `reported`, `waived`,
+`skipped`, `skipped-no-site` and `off`; every other verdict is failing, and
+a gate with none is left out. Of droost's eight verdicts that names
+`failed`, `error-tool-missing` and `error-tool-failed`, the three its
+`GateStatus::blocksAdvance()` stops a phase on; of the workflow's four,
+`failed` and `did_not_run`. The live run of 2026-12-15 read eight gates as
+failing where two could not run, one passed and six were off.
+
+- *An unknown verdict is failing, named with its own word.* A verdict a
+  later droost adds that blocks then shows as failing at once, and one that
+  does not block shows as failing until the list learns it, which is the
+  safe side. Turned down: a list of the failing words, under which a new
+  blocking verdict would read as fine.
+- *Each gate's status is read, not the report's `tally` or `advance`.* The
+  workflow's report has no labelled flag and a tally of its own, and
+  `advance` is the phase's, not a gate's; one rule reads both writers.
+- *A labelled pass is not failing.* It is a pass that examined nothing, and
+  is counted as "passed measuring nothing", droost's own words.
+- *The attempt's line counts what did not fail.* It names the failing gates
+  and counts the rest by verdict, in the order passed, passed measuring
+  nothing, reported, waived, skipped, skipped-no-site, off, as droost's
+  summary line does: `failing phpcs, phpstan; 1 passed, 6 off`, or `no gate
+  failed; 2 passed, 1 skipped`. It says `every gate passed` only when every
+  gate passed and none was labelled, and `no gates` when the report held
+  none. Six gates that are off are one count; the whole record names them.
+- *No migration.* The line is made when it is read, so every stored event
+  reads by this rule at once. The failing gates stored on a run are
+  replaced at its next attempt, and the pages and the seat's health show
+  them only for a run under way. Turned down: a migration re-reading each
+  run's last attempt, for the few runs under way at the upgrade.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

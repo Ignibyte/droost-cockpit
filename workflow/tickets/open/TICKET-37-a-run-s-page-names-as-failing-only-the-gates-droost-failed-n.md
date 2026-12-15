@@ -1,6 +1,6 @@
 ---
 title: A run's page names as failing only the gates droost failed, not those that were off, labelled or waived
-status: backlog
+status: review
 ticket_number: 37
 type: bug
 created: 2026-12-15

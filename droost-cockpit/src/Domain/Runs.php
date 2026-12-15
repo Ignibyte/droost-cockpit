@@ -34,6 +34,17 @@ final class Runs {
    */
   public const MAX_BYTES = 262144;
 
+  /**
+   * The gate verdicts that do not stop a phase, in the order they are counted.
+   *
+   * Droost's own are passed, reported, waived, skipped-no-site and off; the
+   * cockpit's workflow adds skipped. A verdict not here is failing, so one a
+   * later droost adds reads as failing until this list learns it. A pass that
+   * is labelled examined nothing, and is counted as "passed measuring
+   * nothing".
+   */
+  public const NOT_FAILING = ['passed', 'reported', 'waived', 'skipped', 'skipped-no-site', 'off'];
+
   public function __construct(
     private readonly Unit $unit,
     private readonly Tickets $tickets,
@@ -656,7 +667,12 @@ final class Runs {
   }
 
   /**
-   * The gates of a phase report that did not pass.
+   * The gates of a phase report whose verdict stops the phase.
+   *
+   * A gate is failing when its verdict is not one of NOT_FAILING: droost's
+   * failed, error-tool-missing and error-tool-failed, the workflow's failed
+   * and did_not_run, and any verdict the cockpit does not know, named with
+   * its own word. A gate with no verdict is left out.
    *
    * @param array<string, mixed> $report
    *   PhaseReport::toArray().
@@ -666,10 +682,9 @@ final class Runs {
    */
   private static function failing(array $report): array {
     $failing = [];
-    foreach (is_array($report['gates'] ?? NULL) ? $report['gates'] : [] as $gate) {
-      $gate = Json::record($gate);
+    foreach (self::gates($report) as $gate) {
       $status = Json::string($gate, 'status');
-      if (in_array($status, ['passed', 'skipped', ''], TRUE)) {
+      if ($status === '' || in_array($status, self::NOT_FAILING, TRUE)) {
         continue;
       }
       $failing[] = [
@@ -679,6 +694,68 @@ final class Runs {
       ];
     }
     return $failing;
+  }
+
+  /**
+   * The gates of a phase report, each as a record.
+   *
+   * @param array<string, mixed> $report
+   *   PhaseReport::toArray().
+   *
+   * @return list<array<string, mixed>>
+   *   The gates, in the report's order.
+   */
+  private static function gates(array $report): array {
+    return array_map(Json::record(...), array_values(is_array($report['gates'] ?? NULL) ? $report['gates'] : []));
+  }
+
+  /**
+   * What an attempt's gates came to, in one line.
+   *
+   * The failing gates by name, then the others counted by verdict, as
+   * droost's own summary line counts them: "failing phpcs, phpstan; 1 passed,
+   * 6 off". "every gate passed" only when each gate passed and examined
+   * something; "no gates" when the report held none.
+   *
+   * @param array<string, mixed> $report
+   *   PhaseReport::toArray().
+   */
+  private static function outcome(array $report): string {
+    $gates = self::gates($report);
+    if ($gates === []) {
+      return 'no gates';
+    }
+    $counts = array_fill_keys(self::NOT_FAILING, 0) + ['labelled' => 0];
+    foreach ($gates as $gate) {
+      $status = Json::string($gate, 'status');
+      if ($status === 'passed' && ($gate['labelled'] ?? FALSE) === TRUE) {
+        $counts['labelled']++;
+      }
+      elseif (isset($counts[$status])) {
+        $counts[$status]++;
+      }
+    }
+    $failing = array_column(self::failing($report), 'gate');
+    if ($failing === [] && $counts['passed'] === count($gates)) {
+      return 'every gate passed';
+    }
+    $counted = [];
+    $words = [
+      'passed' => 'passed',
+      'labelled' => 'passed measuring nothing',
+      'reported' => 'reported',
+      'waived' => 'waived',
+      'skipped' => 'skipped',
+      'skipped-no-site' => 'skipped-no-site',
+      'off' => 'off',
+    ];
+    foreach ($words as $key => $word) {
+      if ($counts[$key] > 0) {
+        $counted[] = sprintf('%d %s', $counts[$key], $word);
+      }
+    }
+    $line = $failing === [] ? 'no gate failed' : 'failing ' . implode(', ', $failing);
+    return $counted === [] ? $line : $line . '; ' . implode(', ', $counted);
   }
 
   /**
@@ -732,13 +809,11 @@ final class Runs {
         return Json::string($payload, 'phase');
 
       case 'phase.attempted':
-        $report = Json::record($payload['report'] ?? NULL);
-        $failing = self::failing($report);
         return sprintf(
           '%s, attempt %d: %s',
           Json::string($payload, 'phase'),
           Json::int($payload, 'attempt'),
-          $failing === [] ? 'every gate passed' : 'failing ' . implode(', ', array_column($failing, 'gate')),
+          self::outcome(Json::record($payload['report'] ?? NULL)),
         );
 
       case 'phase.returned':
