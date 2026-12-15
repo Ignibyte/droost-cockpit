@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Membership;
+use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\User;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,6 +45,46 @@ final class ProjectController extends WebController {
     return $added
       ? $this->redirectToRoute('cockpit_project', ['project' => $slug], Response::HTTP_SEE_OTHER)
       : $this->redirectToRoute('cockpit_projects', [], Response::HTTP_SEE_OTHER);
+  }
+
+  /**
+   * Removes a project: a page that asks once more, and the form on it.
+   *
+   * An admin's. Under /projects and not under the project's own pages, so
+   * it is forbidden to anyone else whatever slug they ask for, and says
+   * nothing of whether there is such a project.
+   */
+  #[Route('/projects/{project}/remove', name: 'cockpit_project_remove', methods: ['GET', 'POST'])]
+  #[IsGranted('ROLE_ADMIN')]
+  public function remove(Request $request, string $project): Response {
+    $in = $this->theirs($project);
+    if ($request->isMethod('POST')) {
+      $this->fromOurForm($request, 'remove');
+      $removed = $this->attempt(
+        fn () => $this->cockpit->projects->remove($in->slug, $this->person(), self::field($request, 'reason')),
+        sprintf('The project %s is removed, with everything in it. Its slug is free.', $in->slug),
+      );
+      return $removed
+        ? $this->redirectToRoute('cockpit_projects', [], Response::HTTP_SEE_OTHER)
+        : $this->redirectToRoute('cockpit_project', ['project' => $in->slug], Response::HTTP_SEE_OTHER);
+    }
+    $goes = ['It leaves the list of projects, and nothing of it is on any page, in any tool\'s answer or in any program\'s: its tickets, runs, questions, sessions, specs, knowledge and log lines. Its pages answer "not found".'];
+    $seats = array_values(array_filter($this->cockpit->seats->all($in->id), static fn (Seat $seat): bool => $seat->project !== NULL));
+    if ($seats !== []) {
+      $goes[] = sprintf('Its seats are ended, and their tokens stop working: %s.', implode(', ', array_map(static fn (Seat $seat): string => $seat->name, $seats)));
+    }
+    $counts = $this->cockpit->projects->counts($in);
+    return $this->askToRemove(sprintf('Remove the project %s?', $in->name), [
+      'Project' => $in->name,
+      'Slug' => $in->slug,
+      'Tickets' => (string) array_sum($counts),
+    ], $goes, [
+      'Every row of it is kept: nothing is erased, and whoever runs the cockpit can put it back.',
+      sprintf('Its slug, %s, is free for a new project, whose first ticket is number 1.', $in->slug),
+    ], [
+      ['Projects', $this->generateUrl('cockpit_projects')],
+      [$in->name, $this->generateUrl('cockpit_project', ['project' => $in->slug])],
+    ]);
   }
 
   /**

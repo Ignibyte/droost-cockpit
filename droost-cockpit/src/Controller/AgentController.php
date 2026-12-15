@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Entity\Seat;
+use Droost\Cockpit\Entity\Ticket;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -85,14 +86,41 @@ final class AgentController extends WebController {
   }
 
   /**
-   * Ends a seat.
+   * Removes a seat: a page that asks once more, and the form on it.
    */
-  #[Route('/agents/{name}/revoke', name: 'cockpit_agent_revoke', methods: ['POST'])]
+  #[Route('/agents/{name}/remove', name: 'cockpit_agent_remove', methods: ['GET', 'POST'])]
   #[IsGranted('ROLE_ADMIN')]
-  public function revoke(Request $request, string $name): Response {
-    $this->fromOurForm($request, 'seat-act');
-    $this->attempt(fn () => $this->cockpit->seats->revoke($name), sprintf('The seat %s is ended: its token no longer works.', $name));
-    return $this->redirectToRoute('cockpit_agents', [], Response::HTTP_SEE_OTHER);
+  public function remove(Request $request, string $name): Response {
+    $seat = $this->seat($name);
+    if ($request->isMethod('POST')) {
+      $this->fromOurForm($request, 'remove');
+      $removed = $this->attempt(
+        fn () => $this->cockpit->seats->revoke($seat->name, $this->person(), self::field($request, 'reason')),
+        sprintf('The seat %s is removed: its token no longer works, and its name is free.', $seat->name),
+      );
+      return $removed
+        ? $this->redirectToRoute('cockpit_agents', [], Response::HTTP_SEE_OTHER)
+        : $this->redirectToRoute('cockpit_agent', ['name' => $seat->name], Response::HTTP_SEE_OTHER);
+    }
+    $goes = [
+      'Its token stops working at once, and a program sitting in it is told so at its next request.',
+      'It leaves the Agents page and every tool\'s list of seats. Its page answers "not found".',
+    ];
+    $held = array_map(static fn (Ticket $ticket): string => $ticket->key, $this->cockpit->seats->holding($seat));
+    if ($held !== []) {
+      $goes[] = sprintf('It lets go of %s: each is held by no one, and its log says so under your name.', implode(', ', $held));
+    }
+    return $this->askToRemove(sprintf('Remove the seat %s?', $seat->name), [
+      'Seat' => $seat->name,
+      'Role' => $seat->role,
+      'Project' => $seat->project === NULL ? 'every project' : $seat->project->name,
+    ], $goes, [
+      'Its sessions, its runs and the log lines it wrote are kept, under its name.',
+      sprintf('Its name, %s, is free for a new seat.', $seat->name),
+    ], [
+      ['Agents', $this->generateUrl('cockpit_agents')],
+      [$seat->name, $this->generateUrl('cockpit_agent', ['name' => $seat->name])],
+    ]);
   }
 
   /**

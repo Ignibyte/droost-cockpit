@@ -7,7 +7,9 @@ namespace Droost\Cockpit\Domain;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\Query;
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Entity\AgentSession;
 use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\Removal;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Spec;
 use Droost\Cockpit\Entity\Ticket;
@@ -28,6 +30,10 @@ use Droost\Cockpit\Support\Time;
  * run's events move it (in_progress as the run starts, review as it
  * completes), a manager moves it (a person signed in, or a person's desktop
  * app), and nothing else does. `done` is a person's word and never a run's.
+ *
+ * A person may remove a ticket. It is then hidden and kept: on no page and
+ * in no answer, with its log, its diff and its runs still in the database,
+ * and its id never given to another ticket.
  */
 final class Tickets {
 
@@ -49,7 +55,10 @@ final class Tickets {
     'done' => ['ready'],
   ];
 
-  public function __construct(private readonly Unit $unit) {}
+  public function __construct(
+    private readonly Unit $unit,
+    private readonly Removals $removals,
+  ) {}
 
   /**
    * Files a ticket, in backlog.
@@ -90,7 +99,7 @@ final class Tickets {
       // The project's row is locked while its next number is taken, so two
       // tickets filed at once get two numbers.
       $project = $this->unit->em->find(Project::class, $projectId, LockMode::PESSIMISTIC_WRITE);
-      if ($project === NULL) {
+      if ($project === NULL || $project->removedAt !== NULL) {
         throw CockpitError::notFound('no such project.');
       }
       $number = $project->nextNumber;
@@ -130,7 +139,8 @@ final class Tickets {
    *   Any other fields.
    *
    * @return bool
-   *   Whether it was brought in; FALSE when the project has that number.
+   *   Whether it was brought in; FALSE when the project has that number,
+   *   a removed ticket's included.
    */
   public function import(int $projectId, int $number, string $title, string $type, string $status, string $body, array $extra): bool {
     if (!in_array($status, self::STATES, TRUE)) {
@@ -138,11 +148,12 @@ final class Tickets {
     }
     return $this->unit->atomic(function () use ($projectId, $number, $title, $type, $status, $body, $extra): bool {
       $project = $this->unit->em->find(Project::class, $projectId, LockMode::PESSIMISTIC_WRITE);
-      if ($project === NULL) {
+      if ($project === NULL || $project->removedAt !== NULL) {
         throw CockpitError::notFound('no such project.');
       }
       $key = $project->ticketPrefix . '-' . $number;
-      if ($this->find($projectId, $key) !== NULL) {
+      // A removed ticket keeps its number: it is not brought back.
+      if ($this->unit->em->getRepository(Ticket::class)->findOneBy(['project' => $projectId, 'key' => $key]) !== NULL) {
         return FALSE;
       }
       $ticket = new Ticket($project, $number, $key, mb_substr(trim($title), 0, 255), strtolower(trim($type)));
@@ -228,6 +239,7 @@ final class Tickets {
       ->from(Ticket::class, 't')
       ->leftJoin('t.assignee', 's')
       ->where('t.project = :project')
+      ->andWhere('t.removedAt IS NULL')
       ->setParameter('project', $projectId)
       ->orderBy('t.queueRank', 'DESC')
       ->addOrderBy('t.priority', 'DESC')
@@ -616,6 +628,88 @@ final class Tickets {
   }
 
   /**
+   * Removes a ticket, on a person's word: it is hidden, and kept.
+   *
+   * Refused while another ticket waits on it, while it is in progress, and
+   * while an agent's session is open on it; the refusal says what to do
+   * first. A seat that holds it lets go of it. Its runs and sessions stay
+   * on their own pages, and its id is never given to another ticket.
+   *
+   * @param int $projectId
+   *   The project.
+   * @param string $key
+   *   The ticket.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who removes it: a person in the project.
+   * @param string $reason
+   *   Why, for the removals log.
+   */
+  public function remove(int $projectId, string $key, ActorInterface $by, string $reason = ''): Removal {
+    Removals::byPerson($by);
+    Members::within($projectId, $by);
+    return $this->unit->atomic(function () use ($projectId, $key, $by, $reason): Removal {
+      // The project's row first, as the queue takes it before it hands a
+      // ticket over: a removal and a hand-over of the same ticket wait for
+      // each other and never cross.
+      $project = $this->unit->em->find(Project::class, $projectId, LockMode::PESSIMISTIC_WRITE);
+      if ($project === NULL || $project->removedAt !== NULL) {
+        throw CockpitError::notFound('no such project.');
+      }
+      $ticket = $this->locked('t.project = :project AND t.key = :key', ['project' => $projectId, 'key' => trim($key)]);
+      if ($ticket === NULL) {
+        throw CockpitError::notFound(sprintf('no ticket %s.', $key));
+      }
+      if ($ticket->status === 'in_progress') {
+        throw CockpitError::conflict(sprintf('%s is in progress: move it on, or back to the queue, first.', $ticket->key));
+      }
+      $open = $this->unit->em->createQuery('SELECT s.id FROM ' . AgentSession::class . ' s WHERE s.project = :project AND s.ticketKey = :key AND s.status IN (:open) ORDER BY s.id')
+        ->setParameter('project', $projectId)
+        ->setParameter('key', $ticket->key)
+        ->setParameter('open', AgentSession::OPEN)
+        ->getSingleColumnResult();
+      $open = array_map(static fn (mixed $one): string => is_scalar($one) ? (string) $one : '', $open);
+      if ($open !== []) {
+        throw CockpitError::conflict(sprintf(count($open) === 1 ? 'an agent\'s session is open on %s (session %s): stop that session first.' : 'agents\' sessions are open on %s (sessions %s): stop those sessions first.', $ticket->key, implode(', ', $open)));
+      }
+      $waiting = $this->waitingOn($ticket);
+      if ($waiting !== []) {
+        throw CockpitError::conflict(sprintf('%s %s on %s: take %s off what %s waits on first.', implode(', ', $waiting), count($waiting) === 1 ? 'waits' : 'wait', $ticket->key, $ticket->key, count($waiting) === 1 ? 'it' : 'each'));
+      }
+      $held = $ticket->assignee?->name;
+      $ticket->assignee = NULL;
+      $ticket->claimedAt = NULL;
+      $ticket->queueRank = 0;
+      $ticket->removedAt = Time::now();
+      $ticket->removedBy = mb_substr($by->actorName(), 0, 190);
+      $ticket->updatedAt = $ticket->removedAt;
+      $this->log($ticket, $by, 'removed', NULL, NULL, trim($reason));
+      return $this->removals->record(Removal::TICKET, $ticket->key, $ticket->title, $project, $by, $reason, $held === NULL ? '' : sprintf('%s let go of it', $held));
+    });
+  }
+
+  /**
+   * The ids of the tickets of its project that wait on a ticket.
+   *
+   * @return list<string>
+   *   The ids, by number; removed tickets are not among them.
+   */
+  private function waitingOn(Ticket $ticket): array {
+    // What a ticket waits on is kept as JSON: a quoted id finds the rows to
+    // look at, and each is read to be sure.
+    $candidates = $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . ' t WHERE t.project = :project AND t.removedAt IS NULL AND t.waitsOn LIKE :quoted ORDER BY t.number')
+      ->setParameter('project', $ticket->project)
+      ->setParameter('quoted', '%' . addcslashes((string) json_encode($ticket->key), '%_\\') . '%')
+      ->getResult();
+    $waiting = [];
+    foreach ($candidates as $other) {
+      if ($other->id !== $ticket->id && in_array($ticket->key, $other->waitsOn, TRUE)) {
+        $waiting[] = $other->key;
+      }
+    }
+    return $waiting;
+  }
+
+  /**
    * Keeps the change a ticket's work has made to the code.
    *
    * A newer diff replaces the one the cockpit had.
@@ -707,6 +801,9 @@ final class Tickets {
   /**
    * The latest things that happened to tickets, newest first.
    *
+   * A removed ticket's lines are kept and not given, nor those of a removed
+   * project's tickets.
+   *
    * @param int|list<int>|null $projectId
    *   One project, or some (none finds nothing), or NULL for every project.
    * @param int $limit
@@ -725,6 +822,9 @@ final class Tickets {
       ->select('l', 't')
       ->from(TicketLog::class, 'l')
       ->join('l.ticket', 't')
+      ->join('t.project', 'p')
+      ->where('t.removedAt IS NULL')
+      ->andWhere('p.removedAt IS NULL')
       ->orderBy('l.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projectId !== NULL) {
@@ -812,14 +912,20 @@ final class Tickets {
   }
 
   /**
-   * A ticket's entity, or NULL.
+   * A ticket's entity, or NULL; a removed ticket is not found.
    */
   private function lookup(int $projectId, string $key): ?Ticket {
-    return $this->unit->em->getRepository(Ticket::class)->findOneBy(['project' => $projectId, 'key' => trim($key)]);
+    return $this->unit->em->getRepository(Ticket::class)->findOneBy([
+      'project' => $projectId,
+      'key' => trim($key),
+      'removedAt' => NULL,
+    ]);
   }
 
   /**
    * The first ticket a condition finds, its row locked and read afresh.
+   *
+   * A removed ticket is never found.
    *
    * @param string $where
    *   The condition, in DQL over `t`.
@@ -827,7 +933,7 @@ final class Tickets {
    *   Its values.
    */
   private function locked(string $where, array $params): ?Ticket {
-    $query = $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . ' t WHERE ' . $where . ' ORDER BY t.queueRank DESC, t.priority DESC, t.number ASC')
+    $query = $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . ' t WHERE t.removedAt IS NULL AND (' . $where . ') ORDER BY t.queueRank DESC, t.priority DESC, t.number ASC')
       ->setMaxResults(1)
       ->setLockMode(LockMode::PESSIMISTIC_WRITE)
       ->setHint(Query::HINT_REFRESH, TRUE);

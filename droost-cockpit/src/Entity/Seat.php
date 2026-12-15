@@ -19,6 +19,7 @@ use Droost\Cockpit\Support\Time;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'seats')]
+#[ORM\UniqueConstraint(name: 'seats_name', columns: ['name', 'live'])]
 class Seat implements ActorInterface {
 
   public const MANAGER = 'manager';
@@ -52,6 +53,22 @@ class Seat implements ActorInterface {
   public ?\DateTimeImmutable $revokedAt = NULL;
 
   /**
+   * Who ended it, by name.
+   */
+  #[ORM\Column(length: 190, nullable: TRUE)]
+  public ?string $revokedBy = NULL;
+
+  /**
+   * TRUE while it has not been ended, and NULL once it is.
+   *
+   * Its name is unique among the seats that have not been ended: the unique
+   * index holds this beside the name, and does not compare NULLs, so an
+   * ended seat keeps its name, shown on its old sessions, and frees it.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?bool $live = TRUE;
+
+  /**
    * What it last said it was doing: idle, working, waiting, blocked.
    */
   #[ORM\Column(length: 16)]
@@ -79,9 +96,9 @@ class Seat implements ActorInterface {
 
   public function __construct(
     /**
-     * Its name, unique in the cockpit.
+     * Its name, unique among the seats that have not been ended.
      */
-    #[ORM\Column(length: 100, unique: TRUE)]
+    #[ORM\Column(length: 100)]
     public string $name,
     /**
      * Either manager or agent.

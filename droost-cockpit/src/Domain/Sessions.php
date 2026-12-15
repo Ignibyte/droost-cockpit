@@ -100,7 +100,11 @@ final class Sessions {
     }
     $key = trim(Json::string($given, 'ticket'));
     if ($key !== '') {
-      $ticket = $this->unit->em->getRepository(Ticket::class)->findOneBy(['project' => $seat->project, 'key' => $key]);
+      $ticket = $this->unit->em->getRepository(Ticket::class)->findOneBy([
+        'project' => $seat->project,
+        'key' => $key,
+        'removedAt' => NULL,
+      ]);
       if ($ticket === NULL) {
         throw CockpitError::notFound(sprintf('no ticket %s.', $key));
       }
@@ -481,6 +485,8 @@ final class Sessions {
     $query = $this->unit->em->createQueryBuilder()
       ->select('s')
       ->from(AgentSession::class, 's')
+      ->join('s.project', 'p')
+      ->where('p.removedAt IS NULL')
       ->orderBy('s.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projectId !== NULL) {
@@ -515,7 +521,9 @@ final class Sessions {
       ->select('r', 's')
       ->from(SessionRequest::class, 'r')
       ->join('r.session', 's')
+      ->join('s.project', 'p')
       ->where("r.status = 'open'")
+      ->andWhere('p.removedAt IS NULL')
       ->orderBy('r.id', 'ASC');
     if ($projectId !== NULL) {
       $query->andWhere('s.project IN (:projects)')->setParameter('projects', (array) $projectId);
@@ -546,10 +554,12 @@ final class Sessions {
 
   /**
    * A session's entity, or the cockpit's "no session".
+   *
+   * A session of a removed project is not found.
    */
   public function entity(int $id): AgentSession {
     $session = $this->unit->em->find(AgentSession::class, $id);
-    if ($session === NULL) {
+    if ($session === NULL || $session->project->removedAt !== NULL) {
       throw CockpitError::notFound(sprintf('no session %d.', $id));
     }
     return $session;
@@ -557,10 +567,12 @@ final class Sessions {
 
   /**
    * A request's entity, or the cockpit's "no request".
+   *
+   * A request of a removed project's session is not found.
    */
   public function requestEntity(int $id): SessionRequest {
     $request = $this->unit->em->find(SessionRequest::class, $id);
-    if ($request === NULL) {
+    if ($request === NULL || $request->session->project->removedAt !== NULL) {
       throw CockpitError::notFound(sprintf('no request %d.', $id));
     }
     return $request;

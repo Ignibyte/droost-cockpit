@@ -90,18 +90,18 @@ removed, a project's run events included, after being told how many*.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | A person who is in a project removes a ticket of it from the ticket's page. From then on the ticket is on no board, list or queue page, in no line of the ticket log as the Activity page and the Dashboard show it, in no MCP tool's answer and in no `/work-items/v1` answer; its own page and `GET /work-items/v1/items/{id}` answer 404; and the seat that held it holds it no longer. | |
-| AC-2 | Nothing of a removed ticket is deleted: its log lines, its diff, its runs, their events and its sessions are still in the database, and its runs and sessions still open on their own pages. Run events that arrive for it afterwards are stored and move nothing. Its id is taken for good: `cockpit ticket:import` of a folder that holds a ticket with its number does not bring it back, and no ticket filed later gets its id. | |
-| AC-3 | A ticket is not removed, nothing about it changes, and the person is told why: (a) while a ticket of the same project that is not itself removed waits on it, and the refusal names each such ticket; (b) while it is in progress, and the refusal says to move it on or back to the queue first; (c) while an agent's session is open on it, and the refusal says to stop that session first. | |
-| AC-4 | A person who is in a project removes a spec of it from the spec's page. From then on its page answers 404 and it is in no list, with the retired ones or without, in no search result and in no MCP tool's answer. No row of it is deleted, its revisions included. A spec written afterwards under the same short name is a new spec, at revision 1. A spec that a ticket builds is not removed, a removed ticket not counting: the refusal names those tickets and says to retire the spec or to change what they build, and nothing changes. | |
-| AC-5 | An admin removes a seat from its page. From then on its token is refused, it is on no page's list of seats and in no MCP tool's, and its own page answers 404. Each ticket it held is held by no one, and that ticket's log says so under the admin's name. Its sessions, its runs and the log lines it wrote are still in the database. A new seat can be made under its name. | |
-| AC-6 | A seat is not removed, nothing about it changes, and the refusal says why, while a session of it is open or a ticket it holds is in progress. `cockpit seat:revoke` removes a seat by the same rules: it is refused in those two cases with the same words, lets go of the seat's tickets, and leaves the name free. | |
-| AC-7 | An admin removes a project from its page. From then on it is in no list of projects; its pages answer 404, and so do the pages of its sessions and of its seats; nothing of it (a ticket, a run, a question, a session, a log line, a spec, a search result) is on any other page, in any MCP tool's answer or in any `/work-items/v1` answer; and its seats' tokens are refused. No row of it is deleted. A project added afterwards under the same slug has no tickets, and the first one filed in it is number 1. | |
-| AC-8 | A project is not removed while a ticket of it is in progress or an agent's session in it is open. The refusal names them, nothing changes, and the project's seats still work. | |
-| AC-9 | Each removal on a page takes two requests and no JavaScript: a link on the thing's page opens a page that names what is to be removed, and only the form on that page removes it. A removing request with no token, or with the token of any other form, is answered 403 and removes nothing. The seat's page no longer ends a seat in one request. | |
-| AC-10 | Removing is a person's. Someone who is not in the project is answered 404 by the page that asks about a ticket or a spec and by the request that removes it, as by that project's other pages, and nothing is removed. Someone who is not an admin is answered 403 by both for a seat and for a project, and nothing is removed. No MCP tool removes anything, in a manager's seat or an agent's. A seat that reaches the cockpit's own rule for removing a ticket, a spec, a seat or a project, as an extension's tool would, is refused and told that removing is a person's, on the cockpit's pages. | |
-| AC-11 | Each removal is one line in a Removed log on the Activity page: when, what kind of thing, which one (a ticket's id and title, a spec's short name and title, a seat's name, a project's slug and name), the project it was in, who removed it, and the reason they typed on the page that asked. A seat removed with `cockpit seat:revoke` is in it as `operator`'s. A refused removal adds no line. An admin reads every line. Another person reads the lines about the tickets, specs and seats of the projects they are in, and no line about a project's own removal or about a seat bound to no project. | |
-| AC-12 | An extension hears each removal: one event, sent after the removal is kept and not when it is refused, that says what kind of thing was removed, which one, in which project and by whom. | |
+| AC-1 | A person who is in a project removes a ticket of it from the ticket's page. From then on the ticket is on no board, list or queue page, in no line of the ticket log as the Activity page and the Dashboard show it, in no MCP tool's answer and in no `/work-items/v1` answer; its own page and `GET /work-items/v1/items/{id}` answer 404; and the seat that held it holds it no longer. | `droost-cockpit/tests/RemovingTest.php::testMemberRemovesTicketAndItIsNowhere` |
+| AC-2 | Nothing of a removed ticket is deleted: its log lines, its diff, its runs, their events and its sessions are still in the database, and its runs and sessions still open on their own pages. Run events that arrive for it afterwards are stored and move nothing. Its id is taken for good: `cockpit ticket:import` of a folder that holds a ticket with its number does not bring it back, and no ticket filed later gets its id. | `droost-cockpit/tests/RemovingTest.php::testRemovedTicketIsKeptAndItsIdIsTakenForGood` |
+| AC-3 | A ticket is not removed, nothing about it changes, and the person is told why: (a) while a ticket of the same project that is not itself removed waits on it, and the refusal names each such ticket; (b) while it is in progress, and the refusal says to move it on or back to the queue first; (c) while an agent's session is open on it, and the refusal says to stop that session first. | `droost-cockpit/tests/RemovingTest.php::testTicketIsNotRemovedWhileWaitedOnOrAtWork` |
+| AC-4 | A person who is in a project removes a spec of it from the spec's page. From then on its page answers 404 and it is in no list, with the retired ones or without, in no search result and in no MCP tool's answer. No row of it is deleted, its revisions included. A spec written afterwards under the same short name is a new spec, at revision 1. A spec that a ticket builds is not removed, a removed ticket not counting: the refusal names those tickets and says to retire the spec or to change what they build, and nothing changes. | `droost-cockpit/tests/RemovingTest.php::testMemberRemovesSpecAndItsNameIsFree` |
+| AC-5 | An admin removes a seat from its page. From then on its token is refused, it is on no page's list of seats and in no MCP tool's, and its own page answers 404. Each ticket it held is held by no one, and that ticket's log says so under the admin's name. Its sessions, its runs and the log lines it wrote are still in the database. A new seat can be made under its name. | `droost-cockpit/tests/RemovingTest.php::testAdminRemovesSeat` |
+| AC-6 | A seat is not removed, nothing about it changes, and the refusal says why, while a session of it is open or a ticket it holds is in progress. `cockpit seat:revoke` removes a seat by the same rules: it is refused in those two cases with the same words, lets go of the seat's tickets, and leaves the name free. | `droost-cockpit/tests/RemovingTest.php::testAdminRemovesSeat`, `droost-cockpit/tests/CliTest.php::testSeatRevokeRemovesBySeatPagesRules` |
+| AC-7 | An admin removes a project from its page. From then on it is in no list of projects; its pages answer 404, and so do the pages of its sessions and of its seats; nothing of it (a ticket, a run, a question, a session, a log line, a spec, a search result) is on any other page, in any MCP tool's answer or in any `/work-items/v1` answer; and its seats' tokens are refused. No row of it is deleted. A project added afterwards under the same slug has no tickets, and the first one filed in it is number 1. | `droost-cockpit/tests/RemovingTest.php::testAdminRemovesProjectAndNothingOfItIsAnywhere` |
+| AC-8 | A project is not removed while a ticket of it is in progress or an agent's session in it is open. The refusal names them, nothing changes, and the project's seats still work. | `droost-cockpit/tests/RemovingTest.php::testAdminRemovesProjectAndNothingOfItIsAnywhere` |
+| AC-9 | Each removal on a page takes two requests and no JavaScript: a link on the thing's page opens a page that names what is to be removed, and only the form on that page removes it. A removing request with no token, or with the token of any other form, is answered 403 and removes nothing. The seat's page no longer ends a seat in one request. | `droost-cockpit/tests/RemovingTest.php::testRemovingTakesTwoRequestsAndItsOwnForm`, `droost-cockpit/tests/PagesTest.php::testEveryPageAnswers` |
+| AC-10 | Removing is a person's. Someone who is not in the project is answered 404 by the page that asks about a ticket or a spec and by the request that removes it, as by that project's other pages, and nothing is removed. Someone who is not an admin is answered 403 by both for a seat and for a project, and nothing is removed. No MCP tool removes anything, in a manager's seat or an agent's. A seat that reaches the cockpit's own rule for removing a ticket, a spec, a seat or a project, as an extension's tool would, is refused and told that removing is a person's, on the cockpit's pages. | `droost-cockpit/tests/RemovingTest.php::testRemovingIsPersonsAndSeatIsRefused`, `droost-cockpit/tests/McpTest.php::testNoToolRemovesAnything`, `droost-cockpit/tests/ReachTest.php::testPagesAndFormsOfAnotherProjectAreNotFound` |
+| AC-11 | Each removal is one line in a Removed log on the Activity page: when, what kind of thing, which one (a ticket's id and title, a spec's short name and title, a seat's name, a project's slug and name), the project it was in, who removed it, and the reason they typed on the page that asked. A seat removed with `cockpit seat:revoke` is in it as `operator`'s. A refused removal adds no line. An admin reads every line. Another person reads the lines about the tickets, specs and seats of the projects they are in, and no line about a project's own removal or about a seat bound to no project. | `droost-cockpit/tests/RemovingTest.php::testEachRemovalIsLineInRemovedLog`, `droost-cockpit/tests/CliTest.php::testSeatRevokeRemovesBySeatPagesRules` |
+| AC-12 | An extension hears each removal: one event, sent after the removal is kept and not when it is refused, that says what kind of thing was removed, which one, in which project and by whom. | `droost-cockpit/tests/ExtensionTest.php::testListenerHearsEachRemoval` |
 
 ## Test plan
 
@@ -386,3 +386,67 @@ Advice for the builder. Nothing here is a criterion.
   one place for the projects an actor sees. A read that goes round it is
   found here. TICKET-3's demo data has a second project with words of its
   own in every corner: remove that project and look for those words.
+
+## Realized
+
+**Why, where the diff does not say.**
+
+- *Reads, not a filter.* Every read in `Domain\` that could reach a removed
+  row leaves it out by name (`removedAt IS NULL`, or a join to the project
+  with its `removedAt IS NULL`), and each lookup by number (a session, a
+  request, a question, an entry, an answer on record) answers "not found"
+  for a thing of a removed project. A Doctrine SQL filter was turned down:
+  the tests keep one entity manager across requests, `find()` answers from
+  its identity map without asking the filter, and a filtered row behind a
+  lazy link throws instead of answering 404.
+- *The project's page that asks is `/projects/<slug>/remove`*, not
+  `/p/<slug>/remove` as the Approach put it. Under `/p/<slug>` TICKET-3's
+  rule answers 404 to anyone not in the project, while AC-10 says anyone who
+  is not an admin is answered 403. Under `/projects`, with `IsGranted`, every
+  person who is not an admin is answered 403 whatever slug they ask for, and
+  learns nothing of whether there is such a project. ReachTest asks it as an
+  admin's page.
+- *TICKET-3's pieces.* `WebController::within()` answers 404 for a removed
+  project's things, an admin included. `Members::projects()` and `ids()` are
+  built on `Projects::all()`, which leaves removed projects out, so every
+  list narrowed by them follows. Membership rows and People-log entries of
+  a removed project are kept; `People::activity()` gives none of them.
+- *Words the criteria leave open.* The refusals are the rule's one line,
+  shown by the page and printed by `seat:revoke`. The page that asks has a
+  "Why (for the log)" field and a red "Remove it" button; on each thing's
+  page the link is a quiet red "Remove…". `seat:revoke` takes no reason.
+
+**What was built.**
+
+- Migration `Version20261215030243`: `removed_at`, `removed_by` on tickets,
+  specs and projects; `seats.revoked_by`; a nullable `live` column on specs,
+  projects and seats, in the unique index beside the name; the `removals`
+  table. Seats ended before it runs have their names freed.
+- `Entity\Removal`, `Domain\Removals` (on `Cockpit` as `removals`: `record()`,
+  `latest()`, and the person and admin rules), `Event\Removed`.
+- The rules: `Tickets::remove()` (under the project's lock, as the queue
+  takes it), `Specs::remove()`, `Seats::revoke($name, $by, $reason)` and
+  `Projects::remove()`. Hidden in `Tickets`, `Specs`, `Seats`, `Projects`,
+  `Runs`, `Sessions`, `Answers`, `Knowledge` (its three SQL searches too) and
+  `People`.
+- Pages: `cockpit_ticket_remove`, `cockpit_spec_remove`, `cockpit_agent_remove`
+  and `cockpit_project_remove`, each GET for `templates/remove/ask.html.twig`
+  and POST with the `remove` token; `cockpit_agent_revoke` and its button are
+  gone. The Activity page has a Removed tab.
+- Tests: `tests/RemovingTest.php` (nine), and one each in `CliTest`,
+  `McpTest` and `ExtensionTest` (with `tests/Extension/RemovalListener.php`);
+  `PagesTest` and `ReachTest` ask the new pages.
+- Filed: TICKET-17 (putting back) and TICKET-18 (erasing for good).
+
+**How to check it.**
+
+```bash
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter "RemovingTest|testSeatRevokeRemovesBySeatPagesRules|testNoToolRemovesAnything|testListenerHearsEachRemoval"'
+ddev exec 'cd droost-cockpit && php tests/Support/seed-dev.php'
+```
+
+Signed in as `chad` / `cockpit`: on `/p/harbour/tickets/TICKET-7` follow
+*Remove…*, give a reason and *Remove it*; the board has six tickets and
+`/activity?log=removed` has the line. *Remove…* on the News listing spec is
+refused while TICKET-1 builds it, and on Harbour Lights' About page while
+its tickets are in progress.

@@ -4,6 +4,9 @@
 {% block title %}{{ project.name }}{% endblock %}
 {% block subtitle %}<span class="mono">{{ project.slug }}</span> · tickets are {{ project.ticketPrefix }}-&lt;n&gt;{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_projects') }}">Projects</a><span>{{ project.name }}</span>{% endblock %}
+{% block actions %}
+  {% if is_granted('ROLE_ADMIN') %}<a class="btn btn--ghost btn--danger" href="{{ path('cockpit_project_remove', {project: project.slug}) }}">Remove…</a>{% endif %}
+{% endblock %}
 {% block body %}
   <div class="grid grid--side">
     <div class="stack">

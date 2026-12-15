@@ -14,6 +14,7 @@ use Droost\Cockpit\Support\Time;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'projects')]
+#[ORM\UniqueConstraint(name: 'projects_slug', columns: ['slug', 'live'])]
 class Project {
 
   /**
@@ -125,11 +126,35 @@ class Project {
   #[ORM\Column]
   public \DateTimeImmutable $updatedAt;
 
+  /**
+   * When an admin removed it: from then on nothing of it is on any page.
+   *
+   * The row is kept, with everything in it.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $removedAt = NULL;
+
+  /**
+   * Who removed it, by name.
+   */
+  #[ORM\Column(length: 190, nullable: TRUE)]
+  public ?string $removedBy = NULL;
+
+  /**
+   * TRUE while it is not removed, and NULL once it is.
+   *
+   * Its slug is unique among the projects that are not removed: the unique
+   * index holds this beside the slug, and does not compare NULLs, so a
+   * removed project keeps its slug and frees it.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?bool $live = TRUE;
+
   public function __construct(
     /**
      * Its short name: lower case letters, digits and dashes.
      */
-    #[ORM\Column(length: 64, unique: TRUE)]
+    #[ORM\Column(length: 64)]
     public string $slug,
     /**
      * Its name as a person reads it.

@@ -16,7 +16,7 @@ use Droost\Cockpit\Support\Time;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'specs')]
-#[ORM\UniqueConstraint(name: 'specs_slug', columns: ['project_id', 'slug'])]
+#[ORM\UniqueConstraint(name: 'specs_slug', columns: ['project_id', 'slug', 'live'])]
 class Spec {
 
   public const STATES = ['draft', 'approved', 'retired'];
@@ -76,6 +76,30 @@ class Spec {
    */
   #[ORM\Column]
   public \DateTimeImmutable $updatedAt;
+
+  /**
+   * When a person removed it: from then on it is on no page and in no answer.
+   *
+   * The row is kept, with its revisions.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $removedAt = NULL;
+
+  /**
+   * Who removed it, by name.
+   */
+  #[ORM\Column(length: 190, nullable: TRUE)]
+  public ?string $removedBy = NULL;
+
+  /**
+   * TRUE while it is not removed, and NULL once it is.
+   *
+   * Its short name is unique in its project among the specs that are not
+   * removed: the unique index holds this beside the name, and does not
+   * compare NULLs, so a removed spec keeps its name and frees it.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?bool $live = TRUE;
 
   public function __construct(
     /**

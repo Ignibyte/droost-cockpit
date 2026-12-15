@@ -121,6 +121,25 @@ final class McpTest extends CockpitTestCase {
   }
 
   /**
+   * No tool removes anything, in a manager's seat or an agent's.
+   *
+   * Removing is a person's, on the cockpit's pages.
+   */
+  public function testNoToolRemovesAnything(): void {
+    $project = $this->project();
+    foreach ([$this->manager(), $this->agent($project)] as $seat) {
+      $listed = $this->rpc($seat, 'tools/list')['result'] ?? NULL;
+      self::assertIsArray($listed);
+      self::assertIsArray($listed['tools']);
+      $names = array_map(static fn (mixed $tool): string => is_array($tool) && is_string($tool['name'] ?? NULL) ? $tool['name'] : '', $listed['tools']);
+      self::assertGreaterThan(10, count($names));
+      foreach ($names as $name) {
+        self::assertDoesNotMatchRegularExpression('/remove|delete|revoke/', $name, $seat->role . ' is offered a tool that removes');
+      }
+    }
+  }
+
+  /**
    * Every tool is described.
    *
    * The ones that write are a subset an app asks about, and an agent is not

@@ -90,6 +90,8 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_ticket_assign', 'POST', $ticket, ['seat' => '']);
     $ask('cockpit_ticket_comment', 'POST', $ticket, ['text' => 'A word from outside.']);
     $ask('cockpit_ticket_diff_read', 'POST', $ticket, ['base' => 'HEAD']);
+    $ask('cockpit_ticket_remove', 'GET', $ticket);
+    $ask('cockpit_ticket_remove', 'POST', $ticket, ['reason' => 'From outside.']);
     $ask('cockpit_queue', 'GET', $in);
     $ask('cockpit_queue_place', 'POST', $in, ['ticket' => 'MOOR-2', 'where' => 'top']);
     $ask('cockpit_queue_limits', 'POST', $in, ['hold' => '1']);
@@ -103,6 +105,8 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_spec_edit', 'POST', $spec, ['title' => 'Retitled', 'body' => 'Other words.', 'note' => '']);
     $ask('cockpit_spec_mark', 'POST', $spec, ['status' => 'approved']);
     $ask('cockpit_spec_diff', 'GET', $spec);
+    $ask('cockpit_spec_remove', 'GET', $spec);
+    $ask('cockpit_spec_remove', 'POST', $spec, ['reason' => 'From outside.']);
     $ask('cockpit_knowledge', 'GET', $in);
     $ask('cockpit_knowledge', 'GET', $in + ['q' => 'passes']);
     $ask('cockpit_knowledge_new', 'GET', $in);
@@ -137,7 +141,10 @@ final class ReachTest extends CockpitTestCase {
     $seat = ['name' => 'slipped-in', 'role' => 'agent', 'project' => $second['slug'], 'host' => ''];
     $ask('cockpit_agent_new', 'POST', [], $seat, 403);
     $ask('cockpit_agent_token', 'POST', ['name' => $second['seat']->name], [], 403);
-    $ask('cockpit_agent_revoke', 'POST', ['name' => $second['seat']->name], [], 403);
+    $ask('cockpit_agent_remove', 'GET', ['name' => $second['seat']->name], [], 403);
+    $ask('cockpit_agent_remove', 'POST', ['name' => $second['seat']->name], [], 403);
+    $ask('cockpit_project_remove', 'GET', ['project' => $second['slug']], [], 403);
+    $ask('cockpit_project_remove', 'POST', ['project' => $second['slug']], [], 403);
     $ask('cockpit_people', 'GET', [], [], 403);
     $ask('cockpit_person_password', 'POST', ['username' => 'kit'], [], 403);
     $ask('cockpit_project_add', 'POST', [], ['slug' => 'slipped-in'], 403);

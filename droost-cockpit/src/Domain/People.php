@@ -147,9 +147,12 @@ final class People {
    *   The entries.
    */
   public function activity(int $limit = 50, ?array $projects = NULL): array {
+    // An entry about a removed project is kept and given to no one.
     $query = $this->unit->em->createQueryBuilder()
       ->select('l')
       ->from(PersonLog::class, 'l')
+      ->leftJoin('l.project', 'p')
+      ->where('p.removedAt IS NULL')
       ->orderBy('l.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projects === []) {

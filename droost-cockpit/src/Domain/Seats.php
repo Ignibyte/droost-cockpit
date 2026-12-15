@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Entity\AgentSession;
 use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\Removal;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Ticket;
 use Droost\Cockpit\Event\SeatReported;
@@ -15,7 +17,8 @@ use Droost\Cockpit\Support\Time;
  * The seats and their tokens.
  *
  * A token is 64 hex digits from random_bytes(), shown once when the seat is
- * made and kept only as its sha256.
+ * made and kept only as its sha256. A seat that is ended keeps its row, and
+ * its name is free for a new seat.
  */
 final class Seats {
 
@@ -24,13 +27,17 @@ final class Seats {
    */
   public const STATES = ['idle', 'working', 'waiting', 'blocked', 'stopping'];
 
-  public function __construct(private readonly Unit $unit) {}
+  public function __construct(
+    private readonly Unit $unit,
+    private readonly Tickets $tickets,
+    private readonly Removals $removals,
+  ) {}
 
   /**
    * Makes a seat and its token.
    *
    * @param string $name
-   *   Its name, unique in the cockpit.
+   *   Its name, unique among the seats that have not been ended.
    * @param string $role
    *   Seat::MANAGER or Seat::AGENT.
    * @param int|null $projectId
@@ -53,13 +60,13 @@ final class Seats {
     if ($role === Seat::AGENT && $projectId === NULL) {
       throw CockpitError::invalid('an agent\'s seat is bound to one project.');
     }
-    if ($this->unit->em->getRepository(Seat::class)->findOneBy(['name' => $name]) !== NULL) {
+    if ($this->byName($name) !== NULL) {
       throw CockpitError::conflict(sprintf('there is already a seat named %s.', $name));
     }
     $project = NULL;
     if ($projectId !== NULL) {
       $project = $this->unit->em->find(Project::class, $projectId);
-      if ($project === NULL) {
+      if ($project === NULL || $project->removedAt !== NULL) {
         throw CockpitError::notFound('no such project.');
       }
     }
@@ -105,7 +112,7 @@ final class Seats {
    * A seat by its name; an ended seat is not found.
    */
   public function byName(string $name): ?Seat {
-    $seat = $this->unit->em->getRepository(Seat::class)->findOneBy(['name' => trim($name)]);
+    $seat = $this->unit->em->getRepository(Seat::class)->findOneBy(['name' => trim($name), 'live' => TRUE]);
     return $seat === NULL || $seat->revokedAt !== NULL ? NULL : $seat;
   }
 
@@ -149,15 +156,49 @@ final class Seats {
   }
 
   /**
-   * Ends a seat: its token stops working.
+   * Removes a seat: it is ended, and its token stops working.
+   *
+   * An admin's on the seat's page, or the operator's at the command line.
+   * Refused while a session of it is open or a ticket it holds is in
+   * progress: that is work under way. Each ticket it holds is let go of,
+   * under the remover's name, and its name is free for a new seat.
+   *
+   * @param string $name
+   *   The seat.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who removes it.
+   * @param string $reason
+   *   Why, for the removals log.
    */
-  public function revoke(string $name): void {
+  public function revoke(string $name, ActorInterface $by, string $reason = ''): Removal {
+    Removals::byAdmin($by, 'a seat');
     $seat = $this->byName($name);
     if ($seat === NULL) {
       throw CockpitError::notFound(sprintf('no seat named %s.', $name));
     }
-    $seat->revokedAt = Time::now();
-    $this->unit->atomic(static fn () => NULL);
+    $open = $this->unit->em->createQuery('SELECT s.id FROM ' . AgentSession::class . ' s WHERE s.seat = :seat AND s.status IN (:open) ORDER BY s.id')
+      ->setParameter('seat', $seat)
+      ->setParameter('open', AgentSession::OPEN)
+      ->getSingleColumnResult();
+    $open = array_map(static fn (mixed $one): string => is_scalar($one) ? (string) $one : '', $open);
+    if ($open !== []) {
+      throw CockpitError::conflict(sprintf(count($open) === 1 ? 'the seat %s hosts session %s, which is open: stop it on its page first.' : 'the seat %s hosts sessions %s, which are open: stop each on its page first.', $seat->name, implode(', ', $open)));
+    }
+    $held = $this->holding($seat);
+    $working = array_values(array_filter($held, static fn (Ticket $ticket): bool => $ticket->status === 'in_progress'));
+    if ($working !== []) {
+      throw CockpitError::conflict(sprintf('the seat %s holds %s in progress: move %s on, or back to the queue, first.', $seat->name, implode(', ', array_map(static fn (Ticket $ticket): string => $ticket->key, $working)), count($working) === 1 ? 'it' : 'them'));
+    }
+    return $this->unit->atomic(function () use ($seat, $held, $by, $reason): Removal {
+      foreach ($held as $ticket) {
+        $this->tickets->release($ticket->project->id, $ticket->key, $by, sprintf('the seat %s was removed', $seat->name));
+      }
+      $seat->revokedAt = Time::now();
+      $seat->revokedBy = mb_substr($by->actorName(), 0, 190);
+      $seat->live = NULL;
+      $keys = array_map(static fn (Ticket $ticket): string => $ticket->key, $held);
+      return $this->removals->record(Removal::SEAT, $seat->name, '', $seat->project, $by, $reason, $keys === [] ? '' : 'let go of ' . implode(', ', $keys));
+    });
   }
 
   /**
@@ -211,10 +252,10 @@ final class Seats {
    * The tickets a seat holds that are not done, by number.
    *
    * @return list<\Droost\Cockpit\Entity\Ticket>
-   *   The tickets.
+   *   The tickets; none removed, and none of a removed project.
    */
   public function holding(Seat $seat): array {
-    return $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . " t WHERE t.assignee = :seat AND t.status <> 'done' ORDER BY t.number")
+    return $this->unit->em->createQuery('SELECT t FROM ' . Ticket::class . " t JOIN t.project p WHERE t.assignee = :seat AND t.status <> 'done' AND t.removedAt IS NULL AND p.removedAt IS NULL ORDER BY t.number")
       ->setParameter('seat', $seat)
       ->getResult();
   }

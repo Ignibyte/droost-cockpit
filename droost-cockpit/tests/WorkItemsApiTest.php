@@ -34,7 +34,7 @@ final class WorkItemsApiTest extends CockpitTestCase {
   public function testRevokedTokenIsRefused(): void {
     $token = $this->token('agent', Seat::AGENT, $this->project());
     self::assertSame(200, $this->request('GET', self::BASE . '/items', $token)->status);
-    $this->cockpit->seats->revoke('agent');
+    $this->cockpit->seats->revoke('agent', new Operator());
     self::assertSame(401, $this->request('GET', self::BASE . '/items', $token)->status);
   }
 

@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\Removal;
 use Droost\Cockpit\Entity\Spec;
 use Droost\Cockpit\Entity\SpecRevision;
 use Droost\Cockpit\Entity\Ticket;
@@ -19,10 +20,17 @@ use Droost\Cockpit\Support\Time;
  * on its page, or a seat that drafts it. A revision never changes. A spec
  * that changes is a draft again, and approving it is a manager's: a person
  * signed in, or a person's desktop app on their word.
+ *
+ * A spec no longer wanted is retired, and stays on its page. One made by
+ * mistake is removed by a person: hidden and kept with its revisions, and
+ * its short name free for a new spec.
  */
 final class Specs {
 
-  public function __construct(private readonly Unit $unit) {}
+  public function __construct(
+    private readonly Unit $unit,
+    private readonly Removals $removals,
+  ) {}
 
   /**
    * Writes a spec, or a new revision of one.
@@ -57,7 +65,7 @@ final class Specs {
       throw CockpitError::tooLarge('a spec is at most 1 MiB.');
     }
     $project = $this->unit->em->find(Project::class, $projectId);
-    if ($project === NULL) {
+    if ($project === NULL || $project->removedAt !== NULL) {
       throw CockpitError::notFound('no such project.');
     }
     $spec = $this->find($projectId, $slug);
@@ -117,6 +125,39 @@ final class Specs {
   }
 
   /**
+   * Removes a spec, on a person's word: it is hidden, and kept.
+   *
+   * Refused while a ticket that is not removed builds it: the person
+   * retires it instead, or changes what those tickets build. Its revisions
+   * are kept, and its short name is free for a new spec.
+   *
+   * @param int $projectId
+   *   The project.
+   * @param string $slug
+   *   The spec.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who removes it: a person in the project.
+   * @param string $reason
+   *   Why, for the removals log.
+   */
+  public function remove(int $projectId, string $slug, ActorInterface $by, string $reason = ''): Removal {
+    Removals::byPerson($by);
+    Members::within($projectId, $by);
+    $spec = $this->entity($projectId, $slug);
+    $building = array_map(static fn (Ticket $ticket): string => $ticket->key, $this->tickets($spec));
+    if ($building !== []) {
+      throw CockpitError::conflict(sprintf('%s %s the spec %s: retire the spec instead, or change what %s first.', implode(', ', $building), count($building) === 1 ? 'builds' : 'build', $spec->slug, count($building) === 1 ? 'it builds' : 'they build'));
+    }
+    $revisions = count($this->revisions($spec));
+    return $this->unit->atomic(function () use ($spec, $by, $reason, $revisions): Removal {
+      $spec->removedAt = Time::now();
+      $spec->removedBy = mb_substr($by->actorName(), 0, 190);
+      $spec->live = NULL;
+      return $this->removals->record(Removal::SPEC, $spec->slug, $spec->title, $spec->project, $by, $reason, sprintf('with %d revision%s', $revisions, $revisions === 1 ? '' : 's'));
+    });
+  }
+
+  /**
    * One spec, whole; or as it stood at one revision.
    *
    * @return array<string, mixed>
@@ -164,12 +205,15 @@ final class Specs {
    *   Whether to give the retired ones too.
    *
    * @return list<\Droost\Cockpit\Entity\Spec>
-   *   The specs.
+   *   The specs; never a removed one, nor one of a removed project.
    */
   public function entities(?int $projectId, bool $retired = FALSE): array {
     $query = $this->unit->em->createQueryBuilder()
       ->select('s')
       ->from(Spec::class, 's')
+      ->join('s.project', 'p')
+      ->where('s.removedAt IS NULL')
+      ->andWhere('p.removedAt IS NULL')
       ->orderBy('s.updatedAt', 'DESC')
       ->addOrderBy('s.id', 'DESC');
     if ($projectId !== NULL) {
@@ -193,12 +237,13 @@ final class Specs {
   }
 
   /**
-   * A spec's entity, or NULL.
+   * A spec's entity, or NULL; a removed spec is not found.
    */
   public function find(int $projectId, string $slug): ?Spec {
     return $this->unit->em->getRepository(Spec::class)->findOneBy([
       'project' => $projectId,
       'slug' => strtolower(trim($slug)),
+      'removedAt' => NULL,
     ]);
   }
 
@@ -235,10 +280,10 @@ final class Specs {
    * The tickets that build a spec, by number.
    *
    * @return list<\Droost\Cockpit\Entity\Ticket>
-   *   The tickets.
+   *   The tickets; a removed ticket builds nothing.
    */
   public function tickets(Spec $spec): array {
-    return $this->unit->em->getRepository(Ticket::class)->findBy(['spec' => $spec], ['number' => 'ASC']);
+    return $this->unit->em->getRepository(Ticket::class)->findBy(['spec' => $spec, 'removedAt' => NULL], ['number' => 'ASC']);
   }
 
   /**

@@ -4,17 +4,28 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Domain;
 
+use Doctrine\DBAL\LockMode;
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Entity\AgentSession;
 use Droost\Cockpit\Entity\Project;
+use Droost\Cockpit\Entity\Removal;
+use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Ticket;
 use Droost\Cockpit\Support\Time;
 
 /**
  * The projects the cockpit runs tickets for.
+ *
+ * An admin may remove a project. It is then hidden with everything in it,
+ * and kept: no read here finds it, so no page, tool or list that reaches a
+ * project through these does, and its slug is free for a new project.
  */
 final class Projects {
 
-  public function __construct(private readonly Unit $unit) {}
+  public function __construct(
+    private readonly Unit $unit,
+    private readonly Removals $removals,
+  ) {}
 
   /**
    * Adds a project.
@@ -135,11 +146,70 @@ final class Projects {
   }
 
   /**
-   * A project by its id.
+   * Removes a project, on an admin's word: it is hidden with all it holds.
+   *
+   * Refused while a ticket of it is in progress or an agent's session in it
+   * is open: that is work under way. Its seats are ended, its rows are all
+   * kept, and its slug is free for a new project.
+   *
+   * @param string $slug
+   *   The project.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who removes it: an admin.
+   * @param string $reason
+   *   Why, for the removals log.
+   */
+  public function remove(string $slug, ActorInterface $by, string $reason = ''): Removal {
+    Removals::byAdmin($by, 'a project');
+    $id = $this->bySlug($slug)->id;
+    return $this->unit->atomic(function () use ($id, $by, $reason): Removal {
+      // Locked as the queue locks it before it hands a ticket over, so no
+      // agent is given work while the project goes.
+      $project = $this->unit->em->find(Project::class, $id, LockMode::PESSIMISTIC_WRITE);
+      if ($project === NULL || $project->removedAt !== NULL) {
+        throw CockpitError::notFound('no such project.');
+      }
+      $working = $this->unit->em->createQuery('SELECT t.key FROM ' . Ticket::class . " t WHERE t.project = :project AND t.status = 'in_progress' AND t.removedAt IS NULL ORDER BY t.number")
+        ->setParameter('project', $project)
+        ->getSingleColumnResult();
+      $working = array_map(static fn (mixed $one): string => is_scalar($one) ? (string) $one : '', $working);
+      $open = $this->unit->em->createQuery('SELECT s.id FROM ' . AgentSession::class . ' s WHERE s.project = :project AND s.status IN (:open) ORDER BY s.id')
+        ->setParameter('project', $project)
+        ->setParameter('open', AgentSession::OPEN)
+        ->getSingleColumnResult();
+      $open = array_map(static fn (mixed $one): string => is_scalar($one) ? (string) $one : '', $open);
+      if ($working !== [] || $open !== []) {
+        $under = [];
+        if ($working !== []) {
+          $under[] = sprintf('%s %s in progress', implode(', ', $working), count($working) === 1 ? 'is' : 'are');
+        }
+        if ($open !== []) {
+          $under[] = sprintf(count($open) === 1 ? 'session %s is open' : 'sessions %s are open', implode(', ', $open));
+        }
+        throw CockpitError::conflict(sprintf('%s has work under way: %s. Move its tickets on or back to the queue, and stop its sessions, first.', $project->name, implode(', and ', $under)));
+      }
+      $now = Time::now();
+      $ended = [];
+      $seats = $this->unit->em->getRepository(Seat::class)->findBy(['project' => $project, 'live' => TRUE], ['name' => 'ASC']);
+      foreach ($seats as $seat) {
+        $seat->revokedAt = $now;
+        $seat->revokedBy = mb_substr($by->actorName(), 0, 190);
+        $seat->live = NULL;
+        $ended[] = $seat->name;
+      }
+      $project->removedAt = $now;
+      $project->removedBy = mb_substr($by->actorName(), 0, 190);
+      $project->live = NULL;
+      return $this->removals->record(Removal::PROJECT, $project->slug, $project->name, $project, $by, $reason, $ended === [] ? '' : 'ended ' . implode(', ', $ended));
+    });
+  }
+
+  /**
+   * A project by its id; a removed project is not found.
    */
   public function entity(int $id): Project {
     $project = $this->unit->em->find(Project::class, $id);
-    if ($project === NULL) {
+    if ($project === NULL || $project->removedAt !== NULL) {
       throw CockpitError::notFound('no such project.');
     }
     return $project;
@@ -157,20 +227,23 @@ final class Projects {
   }
 
   /**
-   * A project by its slug, or NULL.
+   * A project by its slug, or NULL; a removed project is not found.
    */
   public function find(string $slug): ?Project {
-    return $this->unit->em->getRepository(Project::class)->findOneBy(['slug' => strtolower(trim($slug))]);
+    return $this->unit->em->getRepository(Project::class)->findOneBy([
+      'slug' => strtolower(trim($slug)),
+      'removedAt' => NULL,
+    ]);
   }
 
   /**
-   * Every project, by slug.
+   * Every project that is not removed, by slug.
    *
    * @return list<\Droost\Cockpit\Entity\Project>
    *   The projects.
    */
   public function all(): array {
-    return $this->unit->em->getRepository(Project::class)->findBy([], ['slug' => 'ASC']);
+    return $this->unit->em->getRepository(Project::class)->findBy(['removedAt' => NULL], ['slug' => 'ASC']);
   }
 
   /**
@@ -181,7 +254,7 @@ final class Projects {
    */
   public function counts(Project $project): array {
     $counts = array_fill_keys(Tickets::STATES, 0);
-    $rows = $this->unit->em->createQuery('SELECT t.status AS status, COUNT(t.id) AS n FROM ' . Ticket::class . ' t WHERE t.project = :project GROUP BY t.status')
+    $rows = $this->unit->em->createQuery('SELECT t.status AS status, COUNT(t.id) AS n FROM ' . Ticket::class . ' t WHERE t.project = :project AND t.removedAt IS NULL GROUP BY t.status')
       ->setParameter('project', $project)
       ->getArrayResult();
     foreach ($rows as $row) {

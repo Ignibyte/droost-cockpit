@@ -75,7 +75,8 @@ abstract class WebController extends AbstractController {
    * Answers "not found" for a thing of a project that is not the person's.
    *
    * For a thing reached by its number: a session, a request, a question, an
-   * entry, an answer on record. Called before anything is done to it.
+   * entry, an answer on record. Called before anything is done to it. A
+   * removed project's things are not there for anyone, an admin included.
    *
    * @param \Droost\Cockpit\Entity\Project $project
    *   The project the thing is in.
@@ -83,7 +84,7 @@ abstract class WebController extends AbstractController {
    *   What the page says of such a thing that is not there.
    */
   protected function within(Project $project, string $missing): void {
-    if (!$this->person()->mayUse($project->id)) {
+    if ($project->removedAt !== NULL || !$this->person()->mayUse($project->id)) {
       throw new NotFoundHttpException($missing);
     }
   }
@@ -96,6 +97,34 @@ abstract class WebController extends AbstractController {
     if (!$this->isCsrfTokenValid($form, is_string($token) ? $token : NULL)) {
       throw new AccessDeniedException('That form has expired: go back, reload the page and send it again.');
     }
+  }
+
+  /**
+   * The page that asks a person once more before something is removed.
+   *
+   * A plain page with its own form and token, so it asks with scripts off
+   * as well. The form is always there: whether the removal may be done is
+   * the rule's to say when it is sent.
+   *
+   * @param string $title
+   *   The page's title: "Remove TICKET-3?".
+   * @param array<string, string> $about
+   *   What is to be removed, as label => value.
+   * @param list<string> $goes
+   *   What removing it does.
+   * @param list<string> $stays
+   *   What is kept.
+   * @param list<array{0: string, 1: string}> $crumbs
+   *   The way back to it: label and address, the thing's page last.
+   */
+  protected function askToRemove(string $title, array $about, array $goes, array $stays, array $crumbs): Response {
+    return $this->render('remove/ask.html.twig', [
+      'title' => $title,
+      'about' => $about,
+      'goes' => $goes,
+      'stays' => $stays,
+      'crumbs' => $crumbs,
+    ]);
   }
 
   /**

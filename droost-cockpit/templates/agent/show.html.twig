@@ -8,7 +8,7 @@
 {% block actions %}
   {% if is_granted('ROLE_ADMIN') %}
     <form method="post" action="{{ path('cockpit_agent_token', {name: seat.name}) }}"><input type="hidden" name="_token" value="{{ csrf_token('seat-act') }}"><button class="btn" type="submit" data-confirm="Give {{ seat.name }} a new token? The one it has stops working.">New token</button></form>
-    <form method="post" action="{{ path('cockpit_agent_revoke', {name: seat.name}) }}"><input type="hidden" name="_token" value="{{ csrf_token('seat-act') }}"><button class="btn btn--danger" type="submit" data-confirm="End the seat {{ seat.name }}? Its token stops working.">End the seat</button></form>
+    <a class="btn btn--ghost btn--danger" href="{{ path('cockpit_agent_remove', {name: seat.name}) }}">Remove…</a>
   {% endif %}
 {% endblock %}
 {% block body %}

@@ -7,6 +7,7 @@
 {% block actions %}
   <a class="btn" href="{{ path('cockpit_spec_edit', {project: project.slug, spec: spec.slug}) }}">{{ icons.icon('edit') }} Edit</a>
   <a class="btn" href="{{ path('cockpit_ticket_new', {project: project.slug, spec: spec.slug}) }}">{{ icons.icon('plus') }} Ticket for it</a>
+  <a class="btn btn--ghost btn--danger" href="{{ path('cockpit_spec_remove', {project: project.slug, spec: spec.slug}) }}">Remove…</a>
 {% endblock %}
 {% block body %}
   <div class="grid grid--side">

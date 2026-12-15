@@ -234,6 +234,42 @@ final class TicketController extends WebController {
   }
 
   /**
+   * Removes a ticket: a page that asks once more, and the form on it.
+   */
+  #[Route('/{key}/remove', name: 'cockpit_ticket_remove', methods: ['GET', 'POST'])]
+  public function remove(Request $request, string $project, string $key): Response {
+    $in = $this->project($project);
+    $ticket = $this->found(fn () => $this->cockpit->tickets->entity($in->id, $key));
+    if ($request->isMethod('POST')) {
+      $this->fromOurForm($request, 'remove');
+      $removed = $this->attempt(
+        fn () => $this->cockpit->tickets->remove($in->id, $ticket->key, $this->person(), self::field($request, 'reason')),
+        sprintf('%s is removed. The Removed log under Activity says so.', $ticket->key),
+      );
+      return $removed
+        ? $this->redirectToRoute('cockpit_tickets', ['project' => $in->slug], Response::HTTP_SEE_OTHER)
+        : $this->redirectToRoute('cockpit_ticket', ['project' => $in->slug, 'key' => $ticket->key], Response::HTTP_SEE_OTHER);
+    }
+    $goes = ['It leaves the board, the list, the queue, the Activity page and the Dashboard, and every tool\'s and program\'s answer. Its page answers "not found".'];
+    if ($ticket->assignee !== NULL) {
+      $goes[] = sprintf('%s lets go of it.', $ticket->assignee->name);
+    }
+    return $this->askToRemove(sprintf('Remove %s?', $ticket->key), [
+      'Ticket' => $ticket->key . ' ' . $ticket->title,
+      'Project' => $in->name,
+      'State' => str_replace('_', ' ', $ticket->status),
+    ], $goes, [
+      'Its log, its diff, its runs and its sessions are kept. Its runs and sessions stay on their own pages.',
+      sprintf('Its id, %s, is never given to another ticket.', $ticket->key),
+      'Nothing is erased: whoever runs the cockpit can put it back.',
+    ], [
+      [$in->name, $this->generateUrl('cockpit_project', ['project' => $in->slug])],
+      ['Tickets', $this->generateUrl('cockpit_tickets', ['project' => $in->slug])],
+      [$ticket->key, $this->generateUrl('cockpit_ticket', ['project' => $in->slug, 'key' => $ticket->key])],
+    ]);
+  }
+
+  /**
    * Reads the ticket's diff from the project's checkout, now.
    */
   #[Route('/{key}/diff', name: 'cockpit_ticket_diff_read', methods: ['POST'])]

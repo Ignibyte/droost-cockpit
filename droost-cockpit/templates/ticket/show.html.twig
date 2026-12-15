@@ -6,7 +6,10 @@
 {% block head_title %}{{ ticket.key }} {{ ticket.title }}{% endblock %}
 {% block subtitle %}{{ ui.badge(ticket.status) }} <span class="badge badge--muted">{{ ticket.type }}</span> filed by {{ ticket.createdBy }} {{ ticket.createdAt|ago }}{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_tickets', {project: project.slug}) }}">Tickets</a><span>{{ ticket.key }}</span>{% endblock %}
-{% block actions %}<a class="btn" href="{{ path('cockpit_ticket_edit', {project: project.slug, key: ticket.key}) }}">{{ icons.icon('edit') }} Edit</a>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ path('cockpit_ticket_edit', {project: project.slug, key: ticket.key}) }}">{{ icons.icon('edit') }} Edit</a>
+  <a class="btn btn--ghost btn--danger" href="{{ path('cockpit_ticket_remove', {project: project.slug, key: ticket.key}) }}">Remove…</a>
+{% endblock %}
 {% block tabs %}
   <nav class="tabs" aria-label="Sections">
     <a class="tabs__tab{{ tab == 'ticket' ? ' is-active' }}" href="{{ here }}">Ticket</a>

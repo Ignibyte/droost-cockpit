@@ -107,6 +107,21 @@ class Ticket {
   #[ORM\Column]
   public \DateTimeImmutable $updatedAt;
 
+  /**
+   * When a person removed it: from then on it is on no page and in no answer.
+   *
+   * The row is kept, with its log and its diff, and its id is never given
+   * to another ticket.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $removedAt = NULL;
+
+  /**
+   * Who removed it, by name.
+   */
+  #[ORM\Column(length: 190, nullable: TRUE)]
+  public ?string $removedBy = NULL;
+
   public function __construct(
     /**
      * Its project.

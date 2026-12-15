@@ -253,6 +253,61 @@ and only the person's answer changed.
 Members are kept on the project's About page, where an admin asks who is
 in it, and with `cockpit member:add`, `member:remove` and `member:list`.
 
+**Removed means hidden, and nothing is erased** (2026-12-15). A person
+removes a ticket, a spec, a seat or a project. Each row is kept and marked
+(`removed_at`, `removed_by`; a seat's `revoked_at`, `revoked_by`), and every
+read in `Domain\` leaves a marked row out, so it is on no page, in no list,
+search, tool answer or `/work-items/v1` answer, and its page is 404. The
+schema's foreign keys would have let the rows go, and said what would go
+with them: a ticket's log and its diff; a seat's sessions, with every
+answer a person gave in them; a spec's revisions; a project's everything,
+run events included. A log is never rewritten, so no row is deleted.
+Turned down: deleting the rows and keeping a copy of what mattered, which
+is a second record to keep right, and a ticket deleted would come back at
+the next `ticket:import`.
+
+- *What each one means.* A removed ticket's id is taken for good, since a
+  run, an event and a session name a ticket by its id: `ticket:import` skips
+  its number and the next number only rises. Its runs and sessions stay on
+  their pages, as the record of work done; run events that arrive for it
+  later are stored and move nothing. Its own log gets a last line and is
+  hidden with it. A spec, a seat and a project free their names, which is
+  how a person starts again after a mistake: the unique indexes are over the
+  name and a `live` column that is 1 while the row is live and NULL once
+  removed, and a unique index does not compare NULLs. A removed project
+  hides all it holds and ends its seats; its tickets are not marked one by
+  one.
+- *Retire stays.* A retired spec is still on its page and comes back from
+  it. Removing is for the one made by mistake. Turned down: erasing a spec,
+  the one thing a person could then destroy in two clicks.
+- *Work under way refuses.* A ticket in progress or with an open session, a
+  ticket another waits on, a spec a ticket builds, a seat with an open
+  session or a ticket in progress, and a project with either, are refused,
+  and the refusal says what to do first. "At work" is the ticket's state and
+  the session's, never the run's, which reads `running` for good once its
+  process died. A held ticket that is not in progress is let go of.
+- *A seat does not remove.* A manager's seat does what its person says, and
+  the desktop app asks before a tool that writes, once or not at all. Only a
+  page can promise that the person was asked once more. So there is no tool,
+  and the rule itself refuses an actor that is not a person
+  (`Removals::byPerson()`), which holds for a tool an extension adds too.
+  Anyone in a project removes its tickets and specs, as they move and edit
+  them; an admin removes a seat and a project, as an admin makes them. The
+  operator keeps `seat:revoke`, held to the same rules.
+- *The question is a page.* The cockpit's `data-confirm` is a JavaScript
+  dialog, and with scripts off it asks nothing. Removing takes two requests:
+  a link to a page that names what goes and what stays, and the form on that
+  page, with a token of its own. The seat's page lost its one-click *End the
+  seat*. A project's page that asks is under `/projects/<slug>/remove`, not
+  under the project's own pages, so anyone who is not an admin is forbidden
+  it, whatever slug they ask for.
+- *A log of removals.* A spec, a seat or a project removed has no ticket to
+  be logged on, and a removed ticket's log is hidden with it. So there is a
+  fourth log, `removals`, never rewritten, which keeps the thing's name and
+  its project's slug as text. An admin reads every line; anyone else the
+  lines about the tickets, specs and seats of the projects they are in. One
+  `Removed` event, carrying the line, tells extensions of all four kinds.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

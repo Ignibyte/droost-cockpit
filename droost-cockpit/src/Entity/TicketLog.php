@@ -72,7 +72,7 @@ class TicketLog {
      * What happened.
      *
      * One of created, moved, edited, comment, note, claimed, assigned,
-     * released.
+     * released, removed.
      */
     #[ORM\Column(length: 16)]
     public string $kind,

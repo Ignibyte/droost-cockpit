@@ -92,14 +92,14 @@ files out and keeps the database volume.
 |---|---|
 | **Dashboard** | sees the queue of each project they are in, the questions waiting, the runs under way, the agents, and what happened lately |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, and retires one |
-| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave; makes a seat and gets its token, once |
-| **Activity** | reads the three logs: what happened to tickets, the run events, and the People log: each password that was changed, reset or set, and each person let into a project or taken out of one, with who it was about and who did it |
-| **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history |
+| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave; makes a seat and gets its token, once. An admin removes a seat from its page |
+| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, and each person let into a project or taken out of one, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
+| **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record |
-| **Specs** | writes and edits specs; every change is a revision; compares revisions; approves |
+| **Specs** | writes and edits specs; every change is a revision; compares revisions; approves; retires one, or removes one made by mistake |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
-| **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out |
+| **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
 | **Extensions** | what is plugged in to this cockpit |
 | **Your account** | reached from your name in the top bar: changes your own password, after giving the one you have |
@@ -201,7 +201,22 @@ behalf. An answer or a spec revision says whether a person signed in gave
 it or a seat did, and the project is told which when it takes an answer.
 
 A seat's token is 64 hex digits, shown once and kept only as a sha256.
-Make one on the **Agents** page or with `ddev cockpit seat:add`.
+Make one on the **Agents** page or with `ddev cockpit seat:add`. An admin
+removes a seat on its page, and `ddev cockpit seat:revoke <name>` does the
+same at the command line: its token stops working, the tickets it holds are
+let go of, and its name is free for a new seat. Neither removes a seat while
+a session of it is open or a ticket it holds is in progress.
+
+Removing is a person's, and never a seat's. Anyone in a project removes its
+tickets and specs; an admin removes a seat and a project. Each is removed on
+its own page, from a second page that asks once more; no MCP tool removes
+anything, and a seat that reaches the rule another way is refused. What is
+removed is hidden and kept: it leaves every page, list, search and answer,
+and its rows stay in the database. A ticket's id is never given to another
+ticket; a spec's short name, a seat's name and a project's slug are free
+again. A ticket others wait on, a ticket in progress or with an open
+session, a spec a ticket builds, a seat at work and a project with work
+under way are each refused, and the refusal says what to do first.
 
 What a seat reaches is its own, and not a person's: it does not depend on
 who is in a project. So give a manager's seat bound to no project (`desk`,
@@ -546,8 +561,12 @@ in `workflow/tickets/`.
   under "Who may do what".
 - **Live streams.** The pages poll every few seconds.
 - **Worktrees, snapshots and the design upload** of the Drupal cockpit.
-- **Deleting.** Nothing is deleted through a page, a tool or the command,
-  apart from documents a project no longer has.
+- **Putting back** what was removed, on a page. A removed ticket, spec or
+  project is kept, and whoever runs the cockpit can put it back in the
+  database; nobody else can yet.
+- **Erasing for good.** Nothing is deleted through a page, a tool or the
+  command, apart from documents a project no longer has: a removed thing's
+  rows, a project's run events among them, stay in the database.
 
 See [docs/design.md](docs/design.md) for why it is built this way and what
 is still the owner's to decide.

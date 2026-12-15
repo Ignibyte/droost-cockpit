@@ -183,6 +183,7 @@ final class Answers {
       ->select('a', 'p')
       ->from(RecordedAnswer::class, 'a')
       ->join('a.project', 'p')
+      ->where('p.removedAt IS NULL')
       ->orderBy('a.id', 'DESC')
       ->setMaxResults(500);
     if ($projectId !== NULL) {
@@ -196,10 +197,12 @@ final class Answers {
 
   /**
    * An answer on record, or the cockpit's "no such answer".
+   *
+   * One of a removed project is not found.
    */
   public function entity(int $id): RecordedAnswer {
     $recorded = $this->unit->em->find(RecordedAnswer::class, $id);
-    if ($recorded === NULL) {
+    if ($recorded === NULL || $recorded->project->removedAt !== NULL) {
       throw CockpitError::notFound(sprintf('no answer on record %d.', $id));
     }
     return $recorded;

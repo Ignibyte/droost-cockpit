@@ -148,6 +148,8 @@ final class Runs {
       ->select('r', 's')
       ->from(Run::class, 'r')
       ->leftJoin('r.seat', 's')
+      ->join('r.project', 'p')
+      ->where('p.removedAt IS NULL')
       ->orderBy('r.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projectId !== NULL) {
@@ -233,7 +235,17 @@ final class Runs {
     if ($projectId === []) {
       return [];
     }
-    return $this->unit->em->getRepository(RunEvent::class)->findBy($projectId === NULL ? [] : ['project' => $projectId], ['id' => 'DESC'], max(1, min(500, $limit)));
+    $query = $this->unit->em->createQueryBuilder()
+      ->select('e')
+      ->from(RunEvent::class, 'e')
+      ->join('e.project', 'p')
+      ->where('p.removedAt IS NULL')
+      ->orderBy('e.id', 'DESC')
+      ->setMaxResults(max(1, min(500, $limit)));
+    if ($projectId !== NULL) {
+      $query->andWhere('e.project IN (:projects)')->setParameter('projects', (array) $projectId);
+    }
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -276,17 +288,23 @@ final class Runs {
     if ($projectId === []) {
       return [];
     }
-    $criteria = [];
+    $query = $this->unit->em->createQueryBuilder()
+      ->select('q')
+      ->from(Question::class, 'q')
+      ->join('q.project', 'p')
+      ->where('p.removedAt IS NULL')
+      ->orderBy('q.id', 'ASC')
+      ->setMaxResults(200);
     if ($projectId !== NULL) {
-      $criteria['project'] = $projectId;
+      $query->andWhere('q.project IN (:projects)')->setParameter('projects', (array) $projectId);
     }
     if ($status !== 'all') {
-      $criteria['status'] = $status;
+      $query->andWhere('q.status = :status')->setParameter('status', $status);
     }
     if ($runId !== NULL) {
-      $criteria['runId'] = $runId;
+      $query->andWhere('q.runId = :run')->setParameter('run', $runId);
     }
-    return $this->unit->em->getRepository(Question::class)->findBy($criteria, ['id' => 'ASC'], 200);
+    return $query->getQuery()->getResult();
   }
 
   /**
@@ -294,7 +312,7 @@ final class Runs {
    */
   public function questionEntity(int $id): Question {
     $question = $this->unit->em->find(Question::class, $id);
-    if ($question === NULL) {
+    if ($question === NULL || $question->project->removedAt !== NULL) {
       throw CockpitError::notFound(sprintf('no question %d.', $id));
     }
     return $question;
@@ -329,7 +347,7 @@ final class Runs {
       throw CockpitError::invalid('an answer needs its words.');
     }
     $question = $this->unit->em->find(Question::class, $questionId);
-    if ($question === NULL || !$by->mayUse($question->project->id)) {
+    if ($question === NULL || $question->project->removedAt !== NULL || !$by->mayUse($question->project->id)) {
       throw CockpitError::notFound(sprintf('no question %d.', $questionId));
     }
     if ($question->status !== 'open') {

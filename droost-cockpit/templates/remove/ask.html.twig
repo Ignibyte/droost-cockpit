@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+{# The page that asks once more before something is removed: a plain form,
+   which asks with scripts off as well. #}
+{% block title %}{{ title }}{% endblock %}
+{% block crumbs %}{% for crumb in crumbs %}<a href="{{ crumb[1] }}">{{ crumb[0] }}</a>{% endfor %}<span>Remove</span>{% endblock %}
+{% block body %}
+  <form class="card form remove" method="post" id="remove">
+    <input type="hidden" name="_token" value="{{ csrf_token('remove') }}">
+    <div class="card__body stack">
+      <dl class="meta">
+        {% for label, value in about %}<div class="meta__row"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+      </dl>
+      <div class="grid grid--2">
+        <div>
+          <h2 class="remove__heading">What goes</h2>
+          <ul class="remove__list">{% for line in goes %}<li>{{ line }}</li>{% endfor %}</ul>
+        </div>
+        <div>
+          <h2 class="remove__heading">What stays</h2>
+          <ul class="remove__list">{% for line in stays %}<li>{{ line }}</li>{% endfor %}</ul>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="reason">Why (for the log)</label>
+        <textarea class="textarea" id="reason" name="reason" rows="2" maxlength="2000"></textarea>
+        <div class="field__help">It goes on the Removed log under Activity, with your name.</div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--danger" type="submit">Remove it</button>
+        <a class="btn btn--ghost" href="{{ (crumbs|last)[1] }}">Keep it</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

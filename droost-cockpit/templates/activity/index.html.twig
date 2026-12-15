@@ -9,13 +9,14 @@
     <a class="tabs__tab{{ log == 'tickets' ? ' is-active' }}" href="{{ path('cockpit_activity', {project: in ? in.slug : ''}) }}">Tickets</a>
     <a class="tabs__tab{{ log == 'runs' ? ' is-active' }}" href="{{ path('cockpit_activity', {log: 'runs', project: in ? in.slug : ''}) }}">Run events</a>
     <a class="tabs__tab{{ log == 'people' ? ' is-active' }}" href="{{ path('cockpit_activity', {log: 'people'}) }}">People</a>
+    <a class="tabs__tab{{ log == 'removed' ? ' is-active' }}" href="{{ path('cockpit_activity', {log: 'removed', project: in ? in.slug : ''}) }}">Removed</a>
   </nav>
 {% endblock %}
 {% block body %}
   {# The People log is not kept to one project: it has nothing to choose. #}
   {% if log != 'people' %}
   <form class="form form--inline" method="get">
-    {% if log == 'runs' %}<input type="hidden" name="log" value="runs">{% endif %}
+    {% if log != 'tickets' %}<input type="hidden" name="log" value="{{ log }}">{% endif %}
     <label class="visually-hidden" for="project">Project</label>
     <select class="select" id="project" name="project" data-autosubmit>
       <option value="">Every project</option>
@@ -28,6 +29,25 @@
     <div class="card__body">
       {% if log == 'tickets' %}
         {% if entries %}{{ ui.timeline(entries, true) }}{% else %}{{ ui.empty('Nothing has happened yet.') }}{% endif %}
+      {% elseif log == 'removed' %}
+        {% if removals %}
+          <div class="timeline" id="removed">
+            {% for removal in removals %}
+              <div class="timeline__item timeline__item--event">
+                <div class="timeline__time" title="{{ removal.at|when }}">{{ removal.at|ago }}</div>
+                <div class="timeline__actor">{{ removal.actor }}{% if removal.user %} <span class="muted">(person)</span>{% endif %}</div>
+                <div class="timeline__body">
+                  removed the {{ removal.kind }} <span class="mono">{{ removal.name }}</span>{% if removal.title %} {{ removal.title }}{% endif %}
+                  {%- if removal.kind != 'project' %} <span class="muted">· {{ removal.projectSlug ? 'in ' ~ removal.projectSlug : 'of no project' }}</span>{% endif %}
+                  {%- if removal.note %} <span class="muted">· {{ removal.note }}</span>{% endif %}
+                  {% if removal.reason %}<div class="muted">“{{ removal.reason }}”</div>{% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          {{ ui.empty('Nothing has been removed.') }}
+        {% endif %}
       {% elseif log == 'people' %}
         {% if people %}
           <div class="timeline">

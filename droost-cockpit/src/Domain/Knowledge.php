@@ -58,7 +58,7 @@ final class Knowledge {
     $project = NULL;
     if ($projectId !== NULL) {
       $project = $this->unit->em->find(Project::class, $projectId);
-      if ($project === NULL) {
+      if ($project === NULL || $project->removedAt !== NULL) {
         throw CockpitError::notFound('no such project.');
       }
     }
@@ -104,10 +104,12 @@ final class Knowledge {
 
   /**
    * One entry's entity, or the cockpit's "no entry".
+   *
+   * An entry of a removed project is not found.
    */
   public function entity(int $id): KnowledgeEntry {
     $entry = $this->unit->em->find(KnowledgeEntry::class, $id);
-    if ($entry === NULL) {
+    if ($entry === NULL || $entry->project?->removedAt !== NULL) {
       throw CockpitError::notFound(sprintf('no entry %d.', $id));
     }
     return $entry;
@@ -124,13 +126,15 @@ final class Knowledge {
    *   At most this many.
    *
    * @return list<\Droost\Cockpit\Entity\KnowledgeEntry>
-   *   The entries.
+   *   The entries; none of a removed project.
    */
   public function entries(?int $projectId = NULL, ?string $kind = NULL, int $limit = 100): array {
     $query = $this->unit->em->createQueryBuilder()
       ->select('k')
       ->from(KnowledgeEntry::class, 'k')
+      ->leftJoin('k.project', 'p')
       ->where('k.supersededBy IS NULL')
+      ->andWhere('p.removedAt IS NULL')
       ->orderBy('k.id', 'DESC')
       ->setMaxResults(max(1, min(500, $limit)));
     if ($projectId !== NULL) {
@@ -157,14 +161,14 @@ final class Knowledge {
    *
    * @return list<array<string, mixed>>
    *   What was found, each with an excerpt; entries that were superseded are
-   *   left out.
+   *   left out, and so are removed specs and what removed projects held.
    */
   public function search(string $query, ?int $projectId = NULL, ?string $kind = NULL, int $limit = 20): array {
     $query = trim($query);
     $limit = max(1, min(100, $limit));
     $found = [];
     if ($kind !== 'document' && $kind !== 'spec') {
-      $where = ['k.superseded_by IS NULL'];
+      $where = ['k.superseded_by IS NULL', 'p.removed_at IS NULL'];
       $params = [];
       if ($projectId !== NULL) {
         $where[] = '(k.project_id = :project OR k.project_id IS NULL)';
@@ -197,7 +201,7 @@ final class Knowledge {
     }
     if ($query !== '' && ($kind === NULL || $kind === '' || $kind === 'document')) {
       $params = [];
-      $where = [];
+      $where = ['p.removed_at IS NULL'];
       if ($projectId !== NULL) {
         $where[] = 'd.project_id = :project';
         $params['project'] = $projectId;
@@ -220,7 +224,12 @@ final class Knowledge {
     }
     if ($query !== '' && ($kind === NULL || $kind === '' || $kind === 'spec')) {
       $params = ['like' => '%' . addcslashes($query, '%_\\') . '%'];
-      $where = ["s.status <> 'retired'", '(s.title LIKE :like OR s.body LIKE :like OR s.slug LIKE :like)'];
+      $where = [
+        "s.status <> 'retired'",
+        's.removed_at IS NULL',
+        'p.removed_at IS NULL',
+        '(s.title LIKE :like OR s.body LIKE :like OR s.slug LIKE :like)',
+      ];
       if ($projectId !== NULL) {
         $where[] = 's.project_id = :project';
         $params['project'] = $projectId;
@@ -261,7 +270,7 @@ final class Knowledge {
       throw CockpitError::tooLarge(sprintf('%s is over 1 MiB: the cockpit keeps a project\'s notes, not its files.', $path));
     }
     $project = $this->unit->em->find(Project::class, $projectId);
-    if ($project === NULL) {
+    if ($project === NULL || $project->removedAt !== NULL) {
       throw CockpitError::notFound('no such project.');
     }
     $document = $this->unit->em->getRepository(Document::class)->findOneBy(['project' => $project, 'path' => $path]);

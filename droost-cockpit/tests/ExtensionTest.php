@@ -11,6 +11,7 @@ use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Mcp\Server;
 use Droost\Cockpit\Tests\Extension\CalendarNav;
 use Droost\Cockpit\Tests\Extension\FreezeListener;
+use Droost\Cockpit\Tests\Extension\RemovalListener;
 
 /**
  * Each socket an extension plugs into, with a stand-in extension plugged in.
@@ -89,6 +90,47 @@ final class ExtensionTest extends CockpitTestCase {
     }
     $this->cockpit->runs->ingest($project, $agent, [self::event(1, 'run.started')]);
     self::assertSame(['TICKET-1 backlog>ready', 'TICKET-1 ready>in_progress'], $listener->heard);
+  }
+
+  /**
+   * A listener hears each removal once it is kept, and never a refused one.
+   */
+  public function testListenerHearsEachRemoval(): void {
+    $project = $this->project();
+    $agent = $this->agent($project, 'demo-agent');
+    $operator = new Operator();
+    $listener = self::service(RemovalListener::class);
+    $this->cockpit->tickets->create($project, 'One', 'feature', '', $operator);
+    $this->cockpit->tickets->create($project, 'Two', 'feature', '', $operator);
+    $this->cockpit->tickets->update($project, 'TICKET-2', ['waits_on' => ['TICKET-1']], $operator);
+    $this->cockpit->specs->save($project, '', 'A page', 'Words.', $operator);
+
+    // Refused: another ticket waits on it; and an agent's seat removes
+    // nothing.
+    foreach ([
+      fn () => $this->cockpit->tickets->remove($project, 'TICKET-1', $operator),
+      fn () => $this->cockpit->specs->remove($project, 'a-page', $agent),
+    ] as $refused) {
+      try {
+        $refused();
+        self::fail('the removal is refused');
+      }
+      catch (CockpitError) {
+        self::assertSame([], $listener->heard);
+      }
+    }
+
+    $this->cockpit->tickets->remove($project, 'TICKET-2', $operator, 'Filed twice.');
+    self::assertSame(['ticket TICKET-2 in demo by operator'], $listener->heard);
+    $this->cockpit->specs->remove($project, 'a-page', $operator);
+    $this->cockpit->seats->revoke('demo-agent', $operator);
+    $this->cockpit->projects->remove('demo', $operator);
+    self::assertSame([
+      'ticket TICKET-2 in demo by operator',
+      'spec a-page in demo by operator',
+      'seat demo-agent in demo by operator',
+      'project demo in demo by operator',
+    ], $listener->heard);
   }
 
   /**

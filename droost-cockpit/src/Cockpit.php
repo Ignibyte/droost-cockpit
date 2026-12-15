@@ -11,6 +11,7 @@ use Droost\Cockpit\Domain\Members;
 use Droost\Cockpit\Domain\People;
 use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Queue;
+use Droost\Cockpit\Domain\Removals;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Sessions;
@@ -44,6 +45,7 @@ final class Cockpit {
     public readonly Lookout $lookout,
     public readonly People $people,
     public readonly Members $members,
+    public readonly Removals $removals,
   ) {}
 
   /**

@@ -405,6 +405,11 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 .user-menu > a.user-menu__account { gap: var(--ck-space-xs); width: auto; padding-inline: var(--ck-space-xs); }
 .user-menu__account .icon { flex: none; width: 1.25rem; height: 1.25rem; }
 
+/* The page that asks once more before something is removed: what goes, and what stays. */
+.remove__heading { margin: 0 0 var(--ck-space-xs); font-size: var(--ck-font-size-s); }
+.remove__list { margin: 0; padding-inline-start: var(--ck-space-l); }
+.remove__list li + li { margin-block-start: var(--ck-space-xxs); }
+
 /* Which project the second bar is of: its name, or the switch when there are several. */
 .project-switch { display: flex; flex: none; align-items: center; gap: var(--ck-space-xs); margin: 0; }
 .project-switch .select { width: auto; max-width: 14rem; min-height: 2rem; padding-block: .1875rem; font-size: var(--ck-font-size-s); font-weight: var(--ck-weight-semibold); }

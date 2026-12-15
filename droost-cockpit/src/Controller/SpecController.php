@@ -110,6 +110,43 @@ final class SpecController extends WebController {
   }
 
   /**
+   * Removes a spec: a page that asks once more, and the form on it.
+   */
+  #[Route('/{spec}/remove', name: 'cockpit_spec_remove', methods: ['GET', 'POST'])]
+  public function remove(Request $request, string $project, string $spec): Response {
+    $in = $this->project($project);
+    $entity = $this->found(fn () => $this->cockpit->specs->entity($in->id, $spec));
+    if ($request->isMethod('POST')) {
+      $this->fromOurForm($request, 'remove');
+      $removed = $this->attempt(
+        fn () => $this->cockpit->specs->remove($in->id, $entity->slug, $this->person(), self::field($request, 'reason')),
+        sprintf('The spec %s is removed. The Removed log under Activity says so.', $entity->slug),
+      );
+      return $removed
+        ? $this->redirectToRoute('cockpit_specs', ['project' => $in->slug], Response::HTTP_SEE_OTHER)
+        : $this->redirectToRoute('cockpit_spec', ['project' => $in->slug, 'spec' => $entity->slug], Response::HTTP_SEE_OTHER);
+    }
+    $revisions = count($this->cockpit->specs->revisions($entity));
+    return $this->askToRemove(sprintf('Remove the spec %s?', $entity->slug), [
+      'Spec' => $entity->title,
+      'Short name' => $entity->slug,
+      'Project' => $in->name,
+      'State' => $entity->status,
+    ], [
+      'It leaves the list of specs, with the retired ones or without, and every search and tool\'s answer. Its page answers "not found".',
+      'A spec no longer wanted can be retired instead: it stays on its page, and can be brought back there.',
+    ], [
+      sprintf('Its %d revision%s, and who wrote each, are kept.', $revisions, $revisions === 1 ? '' : 's'),
+      sprintf('Its short name, %s, is free for a new spec, which starts at revision 1.', $entity->slug),
+      'Nothing is erased: whoever runs the cockpit can put it back.',
+    ], [
+      [$in->name, $this->generateUrl('cockpit_project', ['project' => $in->slug])],
+      ['Specs', $this->generateUrl('cockpit_specs', ['project' => $in->slug])],
+      [$entity->slug, $this->generateUrl('cockpit_spec', ['project' => $in->slug, 'spec' => $entity->slug])],
+    ]);
+  }
+
+  /**
    * What changed between two revisions.
    */
   #[Route('/{spec}/diff', name: 'cockpit_spec_diff', methods: ['GET'])]

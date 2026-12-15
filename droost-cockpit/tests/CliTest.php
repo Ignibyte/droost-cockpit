@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Cli\CommandLine;
+use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
@@ -103,6 +104,53 @@ final class CliTest extends CockpitTestCase {
     self::assertNotNull($this->cockpit->seats->authenticate(self::lastLine($rotated['out'])));
     self::assertSame(0, $this->cockpit(['seat:revoke', 'demo-agent'])['exit']);
     self::assertSame(1, $this->cockpit(['seat:revoke', 'demo-agent'])['exit']);
+  }
+
+  /**
+   * The command that ends a seat removes it by its page's rules.
+   *
+   * It is `seat:revoke`, and the removals log has it as the operator's.
+   */
+  public function testSeatRevokeRemovesBySeatPagesRules(): void {
+    $project = $this->project();
+    $operator = new Operator();
+    $seat = $this->agent($project, 'demo-agent');
+    $this->cockpit->tickets->create($project, 'Held', 'chore', '', $operator);
+    $this->cockpit->tickets->create($project, 'At work', 'chore', '', $operator);
+    foreach (['TICKET-1', 'TICKET-2'] as $key) {
+      $this->cockpit->tickets->move($project, $key, 'ready', $operator);
+      $this->cockpit->tickets->assign($project, $key, $seat, $operator);
+    }
+    $opened = $this->cockpit->sessions->open($seat, ['ticket' => 'TICKET-1', 'title' => 'TICKET-1 Held']);
+    $session = is_int($opened['id']) ? $opened['id'] : 0;
+
+    // Refused with the words the page shows, and nothing changes.
+    $open = $this->cockpit(['seat:revoke', 'demo-agent']);
+    $hosts = sprintf("the seat demo-agent hosts session %d, which is open: stop it on its page first.\n", $session);
+    self::assertSame([1, $hosts, ''], [$open['exit'], $open['err'], $open['out']]);
+    $this->cockpit->sessions->command($session, 'stop', [], $operator);
+    $this->cockpit->tickets->move($project, 'TICKET-2', 'in_progress', $operator);
+    $working = $this->cockpit(['seat:revoke', 'demo-agent']);
+    $holds = "the seat demo-agent holds TICKET-2 in progress: move it on, or back to the queue, first.\n";
+    self::assertSame([1, $holds], [$working['exit'], $working['err']]);
+    self::assertSame(0, $this->rows('removals'));
+    self::assertNotNull($this->cockpit->seats->byName('demo-agent'));
+
+    $this->cockpit->tickets->move($project, 'TICKET-2', 'ready', $operator);
+    $removed = $this->cockpit(['seat:revoke', 'demo-agent']);
+    $said = "Seat demo-agent removed: its token no longer works, and its name is free. It let go of TICKET-1, TICKET-2.\n";
+    self::assertSame([0, $said], [$removed['exit'], $removed['out']]);
+    foreach (['TICKET-1', 'TICKET-2'] as $key) {
+      self::assertNull($this->cockpit->tickets->entity($project, $key)->assignee);
+      $history = $this->cockpit->tickets->history($project, $key);
+      self::assertSame(['operator', 'released'], self::pick(end($history), 'actor', 'kind'));
+    }
+    $line = $this->cockpit->removals->latest($operator, []);
+    self::assertCount(1, $line);
+    $kept = [$line[0]->kind, $line[0]->name, $line[0]->actor, $line[0]->projectSlug];
+    self::assertSame(['seat', 'demo-agent', 'operator', 'demo'], $kept);
+    self::assertSame(1, $this->cockpit(['seat:revoke', 'demo-agent'])['exit'], 'a seat is removed once');
+    self::assertSame(0, $this->cockpit(['seat:add', 'demo-agent', '--role=agent', '--project=demo'])['exit'], 'its name is free');
   }
 
   /**
@@ -547,7 +595,7 @@ final class CliTest extends CockpitTestCase {
       $before = $title(1);
       $this->cockpit->tickets->update($project, 'TICKET-1', ['title' => 'As it is now'], $desk);
       $after = $title(2);
-      $this->cockpit->seats->revoke('desk');
+      $this->cockpit->seats->revoke('desk', new Operator());
       $stdin->write('{"jsonrpc":"2.0","id":3,"method":"ping"}' . "\n");
       $until = microtime(TRUE) + 20;
       while ($server->isRunning() && microtime(TRUE) < $until) {
