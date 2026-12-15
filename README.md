@@ -480,6 +480,19 @@ another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
   words, is *repeating*, and the cockpit pauses it, which costs nothing and
   loses nothing: hand it back with a word on what to do otherwise.
 
+The session runs on this machine, so droost run by the agent runs here
+too, not in the web container (where, under ddev's Mutagen sync, there is
+no `.git` and a run has no base commit). It reaches the cockpit through
+`DROOST_COCKPIT_URL` and `DROOST_COCKPIT_TOKEN`, which the add-on sets only
+in the web container; until the supervisor passes them on (TICKET-34),
+export them in the shell that starts it:
+
+```bash
+set -a; . .ddev/droost-cockpit/seat.env; set +a
+export DROOST_COCKPIT_URL=http://<project>.ddev.site:8786
+ddev cockpit-supervisor
+```
+
 What the agent is first told comes with the ticket: the project's own words
 (set on its page), or the cockpit's, which name no command and no path and
 leave how work is started to the project's `AGENTS.md`. `--prompt` puts one
@@ -725,11 +738,20 @@ the host after `setup` writes it in the container.
 
 ## What is not built
 
-- **A whole droost run under the supervisor.** One live session was run
-  through it, with a question and an approval answered on the Questions
-  page. A full ticket through droost's phases to review has not been, and
-  the queue, the answers on record and the stuck-session watch have run
-  under tests and on pages, not yet with a live agent.
+- **A whole droost run under the supervisor.** On 2026-12-15 a live
+  Claude Code session was given a ticket by the queue three times, in a
+  copy of a Drupal project with droost and this cockpit installed
+  ([docs/live-run.md](docs/live-run.md)). Seen: a checkout not fit to start
+  in takes no ticket, the queue gives the ready ticket to the agent seat,
+  the session starts with the project's own words, the run's start moves
+  the ticket, its events reach the cockpit within a second, the run's page
+  names the phase as it goes, and the agent's questions are answered on the
+  Questions page and reach it. No run got past droost's code phase, so a
+  ticket moved to review by its run, the human-led hold released by a
+  click, and the diff of a finished ticket have not been seen; what stopped
+  the runs is TICKET-34, TICKET-35, TICKET-41 and TICKET-42. The answers on
+  record and the stuck-session watch have run under tests and on pages, not
+  yet with a live agent.
 - **Judging what a question means.** An answer on record is given by itself
   to the same words only, and offered to a question whose words are near.
   Nothing judges meaning: a question that means the same in other words
