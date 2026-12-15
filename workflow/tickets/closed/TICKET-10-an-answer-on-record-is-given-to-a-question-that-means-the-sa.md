@@ -1,6 +1,6 @@
 ---
 title: An answer on record is given to a question that means the same, not only one worded the same
-status: review
+status: done
 ticket_number: 10
 type: feature
 priority: 100
