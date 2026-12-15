@@ -65,11 +65,11 @@ The first three are TICKET-2's, word for word, as the ticket gives them.
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | On GitHub, the push of `main` to the published repository starts the check, and the check passes with every gate `passed`. Only a real push shows this. | |
-| AC-2 | On GitHub, a push of a commit that makes one gate fail, on a branch made for it and deleted afterwards, shows the check failed, and its log names the gate that failed. Only a real push shows this. | |
-| AC-3 | In a new ddev project, the install command exactly as the README gives it, which names the published repository and no path, installs the release whose tag is the version the README names; after `ddev restart`, `/health` on the project's port 8787 answers ok with that version. Only the published release shows this. | |
-| AC-4 | GitHub has a release `0.4.0`, marked latest, whose tag `0.4.0` is on the commit of `main` that holds the README's new install line | |
-| AC-5 | The README's install line is `ddev add-on get Ignibyte/droost-cockpit` with no "until it is published"; it still says how to install a checkout by its path; the page begins with the `ci` badge linked to the check; and "What is not built" no longer says the cockpit is not published | |
+| AC-1 | On GitHub, the push of `main` to the published repository starts the check, and the check passes with every gate `passed`. Only a real push shows this. | manual — only a push to GitHub starts the check. Seen 2026-12-15 by Claude: run 49675835090 of `ci` on `main` at 0619752 (the README's new install line) completed success, every gate passed (phpcs, phpstan, phpunit, supervisor_tests, workflow_tests, versions_agree 0.4.0 in 4 places: "ci: no gate blocks (6 passed, 0 skipped)") |
+| AC-2 | On GitHub, a push of a commit that makes one gate fail, on a branch made for it and deleted afterwards, shows the check failed, and its log names the gate that failed. Only a real push shows this. | manual — only a push to GitHub shows the check fail. Seen 2026-12-15 by Claude: branch `ci-proof` at 1f49ef2, one commit changing the README's version to 0.4.9; run 49675881010 completed failure, its log "failed versions_agree the version is not one number / README.md: 0.4.9" and "ci: versions_agree failed.", every other gate passed; the branch was then deleted on GitHub (`git ls-remote --heads origin` lists only main) and here |
+| AC-3 | In a new ddev project, the install command exactly as the README gives it, which names the published repository and no path, installs the release whose tag is the version the README names; after `ddev restart`, `/health` on the project's port 8787 answers ok with that version. Only the published release shows this. | manual — only the published release shows this. Seen 2026-12-15 by Claude in a new ddev project, droost-cockpit-install in ~/tmp: `ddev add-on get Ignibyte/droost-cockpit` printed "Installing Ignibyte/droost-cockpit:0.4.0"; after `ddev restart`, `curl https://droost-cockpit-install.ddev.site:8787/health` answered `{"ok":true,"cockpit":"0.4.0","pending_migrations":[]}`, and again after `ddev cockpit setup`; `ddev add-on list --installed` named droost-cockpit 0.4.0 from Ignibyte/droost-cockpit. The project, its volumes and folder were removed afterwards |
+| AC-4 | GitHub has a release `0.4.0`, marked latest, whose tag `0.4.0` is on the commit of `main` that holds the README's new install line | manual — a release is on GitHub, not in the suites. Seen 2026-12-15 by Claude: https://github.com/Ignibyte/droost-cockpit/releases/tag/0.4.0; the API's latest release is 0.4.0, draft false, prerelease false; `git rev-list -n1 0.4.0` is 0619752, the commit of main whose README gives `ddev add-on get Ignibyte/droost-cockpit` |
+| AC-5 | The README's install line is `ddev add-on get Ignibyte/droost-cockpit` with no "until it is published"; it still says how to install a checkout by its path; the page begins with the `ci` badge linked to the check; and "What is not built" no longer says the cockpit is not published | manual — a document's words are read. Read 2026-12-15 by Claude in `README.md`: line 3 is the `ci` badge linked to the check; the install line is `ddev add-on get Ignibyte/droost-cockpit   # the latest release` with no "until it is published"; the next paragraph installs a checkout by its path; "What is not built" has no Publishing entry |
 
 ## Test plan
 
@@ -116,3 +116,45 @@ None. The owner answered the ticket's three questions on 2026-12-15.
    `ddev add-on list --installed`. Then `ddev delete -Oy
    droost-cockpit-install` and the two volumes.
 5. Verified by, Realized.
+
+## Realized
+
+### Why
+
+- **The release is on the commit whose check passed.** `gh release create`
+  was given 0619752, not `main`, so the tag is the commit run 49675835090
+  checked, and the release's tarball holds the README line it is installed
+  by.
+- **`ddev delete -Oy` removed the add-on's two volumes too.** The ticket
+  expected ddev to leave them (`docker volume rm` afterwards). Under ddev
+  1.25.1 the named volumes were gone after the delete, and the image it
+  built was gone as well. Nothing was left to remove but the folder.
+- **One warning in the install, not a fault.** On the first `ddev restart`
+  ddev tried to pull the image `droost-cockpit-droost-cockpit-install:local`
+  ("pull access denied"), then built it, as it does for any image a
+  compose file builds. The cockpit started and answered.
+- **`docs/design.md` was added to the documents at code.** The plan named
+  only the README, and the owner's question "Where it lives" still named
+  TICKET-47 as to come. It is marked decided, with the owner's three
+  answers.
+
+### What
+
+- `README.md`: the `ci` badge heads the page; the install line is
+  `ddev add-on get Ignibyte/droost-cockpit`; a checkout is installed by its
+  path; the check's paragraph names the repository; "Publishing" left
+  "What is not built".
+- `docs/design.md`: "Where it lives" decided.
+- On GitHub: release 0.4.0 (latest) on 0619752; run 49675835090 passed on
+  `main`; run 49675881010 failed on `ci-proof` at `versions_agree`, and
+  the branch is deleted.
+
+### How to check it
+
+```bash
+gh release view 0.4.0 --repo Ignibyte/droost-cockpit
+gh run view 49675881010 --repo Ignibyte/droost-cockpit --log-failed | grep versions_agree
+# in a new ddev project:
+ddev add-on get Ignibyte/droost-cockpit && ddev restart
+curl -s https://<project>.ddev.site:8787/health
+```
