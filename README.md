@@ -432,7 +432,7 @@ through Codex's own app-server (*A Codex seat*, below). It syncs the session
 with the cockpit every second or two. It dials in to the cockpit
 and needs no inbound port, so the same command works against a cockpit on
 another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
---dir=…`; it needs Node 22 and `npm install --omit=dev` in `supervisor/`).
+--dir=…`; it needs Node 22 and `npm install --omit=dev` in `supervisor/`). Its tests run on Node 22 and later: `npm test --prefix droost-cockpit/supervisor`, which names `test/*.test.mjs`.
 
 - **What the agent asks its human appears on the Questions page.** A
   question with its options, word for word, or a step that needs approval. A

@@ -1,6 +1,6 @@
 ---
 title: The supervisor's and the workflow's tests run on Node 22, as the supervisor's engines promise, so the check passes on GitHub
-status: backlog
+status: review
 ticket_number: 62
 type: bug
 priority: 5

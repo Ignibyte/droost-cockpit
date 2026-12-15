@@ -38,9 +38,9 @@ Left out, by name:
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | `npm test --prefix droost-cockpit/supervisor` runs every `*.test.mjs` file of the supervisor's `test/` folder and no other file, and passes, on Node 22 and on Node 26 | |
-| AC-2 | The workflow's `workflow_tests` gate passes on Node 22 and on Node 26 | |
-| AC-3 | After a push of this run's commit to GitHub, the `ci` check on `main` passes, every gate of it | |
+| AC-1 | `npm test --prefix droost-cockpit/supervisor` runs every `*.test.mjs` file of the supervisor's `test/` folder and no other file, and passes, on Node 22 and on Node 26 | manual — no test of the suite can run another Node. Seen 2026-12-15 on this Mac: `npm test --prefix droost-cockpit/supervisor` on Node 22.24.0 (npx node@22) 87 of 87 passed, on Node 26.9.0 87 of 87; the glob names the 6 `*.test.mjs` files of `test/` and none of its 3 stand-ins; on GitHub's Node 22 (run 49584878258) it passed |
+| AC-2 | The workflow's `workflow_tests` gate passes on Node 22 and on Node 26 | manual — no test of the suite can run another Node. Seen 2026-12-15: `node --test workflow/test/*.test.mjs` 35 of 35 on Node 22.24.0 and on Node 26.9.0 here, after the stand-in's held answer was made to keep the event loop alive; workflow_tests passed on GitHub's Node 22 (run 49584878258) |
+| AC-3 | After a push of this run's commit to GitHub, the `ci` check on `main` passes, every gate of it | manual — seen on GitHub: run 49584878258 of `ci` on `main` at b9d0627, 2026-12-15, every gate passed (phpcs, phpstan, phpunit, supervisor_tests, workflow_tests, versions_agree: "ci: no gate blocks (6 passed, 0 skipped)") |
 
 ## Test plan
 
@@ -76,3 +76,41 @@ change and a push).
 2. Run it and `node --test workflow/test/*.test.mjs` on Node 26 here and in
    `docker run --rm -v "$PWD":/w -w /w node:22 …`, and count the files.
 3. The README line, Verified by and Realized; push; read the check.
+
+## Realized
+
+### Why
+
+- **Two causes, not one.** The folder given to `node --test` was the first.
+  With the glob in place, four of the workflow's relay tests were then
+  cancelled on Node 22: the stand-in cockpit (TICKET-12, made in-process at
+  review) held an answer on a promise that waited only on the caller's
+  `AbortSignal.timeout`, whose timer does not keep Node 22's event loop
+  alive, so the loop ended under the test. The held answer now keeps an
+  interval open until the signal aborts, as an open socket would. No test's
+  assertions changed.
+- **The workflow's command was the owner's lever.** It was changed between
+  runs, in its own commit (050d8ab), on the owner's word, before this run
+  began; the run's levers hash is that commit's.
+- **Docker's `node:22` image was not enough to see AC-1.** There, one
+  supervisor test (a Codex seat with a broken `codex`) fails because
+  Debian's `/etc/profile` resets `PATH` in the login shell the supervisor
+  finds commands with, so the stand-in `codex` is not found. On this Mac's
+  Node 22 and on GitHub's Ubuntu runner the same test passes. Not filed: the
+  supervisor finds commands as a person's login shell does, by design.
+
+### What
+
+- `droost-cockpit/supervisor/package.json`: `"test": "node --test --test-timeout=20000 test/*.test.mjs"`.
+- `workflow/test/support.mjs`: `standIn()`'s held answer keeps an interval open until the caller aborts.
+- `workflow/workflow.config.mjs` (before the run, commit 050d8ab): `workflow_tests` runs `node --test workflow/test/*.test.mjs`.
+- `README.md`: the supervisor's tests on Node 22 and later.
+
+### How to check it
+
+```bash
+npm test --prefix droost-cockpit/supervisor
+node --test workflow/test/*.test.mjs
+npx -y -p node@22 node --version   # then run the two above with that node first on PATH
+gh run list --repo Ignibyte/droost-cockpit --limit 1
+```
