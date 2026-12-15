@@ -22,10 +22,75 @@ use Droost\Cockpit\Support\Time;
  * (a hold, a sign-off, an approval of an operator step) is a person's each
  * time. So is a step that needs approval. And a question worded otherwise
  * is another question: the words are compared, never guessed at.
+ *
+ * A question worded otherwise whose words are near to one on record is
+ * offered that answer: the person sees both questions and gives it or not.
+ * Near is found from the words by a rule a person can read (near()), and an
+ * offer is never an answer.
  */
 final class Answers {
 
+  /**
+   * The small words set aside when two questions' words are compared.
+   *
+   * None has an opposite and none says no: not, no, on, off, to and from
+   * stay words.
+   */
+  public const SMALL = [
+    'a', 'an', 'the', 'is', 'are', 'be', 'do', 'does', 'did', 'should',
+    'would', 'could', 'can', 'will', 'shall', 'may', 'which', 'what', 'i',
+    'we', 'you', 'it', 'me', 'us', 'my', 'our', 'your', 'this', 'that',
+    'these', 'those', 'of', 'for', 'at', 'by',
+  ];
+
+  /**
+   * Two near questions share at least this many words.
+   */
+  public const NEAR_LEAST = 2;
+
+  /**
+   * And at least this many of every four words either has.
+   */
+  public const NEAR_OF_FOUR = 3;
+
   public function __construct(private readonly Unit $unit) {}
+
+  /**
+   * The words of a question that count toward nearness, each once.
+   *
+   * In lower case, split at anything that is not a letter or a digit, with
+   * the small words set aside.
+   *
+   * @return list<string>
+   *   The words, in the order they first come.
+   */
+  public static function words(string $question): array {
+    $all = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($question), -1, PREG_SPLIT_NO_EMPTY);
+    $words = [];
+    foreach (is_array($all) ? $all : [] as $word) {
+      if (!in_array($word, self::SMALL, TRUE) && !in_array($word, $words, TRUE)) {
+        $words[] = $word;
+      }
+    }
+    return $words;
+  }
+
+  /**
+   * How many words two questions share, when they are near; else 0.
+   *
+   * Near: they share at least two words, and at least three of every four
+   * words that either has.
+   *
+   * @param list<string> $one
+   *   One question's words (words()).
+   * @param list<string> $other
+   *   The other's.
+   */
+  public static function near(array $one, array $other): int {
+    $shared = count(array_intersect($one, $other));
+    $all = count(array_unique(array_merge($one, $other)));
+    return $shared >= self::NEAR_LEAST && $shared * 4 >= $all * self::NEAR_OF_FOUR ? $shared : 0;
+  }
 
   /**
    * A question's words with their case and spacing evened out.
@@ -125,16 +190,63 @@ final class Answers {
     }
     // Where the agent offers options, the answer on record has to be one of
     // them: a list that changed is another question.
-    $labels = [];
-    foreach (is_array($asked['options'] ?? NULL) ? $asked['options'] : [] as $option) {
-      if (is_array($option) && is_string($option['label'] ?? NULL)) {
-        $labels[] = self::even($option['label']);
-      }
-    }
+    $labels = self::labels($asked);
     if ($labels !== [] && !in_array(self::even($recorded->answer), $labels, TRUE)) {
       return NULL;
     }
     return $recorded;
+  }
+
+  /**
+   * The answers on record to offer for each question of a request.
+   *
+   * For each question, the standing answer on record whose question is near
+   * and that can be given: where the agent offers options it is one of
+   * them. Of several, the one that shares the most words, and of equals the
+   * latest recorded. Nothing is offered to a question that takes several
+   * answers, or to one the workflow asked or one near to it.
+   *
+   * @param \Droost\Cockpit\Entity\Project $project
+   *   The project.
+   * @param list<array<string, mixed>> $questions
+   *   The questions as the agent asked them: question, options (label),
+   *   multiSelect.
+   *
+   * @return list<\Droost\Cockpit\Domain\Offer|null>
+   *   One for each question, in their order; NULL where none is offered.
+   */
+  public function offers(Project $project, array $questions): array {
+    $offers = [];
+    $standing = NULL;
+    $workflows = NULL;
+    foreach ($questions as $asked) {
+      $words = is_string($asked['question'] ?? NULL) ? $asked['question'] : '';
+      $mine = self::words($words);
+      if (count($mine) < self::NEAR_LEAST || ($asked['multiSelect'] ?? FALSE) === TRUE) {
+        $offers[] = NULL;
+        continue;
+      }
+      // Read once for the request, not once for each question.
+      $workflows ??= $this->workflows($project);
+      $standing ??= array_map(static fn (RecordedAnswer $one): array => [$one, self::words($one->question)], $this->entities($project->id));
+      if ($this->nearWorkflows($workflows, $words, $mine)) {
+        $offers[] = NULL;
+        continue;
+      }
+      $labels = self::labels($asked);
+      $best = NULL;
+      foreach ($standing as [$one, $theirs]) {
+        $shared = self::near($mine, $theirs);
+        if ($shared === 0 || ($labels !== [] && !in_array(self::even($one->answer), $labels, TRUE))) {
+          continue;
+        }
+        if ($best === NULL || $shared > $best->shared || ($shared === $best->shared && $one->recordedAt > $best->recorded->recordedAt)) {
+          $best = new Offer($one, array_values(array_diff($mine, $theirs)), array_values(array_diff($theirs, $mine)), $shared);
+        }
+      }
+      $offers[] = $best;
+    }
+    return $offers;
   }
 
   /**
@@ -148,20 +260,70 @@ final class Answers {
     if ($asked === '') {
       return FALSE;
     }
-    $known = $this->unit->em->getRepository(Question::class)->findBy(['project' => $project], ['id' => 'DESC'], 500);
-    foreach ($known as $one) {
-      if (self::even($one->question) === $asked) {
+    foreach ($this->workflows($project) as [$even]) {
+      if ($even === $asked) {
         return TRUE;
-      }
-      // The workflow's question is written with a headline and detail; an
-      // agent may ask any one of those parts.
-      foreach (explode("\n\n", $one->question) as $part) {
-        if (self::even($part) === $asked) {
-          return TRUE;
-        }
       }
     }
     return FALSE;
+  }
+
+  /**
+   * The project's workflow questions, whole and by part.
+   *
+   * The workflow's question is written with a headline and detail; an agent
+   * may ask any one of those parts.
+   *
+   * @return list<array{0: string, 1: list<string>}>
+   *   Each: the words with case and spacing evened out, and words().
+   */
+  private function workflows(Project $project): array {
+    $parts = [];
+    foreach ($this->unit->em->getRepository(Question::class)->findBy(['project' => $project], ['id' => 'DESC'], 500) as $one) {
+      foreach (array_merge([$one->question], explode("\n\n", $one->question)) as $part) {
+        $parts[] = [self::even($part), self::words($part)];
+      }
+    }
+    return $parts;
+  }
+
+  /**
+   * Whether a question is one the workflow asked, or near to one.
+   *
+   * @param list<array{0: string, 1: list<string>}> $workflows
+   *   The project's workflow questions (workflows()).
+   * @param string $question
+   *   The question.
+   * @param list<string> $words
+   *   Its words().
+   */
+  private function nearWorkflows(array $workflows, string $question, array $words): bool {
+    $asked = self::even($question);
+    foreach ($workflows as [$even, $theirs]) {
+      if ($even === $asked || self::near($words, $theirs) > 0) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * The labels of a question's options, case and spacing evened out.
+   *
+   * @param array<string, mixed> $asked
+   *   The question.
+   *
+   * @return list<string>
+   *   The labels; none when it offers no options.
+   */
+  private static function labels(array $asked): array {
+    $labels = [];
+    foreach (is_array($asked['options'] ?? NULL) ? $asked['options'] : [] as $option) {
+      if (is_array($option) && is_string($option['label'] ?? NULL)) {
+        $labels[] = self::even($option['label']);
+      }
+    }
+    return $labels;
   }
 
   /**
@@ -225,6 +387,9 @@ final class Answers {
       'recorded_at' => Time::text($recorded->recordedAt),
       'uses' => $recorded->uses,
       'overruled' => $recorded->overruled,
+      'offer_taken' => $recorded->offerTaken,
+      'offer_turned_down' => $recorded->offerTurnedDown,
+      'offer_taken_wrong' => $recorded->offerTakenWrong,
       'last_used_at' => Time::text($recorded->lastUsedAt),
       'retired_at' => Time::text($recorded->retiredAt),
     ];
@@ -233,7 +398,7 @@ final class Answers {
   /**
    * The answer on record that stands for a question's words, or NULL.
    */
-  private function standing(Project $project, string $question): ?RecordedAnswer {
+  public function standing(Project $project, string $question): ?RecordedAnswer {
     return $this->unit->em->getRepository(RecordedAnswer::class)->findOneBy([
       'project' => $project,
       'questionKey' => self::key($question),

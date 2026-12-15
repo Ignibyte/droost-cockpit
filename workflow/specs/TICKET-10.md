@@ -90,17 +90,17 @@ use?" is on record with the answer "Olivero".
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | When an agent's session asks a question near to one that has an answer on record in its project ("Which theme should the new pages use?"), the request stays open and the session waits as for any question: no answer for it reaches the supervisor until a manager gives one, the request is not marked as answered from the record, and the answer on record's count of times given does not change. | |
-| AC-2 | A question is near to one on record when, with case, punctuation and these small words set aside (a, an, the, is, are, be, do, does, did, should, would, could, can, will, shall, may, which, what, I, we, you, it, me, us, my, our, your, this, that, these, those, of, for, at, by), the two share at least two words and at least three of every four words that either has. So "What theme should the new pages use?" and "Which theme do the new landing pages use?" are offered "Olivero", and "Which theme do the old pages use?" and "Which menu do the new pages use?" are offered nothing. Where several answers on record are near and can be given, the one that shares the most is offered, and of equals the latest recorded. | |
-| AC-3 | No answer is offered, and the question comes to a person as it does today, when: the question offers options and the answer on record is not one of their labels (case and spacing aside); the question takes several answers; the request is a step that needs approval; the answer on record is retired or belongs to another project; or the question is one the workflow asked, or is near to one the workflow asked. | |
-| AC-4 | The Questions page and the session's page show, with a waiting question that has an offer: the question on record in its own words, its answer, who recorded it, and the words each of the two questions has that the other lacks (or that they differ only in small words and punctuation). When every question of the request has an offer, the request has a button, "Give the answer on record". No option is chosen beforehand, and a question with no offer is shown as it is today. | |
-| AC-5 | A person signed in who presses "Give the answer on record" answers the request with the offered answers in that one step. The answer reaches the supervisor as that person's, by a person and not from the record; the session counts a person stepping in; and the session's page says the answer given was the one on record. | |
-| AC-6 | Giving an offered answer puts nothing on record. With "Put my answer on record" ticked as it is given, the answer is on record for the asked words as well: the next asking in those words is answered from the record without a person, and the answer that was offered still stands for its own words. | |
-| AC-7 | Each time a manager answers a request whose question had an offer, the answer on record that was offered counts it: as taken when the answer given is the offered one (case and spacing aside), as turned down when it is another. A request withdrawn unanswered counts as neither. The Answers on record page and `record_list` show, for each answer, how often its offer was taken, how often turned down, and how often taken and later said to be wrong. | |
-| AC-8 | What a manager's seat reads says the same: `request_list` gives, with each question of a waiting request that has an offer, the answer offered, the question on record, who recorded it and the words in which the two differ; and `cockpit_check`'s line for that request names the offered answer. A manager's seat that gives the offered answer with `request_answer` has it kept as a seat's answer and counted as taken. | |
-| AC-9 | An agent's seat that gives the offered answer is refused as it is for any answer (403): the request stays open, the session still waits, and no count changes. | |
-| AC-10 | On the session's page, "That answer was wrong" is there for a request a manager answered with the offered answer. Overruling it counts once against the answer that was offered, as taken and wrong, and leaves that answer on record for its own words; takes off the record an answer that was put on record for the asked words as the offer was taken; tells the agent as it does for an answer the record gave (a message with the right answer, to a session that is open and not paused); and is refused a second time (409). | |
-| AC-11 | The same words are answered as before. A question in the words on record (case and spacing aside) is answered from the record without a person even when another answer on record is near to it, and "That answer was wrong" on such a request still retires the answer it came from and counts it as overruled. | |
+| AC-1 | When an agent's session asks a question near to one that has an answer on record in its project ("Which theme should the new pages use?"), the request stays open and the session waits as for any question: no answer for it reaches the supervisor until a manager gives one, the request is not marked as answered from the record, and the answer on record's count of times given does not change. | `droost-cockpit/tests/RecordTest.php::testNearQuestionWaitsWithOffer` |
+| AC-2 | A question is near to one on record when, with case, punctuation and these small words set aside (a, an, the, is, are, be, do, does, did, should, would, could, can, will, shall, may, which, what, I, we, you, it, me, us, my, our, your, this, that, these, those, of, for, at, by), the two share at least two words and at least three of every four words that either has. So "What theme should the new pages use?" and "Which theme do the new landing pages use?" are offered "Olivero", and "Which theme do the old pages use?" and "Which menu do the new pages use?" are offered nothing. Where several answers on record are near and can be given, the one that shares the most is offered, and of equals the latest recorded. | `droost-cockpit/tests/RecordTest.php::testNearnessIsReadFromWords` |
+| AC-3 | No answer is offered, and the question comes to a person as it does today, when: the question offers options and the answer on record is not one of their labels (case and spacing aside); the question takes several answers; the request is a step that needs approval; the answer on record is retired or belongs to another project; or the question is one the workflow asked, or is near to one the workflow asked. | `droost-cockpit/tests/RecordTest.php::testNothingIsOfferedWhereAnswerCannotBeGiven` |
+| AC-4 | The Questions page and the session's page show, with a waiting question that has an offer: the question on record in its own words, its answer, who recorded it, and the words each of the two questions has that the other lacks (or that they differ only in small words and punctuation). When every question of the request has an offer, the request has a button, "Give the answer on record". No option is chosen beforehand, and a question with no offer is shown as it is today. | `droost-cockpit/tests/SessionsTest.php::testOfferIsShownAndGivenOnPages` |
+| AC-5 | A person signed in who presses "Give the answer on record" answers the request with the offered answers in that one step. The answer reaches the supervisor as that person's, by a person and not from the record; the session counts a person stepping in; and the session's page says the answer given was the one on record. | `droost-cockpit/tests/SessionsTest.php::testOfferIsShownAndGivenOnPages` |
+| AC-6 | Giving an offered answer puts nothing on record. With "Put my answer on record" ticked as it is given, the answer is on record for the asked words as well: the next asking in those words is answered from the record without a person, and the answer that was offered still stands for its own words. | `droost-cockpit/tests/RecordTest.php::testGivenOfferIsPersonsAndRecordedOnlyWhenTicked` |
+| AC-7 | Each time a manager answers a request whose question had an offer, the answer on record that was offered counts it: as taken when the answer given is the offered one (case and spacing aside), as turned down when it is another. A request withdrawn unanswered counts as neither. The Answers on record page and `record_list` show, for each answer, how often its offer was taken, how often turned down, and how often taken and later said to be wrong. | `droost-cockpit/tests/RecordTest.php::testOfferCountsTakenAndTurnedDown`, `droost-cockpit/tests/SessionsTest.php::testOfferIsShownAndGivenOnPages`, `droost-cockpit/tests/McpTest.php::testOfferIsReadAndGivenThroughTheTools` |
+| AC-8 | What a manager's seat reads says the same: `request_list` gives, with each question of a waiting request that has an offer, the answer offered, the question on record, who recorded it and the words in which the two differ; and `cockpit_check`'s line for that request names the offered answer. A manager's seat that gives the offered answer with `request_answer` has it kept as a seat's answer and counted as taken. | `droost-cockpit/tests/McpTest.php::testOfferIsReadAndGivenThroughTheTools` |
+| AC-9 | An agent's seat that gives the offered answer is refused as it is for any answer (403): the request stays open, the session still waits, and no count changes. | `droost-cockpit/tests/RecordTest.php::testAgentsSeatGivesNoOffer`, `droost-cockpit/tests/McpTest.php::testOfferIsReadAndGivenThroughTheTools` |
+| AC-10 | On the session's page, "That answer was wrong" is there for a request a manager answered with the offered answer. Overruling it counts once against the answer that was offered, as taken and wrong, and leaves that answer on record for its own words; takes off the record an answer that was put on record for the asked words as the offer was taken; tells the agent as it does for an answer the record gave (a message with the right answer, to a session that is open and not paused); and is refused a second time (409). | `droost-cockpit/tests/RecordTest.php::testTakenOfferFoundWrong`, `droost-cockpit/tests/SessionsTest.php::testOfferIsShownAndGivenOnPages` |
+| AC-11 | The same words are answered as before. A question in the words on record (case and spacing aside) is answered from the record without a person even when another answer on record is near to it, and "That answer was wrong" on such a request still retires the answer it came from and counts it as overruled. | `droost-cockpit/tests/RecordTest.php::testSameWordsAreAnsweredAsBefore`, `droost-cockpit/tests/RecordTest.php::testOnlyTheSameQuestionIsAnswered` |
 
 ## Test plan
 
@@ -282,3 +282,78 @@ Advice for the builder; the criteria are what is held.
 - **From earlier tickets**: who may see a request and a project is
   TICKET-3's rule, through `mayUse` and the pages' own checks; this adds
   no check of its own beyond `Sessions::mayAnswer()`.
+
+## Realized
+
+### Why
+
+- **Which offer was taken is kept by question.** `session_requests.offer_taken`
+  holds the ids of the answers on record a person was offered and gave,
+  keyed by the index of the question each was offered for. Overruling has
+  to know which asked words to take off the record, and a plain list of ids
+  cannot say that for a request of several questions.
+- **The button is a step of the domain.** `Sessions::giveOffered()` works
+  the offers out as they stand, refuses (409) when any question has none,
+  and hands the answers to `Sessions::answer()`, which works the offers out
+  again before anything goes on record and counts taken or turned down from
+  the answer given. So a desktop app sending the offered answer through
+  `request_answer` counts the same as the button.
+- **An offered answer found wrong** is counted as taken and wrong and stays
+  on record. What went on record for the asked words is retired only when
+  it is not the offered answer itself and its answer is the one given. The
+  message to the agent drops "from the record" for such an answer, since a
+  person gave it.
+- **From earlier tickets.** TICKET-3: no check of its own beyond
+  `Sessions::mayAnswer()`; the controllers' 404 for a request outside a
+  person's projects still comes first, and the offers come only from the
+  request's own project (`Answers::entities($project->id)`, which TICKET-4
+  keeps to projects not removed). TICKET-5: a waiting card refreshes on the
+  `questions` topic as before; putting an answer on record or retiring one
+  raises no change of its own, so an offer that appears or goes because of
+  it shows when the card is next drawn.
+- **An agent's seat through MCP** is refused `request_answer` as a manager's
+  tool, before the service; the service's own 403 is proven through
+  `Sessions::answer()` and `Sessions::giveOffered()`.
+
+### What
+
+- The rule: `Answers::SMALL`, `Answers::words()`, `Answers::near()` and
+  `Answers::offers()` in `droost-cockpit/src/Domain/Answers.php`; the offer
+  itself is `droost-cockpit/src/Domain/Offer.php`. `match()` is unchanged.
+- Requests: `Sessions::offers()`, `Sessions::giveOffered()`, the counting in
+  `Sessions::answer()`, and `Sessions::overrule()` for a taken offer, in
+  `droost-cockpit/src/Domain/Sessions.php`. `requestShape()` gains
+  `offer_taken` and, for an open question, `offers`; the supervisor's API
+  returns it with the request it raised and the supervisor reads neither.
+- Data: `Version20261215042953` adds `offer_taken`, `offer_turned_down` and
+  `offer_taken_wrong` to `recorded_answers`, and `offer_taken` to
+  `session_requests` (`[]` for the rows that were there).
+- Pages: the `offer` macro and the *Give the answer on record* button in
+  `templates/_ui.html.twig` (both pages), `cockpit_offers()` in the Twig
+  extension, the `give=record` branch of `SessionController::answer`, the
+  badge and *That answer was wrong* for a taken offer in
+  `templates/session/show.html.twig`, the Offered column and the third line
+  of what is never answered in `templates/question/record.html.twig`, and
+  `.offer` in `public/cockpit.css`.
+- Tools: `Answers::shape()` gains the three counts (`record_list`);
+  `Lookout::requests()` names the offered answer in `cockpit_check`'s line;
+  the descriptions of `request_list`, `request_answer` and `record_list` say
+  what an offer is and that it is given only on the person's word.
+- Follow-ups filed: TICKET-23 (giving by itself, decided from the counts),
+  TICKET-24 (options kept and counted toward nearness), TICKET-25 (a
+  question near the workflow's not put on record).
+
+### How to check it
+
+```bash
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter "RecordTest|SessionsTest|McpTest"'
+```
+
+By hand: put "Which theme do the new pages use?" on record, and have a
+session ask "Which theme should the new landing pages use?". On
+`/questions` and the session's page the offer shows the question on record,
+its answer, who recorded it and *landing* marked as the word only the asked
+question has, and *Give the answer on record* answers it. The session's
+"Asked and answered" says *gave the answer on record*, *That answer was
+wrong* counts it, and `/questions/record` shows taken, turned down and
+wrong. Looked at on the dev site at 900 px, light and dark, on 2026-12-15.

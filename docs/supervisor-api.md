@@ -260,6 +260,16 @@ Never answered from the record:
 - a question that takes several answers;
 - an approval.
 
+A question whose words are near to one on record (small words and
+punctuation aside, at least two words and three of every four the same) is
+not answered by the cockpit. It comes to a person with the recorded answer
+offered beside it, and the supervisor sees an open request and waits on it
+as on any other. The request it raised carries `offers` (one for each
+question, `null` where there is none); the supervisor need not read it. When
+the person gives the offered answer, it arrives as their answer: `by` is the
+person, `from_record` is `false`. `from_record` means what it meant: the
+cockpit answered and nobody stepped in.
+
 ## What the cockpit notices
 
 The cockpit looks at each open session as it syncs, and once a minute at the

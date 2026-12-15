@@ -190,10 +190,13 @@ final class Lookout {
       $where = $session->ticketKey ?? ('session ' . $session->id);
       if ($request->kind === SessionRequest::QUESTION) {
         $lines = [];
-        foreach ($request->questions as $question) {
+        $offers = $this->sessions->offers($request);
+        foreach ($request->questions as $i => $question) {
           $question = Json::record($question);
           $labels = self::labels($question['options'] ?? NULL);
-          $lines[] = Json::string($question, 'question') . ($labels === [] ? '' : ' (' . implode(' / ', $labels) . ')');
+          $offer = $offers[$i] ?? NULL;
+          $lines[] = Json::string($question, 'question') . ($labels === [] ? '' : ' (' . implode(' / ', $labels) . ')')
+            . ($offer === NULL ? '' : sprintf(' [offered from the record, for a question near to it: "%s", recorded by %s; give it only on the person\'s word]', $offer->recorded->answer, $offer->recorded->recordedBy));
         }
         if ($session->ticketKey !== NULL) {
           $asked[] = $session->ticketKey;

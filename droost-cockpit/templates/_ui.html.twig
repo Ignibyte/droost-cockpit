@@ -159,10 +159,13 @@
           <button class="btn btn--danger" type="submit" name="decision" value="deny">Deny</button>
         </div>
       {% else %}
+        {% set offers = cockpit_offers(r) %}
         {% for q in r.questions %}
           {% set i = loop.index0 %}
+          {% set offer = offers[i] ?? null %}
           <div class="stack">
             <div class="question__text prose">{{ q.question|md }}</div>
+            {% if offer %}{{ _self.offer(offer) }}{% endif %}
             {% if q.options %}
               <div class="question__options">
                 {% for option in q.options %}
@@ -182,11 +185,33 @@
         {% if cockpit_recordable(r) %}
           <label class="checkbox"><input type="checkbox" name="remember" value="1"> <span>Put my answer on record <span class="muted">— the same question in this project is then answered with it, and you are not asked again.</span></span></label>
         {% endif %}
-        <div class="form__actions"><button class="btn btn--primary" type="submit">Answer</button></div>
+        <div class="form__actions">
+          <button class="btn btn--primary" type="submit">Answer</button>
+          {% if offers and offers|filter(o => o is null)|length == 0 %}<button class="btn" type="submit" name="give" value="record">Give the answer on record</button>{% endif %}
+        </div>
       {% endif %}
       <p class="field__help">Your answer goes into the agent's session as yours. droost takes it as the human's.</p>
     </div>
   </form>
+{% endmacro %}
+
+{# An answer on record offered for a question near to its own: never given by itself. #}
+{% macro offer(offer) %}
+  {% set a = offer.recorded %}
+  <div class="offer">
+    <div class="offer__head"><span class="badge badge--info">On record</span> <span class="muted">for a question near to this one, not the same</span></div>
+    <div class="offer__words">
+      {% if offer.sameWords %}
+        <span>The two differ only in small words and punctuation.</span>
+      {% else %}
+        {% if offer.onlyAsked %}<span>Only in this question: {% for w in offer.onlyAsked %}<mark class="offer__word">{{ w }}</mark>{% endfor %}</span>{% endif %}
+        {% if offer.onlyOnRecord %}<span>Only in the one on record: {% for w in offer.onlyOnRecord %}<mark class="offer__word">{{ w }}</mark>{% endfor %}</span>{% endif %}
+      {% endif %}
+    </div>
+    <blockquote class="offer__question">{{ a.question }}</blockquote>
+    <div>Its answer: <strong class="offer__answer">{{ a.answer }}</strong> <span class="muted">— recorded by {{ a.recordedBy }}{{ a.byPerson ? '' : ' (a seat)' }}, {{ a.recordedAt|ago }}</span></div>
+    {% if a.offerTaken + a.offerTurnedDown > 0 %}<div class="field__help">Offered before: taken {{ a.offerTaken }}, turned down {{ a.offerTurnedDown }}, taken and found wrong {{ a.offerTakenWrong }}.</div>{% endif %}
+  </div>
 {% endmacro %}
 
 {# A session's state, as a badge. #}

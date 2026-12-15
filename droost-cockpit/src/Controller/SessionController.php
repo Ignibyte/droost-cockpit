@@ -41,6 +41,17 @@ final class SessionController extends WebController {
     $asked = $this->found(fn () => $this->cockpit->sessions->requestEntity($id));
     $this->within($asked->session->project, sprintf('No request %d.', $id));
     $this->fromOurForm($request, 'request');
+    if ($asked->kind === SessionRequest::QUESTION && self::field($request, 'give') === 'record') {
+      // The answers on record offered for it, as they stand now.
+      $remember = self::field($request, 'remember') === '1';
+      $this->attempt(
+        fn () => $this->cockpit->sessions->giveOffered($id, $remember, $this->person()),
+        $remember
+          ? 'Answered with the answer on record, and put on record for these words too.'
+          : 'Answered with the answer on record. It goes to the agent as your answer.',
+      );
+      return $this->back($request, 'cockpit_questions');
+    }
     if ($asked->kind === SessionRequest::QUESTION) {
       // For each question: the person's own words when they gave some, else
       // the option they chose (or the options, for one that takes several).
@@ -67,7 +78,7 @@ final class SessionController extends WebController {
   }
 
   /**
-   * Says the record's answer to a request was wrong.
+   * Says the record's answer to a request, or an offered answer, was wrong.
    */
   #[Route('/requests/{id}/overrule', name: 'cockpit_request_overrule', methods: ['POST'], requirements: ['id' => '\d+'])]
   public function overrule(Request $request, int $id): Response {
@@ -77,7 +88,7 @@ final class SessionController extends WebController {
     $right = trim(self::field($request, 'right'));
     $this->attempt(
       fn () => $this->cockpit->sessions->overrule($id, $right, self::field($request, 'record') === '1', $this->person()),
-      'Overruled. That answer is off the record' . ($asked->session->isOpen() ? ', and the agent is told.' : '.'),
+      ($asked->fromRecord !== [] ? 'Overruled. That answer is off the record' : 'Overruled. The answer on record is counted as wrong for these words') . ($asked->session->isOpen() ? ', and the agent is told.' : '.'),
     );
     return $this->redirectToRoute('cockpit_session', ['id' => $asked->session->id], Response::HTTP_SEE_OTHER);
   }

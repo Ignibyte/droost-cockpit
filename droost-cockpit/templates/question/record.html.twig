@@ -12,7 +12,7 @@
         <div class="card card--flush" id="record">
           <div class="table-scroll">
           <table class="table">
-            <thead><tr><th>Question</th><th>Answer</th><th>Project</th><th>Recorded</th><th class="table__num">Given</th><th class="table__num">Overruled</th><th></th></tr></thead>
+            <thead><tr><th>Question</th><th>Answer</th><th>Project</th><th>Recorded</th><th class="table__num">Given</th><th class="table__num">Overruled</th><th title="Offered to a question near to its own: taken, turned down, taken and found wrong">Offered</th><th></th></tr></thead>
             <tbody>
             {% for a in answers %}
               <tr>
@@ -22,6 +22,7 @@
                 <td class="nowrap">{{ a.recordedBy }}{{ a.byPerson ? '' : ' (a seat)' }}, <span title="{{ a.recordedAt|when }}">{{ a.recordedAt|ago }}</span></td>
                 <td class="table__num">{{ a.uses }}{% if a.lastUsedAt %} <span class="muted">last {{ a.lastUsedAt|ago }}</span>{% endif %}</td>
                 <td class="table__num">{% if a.overruled %}<span class="badge badge--warn">{{ a.overruled }}</span>{% else %}0{% endif %}</td>
+                <td><span class="nowrap">taken {{ a.offerTaken }}</span> · <span class="nowrap">turned down {{ a.offerTurnedDown }}</span> · {% if a.offerTakenWrong %}<span class="badge badge--warn">wrong {{ a.offerTakenWrong }}</span>{% else %}<span class="nowrap">wrong 0</span>{% endif %}</td>
                 <td class="right">
                   {% if a.retiredAt %}
                     <span class="badge badge--retired">retired</span>
@@ -44,7 +45,7 @@
           <ul class="health">
             <li class="health__check"><span class="dot dot--muted" aria-hidden="true"></span><span>A question the workflow asks: a hold, a sign-off on a plan or on finished work, an approval of an operator step. Those are yours each time.</span></li>
             <li class="health__check"><span class="dot dot--muted" aria-hidden="true"></span><span>A step that needs approval.</span></li>
-            <li class="health__check"><span class="dot dot--muted" aria-hidden="true"></span><span>A question worded otherwise, or one whose options no longer hold the answer. The words are compared, never guessed at.</span></li>
+            <li class="health__check"><span class="dot dot--muted" aria-hidden="true"></span><span>A question worded otherwise, or one whose options no longer hold the answer. The words are compared, never guessed at. When its words are near to a question on record (small words and punctuation aside, at least three of every four words the same), the answer is offered to you beside it, and given only when you give it.</span></li>
           </ul>
         </div>
       </div>

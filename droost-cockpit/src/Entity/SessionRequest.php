@@ -133,7 +133,18 @@ class SessionRequest {
   public array $fromRecord = [];
 
   /**
-   * When a person said the record's answer was wrong.
+   * The answers on record a person was offered and gave, by their ids.
+   *
+   * Keyed by the index of the question each was offered for. Such an answer
+   * is the person's own, not the record's.
+   *
+   * @var array<int, int>
+   */
+  #[ORM\Column(type: JsonTextType::NAME)]
+  public array $offerTaken = [];
+
+  /**
+   * When a person said the answer from the record, or offered, was wrong.
    */
   #[ORM\Column(nullable: TRUE)]
   public ?\DateTimeImmutable $overruledAt = NULL;

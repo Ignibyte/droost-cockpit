@@ -91,8 +91,8 @@ files out and keeps the database volume.
 | Page | What a person does there |
 |---|---|
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
-| **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, and retires one |
-| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave; makes a seat and gets its token, once. An admin removes a seat from its page |
+| **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
+| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once. An admin removes a seat from its page |
 | **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, and each person let into a project or taken out of one, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
@@ -394,6 +394,17 @@ another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
   needs approval are yours each time. The words are compared, never guessed
   at. *That answer was wrong*, on the session's page, takes it off the record
   and tells the agent the right one.
+- **A question worded nearly the same is offered the answer, not given it.**
+  With case, punctuation and the small words (a, the, do, should, which and
+  the rest, listed in `docs/design.md`) set aside, a question that shares at
+  least two words and three of every four with one on record still comes to
+  you, with the question on record, its answer, who recorded it and the
+  words in which the two differ beside it. *Give the answer on record* gives
+  it as your answer; with *Put my answer on record* ticked, those words go on
+  record too. Nothing near what the workflow asked is offered. Each answer
+  on record counts how often its offer was taken, turned down, and taken and
+  later found wrong; *That answer was wrong* on an offered answer counts
+  against it and leaves it on record for its own words.
 - **What an unattended agent may do** is what the project's own Claude Code
   settings allow, plus what the mode clears: `auto` (the default) asks for
   what looks risky, `default` asks for everything else, `acceptEdits` lets
@@ -585,8 +596,12 @@ in `workflow/tickets/`.
   page. A full ticket through droost's phases to review has not been, and
   the queue, the answers on record and the stuck-session watch have run
   under tests and on pages, not yet with a live agent.
-- **Judging what a question means.** An answer on record is given to the
-  same words only. A question worded otherwise comes to a person.
+- **Judging what a question means.** An answer on record is given by itself
+  to the same words only, and offered to a question whose words are near.
+  Nothing judges meaning: a question that means the same in other words
+  comes to a person bare, and no model or embedding is asked. Nothing lets
+  an answer be given by itself to a near question; the counts of offers
+  taken and found wrong are kept for deciding that.
 - **One queue over all projects.** Each project has its own queue and its
   own order. The cockpit's limits over all projects hold, and the last free
   place under them goes to the first seat that asks. Every queue is held

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\Answers;
 use Droost\Cockpit\Domain\Operator;
+use Droost\Cockpit\Entity\RecordedAnswer;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\SessionEntry;
 
 /**
- * Answers on record: given again to the same question, and to no other.
+ * Answers on record: given again to the same question, offered to a near one.
  */
 final class RecordTest extends CockpitTestCase {
 
@@ -158,6 +160,292 @@ final class RecordTest extends CockpitTestCase {
     $this->cockpit->answers->retire($this->cockpit->answers->entities($project)[0]->id, $person);
     self::assertSame('open', $this->ask($seat, $id)['status'], 'retired, it is no longer given');
     self::assertCount(1, $this->cockpit->answers->entities($project, TRUE), 'and it is kept');
+  }
+
+  /**
+   * The answer offered for a request's first question, or NULL.
+   *
+   * @param array<string, mixed> $request
+   *   The request, as the cockpit gives it.
+   */
+  private static function offered(array $request): ?string {
+    $offer = self::dig($request, 'offers', 0);
+    return is_array($offer) ? self::words($offer['answer'] ?? NULL) : NULL;
+  }
+
+  /**
+   * An answer on record's counts, offer first and times given last.
+   *
+   * Offer taken, turned down, taken and wrong; times given.
+   *
+   * @return list<int>
+   *   The four counts.
+   */
+  private static function counts(RecordedAnswer $recorded): array {
+    return [$recorded->offerTaken, $recorded->offerTurnedDown, $recorded->offerTakenWrong, $recorded->uses];
+  }
+
+  /**
+   * Whether a request was refused, and with which status.
+   */
+  private static function refusal(callable $attempt): int {
+    try {
+      $attempt();
+    }
+    catch (CockpitError $refused) {
+      return $refused->status;
+    }
+    return 0;
+  }
+
+  /**
+   * Near is read from the words by the rule, with the small words aside.
+   */
+  public function testNearnessIsReadFromWords(): void {
+    self::assertSame(['theme', 'new', 'pages', 'use'], Answers::words(self::ASKED));
+    self::assertSame(['not', 'run', 'tests'], Answers::words('Should I NOT run the tests?!'), 'no word that says no is small');
+    $near = static fn (string $one, string $other): int => Answers::near(Answers::words($one), Answers::words($other));
+    self::assertSame(4, $near(self::ASKED, 'What theme should the new pages use?'), 'only small words differ');
+    self::assertSame(4, $near(self::ASKED, 'Which theme do the new landing pages use?'), 'four of five shared is three of every four');
+    self::assertSame(0, $near(self::ASKED, 'Which theme do the old pages use?'), 'three of five is not');
+    self::assertSame(0, $near(self::ASKED, 'Which menu do the new pages use?'));
+    self::assertSame(0, $near('Which theme?', 'What theme?'), 'one word shared is never near, however alike');
+    self::assertSame(0, $near('', ''));
+
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $in = $this->cockpit->projects->entity($project);
+    $this->cockpit->answers->save($in, self::ASKED, 'Olivero', $person);
+    foreach ([
+      'What theme should the new pages use?' => 'Olivero',
+      'Which theme do the new landing pages use?' => 'Olivero',
+      'Which theme do the old pages use?' => NULL,
+      'Which menu do the new pages use?' => NULL,
+      'Which theme for the footer?' => NULL,
+    ] as $asked => $offer) {
+      self::assertSame($offer, self::offered($this->ask($seat, $id, $asked)), $asked);
+    }
+
+    // Of several that can be given, the one that shares the most; of equals,
+    // the latest recorded.
+    $today = $this->cockpit->answers->save($in, 'Which theme do the new pages use today?', 'Claro', $person);
+    self::assertSame('Claro', self::offered($this->ask($seat, $id, 'Which theme should the new pages use today?', [])), 'five shared over four');
+    $later = $this->cockpit->answers->save($in, 'Which theme will the new pages use, then?', 'Gin', $person);
+    self::assertSame('Gin', self::offered($this->ask($seat, $id, 'Which theme should the new pages use then?', [])));
+    $later->recordedAt = new \DateTimeImmutable('-1 hour');
+    $today->recordedAt = new \DateTimeImmutable('-2 hours');
+    $this->cockpit->unit->em->flush();
+    self::assertSame('Olivero', self::offered($this->ask($seat, $id, 'Which theme should the new pages use?', [])), 'four each: the latest recorded, whatever its row');
+    self::assertSame('Olivero', self::offered($this->ask($seat, $id, 'Which theme should the new pages use?')), 'where options are offered, only an answer among them');
+  }
+
+  /**
+   * A near question waits for a person, with the answer offered beside it.
+   */
+  public function testNearQuestionWaitsWithOffer(): void {
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $recorded = $this->cockpit->answers->save($this->cockpit->projects->entity($project), self::ASKED, 'Olivero', $person);
+
+    $asked = $this->ask($seat, $id, 'Which theme should the new pages use?');
+
+    self::assertSame(['open', NULL, FALSE, []], self::pick($asked, 'status', 'answered_by', 'from_record', 'answers'));
+    self::assertSame('waiting', $this->cockpit->sessions->entity($id)->status);
+    self::assertSame([], $this->cockpit->sessions->sync($seat, $id, ['status' => 'waiting'])['answers'], 'no answer reaches the supervisor');
+    self::assertSame([[
+      'record' => $recorded->id,
+      'answer' => 'Olivero',
+      'question' => self::ASKED,
+      'recorded_by' => 'Chad',
+      'only_asked' => [],
+      'only_on_record' => [],
+    ],
+    ], $asked['offers']);
+    self::assertSame([0, 0, 0, 0], self::counts($recorded));
+    self::assertCount(1, $this->cockpit->sessions->waiting($project));
+  }
+
+  /**
+   * Nothing is offered where the answer could not be given, or is not ours.
+   */
+  public function testNothingIsOfferedWhereAnswerCannotBeGiven(): void {
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $in = $this->cockpit->projects->entity($project);
+    $kept = $this->cockpit->answers->save($in, self::ASKED, 'Olivero', $person);
+    $near = 'Which theme should the new pages use?';
+    self::assertSame('Olivero', self::offered($this->ask($seat, $id, $near)), 'the scene offers it');
+
+    self::assertNull(self::offered($this->ask($seat, $id, $near, ['Claro', ' THE SITE\'S OWN '])), 'not among the options');
+    self::assertSame('Olivero', self::offered($this->ask($seat, $id, $near, ['  olivero ', 'Claro'])), 'case and spacing aside');
+    self::assertNull(self::offered($this->ask($seat, $id, $near, ['Olivero', 'Claro'], TRUE)), 'it takes several answers');
+    $approval = $this->cockpit->sessions->request($seat, $id, ['kind' => 'approval', 'tool' => 'Bash', 'title' => $near]);
+    self::assertArrayNotHasKey('offers', $approval);
+    self::assertSame([], $this->cockpit->sessions->offers($this->cockpit->sessions->requestEntity(self::whole($approval['id']))), 'a step that needs approval');
+
+    // Another project's answer is never offered here, nor this one there.
+    $other = $this->project('other');
+    $this->cockpit->members->add($this->cockpit->projects->entity($other), $person, new Operator());
+    $this->cockpit->tickets->create($other, 'Elsewhere', 'feature', 'A page that lists the news, newest first.');
+    $this->cockpit->tickets->move($other, 'TICKET-1', 'ready', $person);
+    $elsewhere = $this->agent($other, 'other-agent');
+    $given = $this->cockpit->queue->next($elsewhere, ['session' => ['cwd' => '/work/other']]);
+    self::assertNull(self::offered($this->ask($elsewhere, self::whole(self::dig($given, 'session', 'id')), $near)), 'another project\'s');
+
+    // The workflow's question, and one near to it, are a person's each time.
+    $hold = 'The gate failed three times. Waive it and go on?';
+    $nearHold = 'The gate failed three times; waive it and go on?';
+    $this->cockpit->answers->save($in, 'The gate failed three times: waive it and go on now?', 'Waive', $person);
+    self::assertSame('Waive', self::offered($this->ask($seat, $id, $nearHold, ['Waive', 'Stop'])), 'before the workflow asks it');
+    $this->cockpit->runs->ingest($project, $seat, [
+      self::event(1, 'run.started'),
+      self::event(2, 'question.asked', [
+        'question_id' => 'q-hold-1',
+        'question' => [
+          'headline' => 'phpunit keeps failing',
+          'question' => "phpunit keeps failing\n\n" . $hold,
+          'options' => ['Waive', 'Stop'],
+        ],
+      ]),
+    ]);
+    self::assertNull(self::offered($this->ask($seat, $id, $hold, ['Waive', 'Stop'])), 'the workflow asked it');
+    self::assertNull(self::offered($this->ask($seat, $id, $nearHold, ['Waive', 'Stop'])), 'near to what the workflow asked');
+    self::assertSame('Olivero', self::offered($this->ask($seat, $id, $near)), 'and other questions are offered as before');
+
+    $this->cockpit->answers->retire($kept->id, $person);
+    self::assertNull(self::offered($this->ask($seat, $id, $near)), 'retired');
+    $waiting = $this->cockpit->sessions->waiting($project);
+    self::assertSame([NULL], $this->cockpit->sessions->offers($waiting[0]), 'worked out as it is looked at: retired since, it is no longer offered');
+  }
+
+  /**
+   * An offered answer a person gives is theirs, on record only when ticked.
+   */
+  public function testGivenOfferIsPersonsAndRecordedOnlyWhenTicked(): void {
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $in = $this->cockpit->projects->entity($project);
+    $offered = $this->cockpit->answers->save($in, self::ASKED, 'Olivero', $person);
+    $near = 'Which theme should the new pages use?';
+
+    $given = $this->cockpit->sessions->giveOffered(self::whole($this->ask($seat, $id, $near)['id']), FALSE, $person);
+    self::assertSame(['answered', ['Olivero'], 'Chad', TRUE, FALSE, TRUE], [
+      $given['status'],
+      $given['answers'],
+      $given['answered_by'],
+      $given['by_person'],
+      $given['from_record'],
+      $given['offer_taken'],
+    ]);
+    self::assertSame(1, $this->rows('recorded_answers'), 'nothing went on record');
+    self::assertSame('open', $this->ask($seat, $id, $near)['status'], 'the next asking in those words still comes to a person');
+
+    $waiting = $this->cockpit->sessions->waiting($project);
+    $this->cockpit->sessions->answer($waiting[0]->id, ['answers' => ['Olivero'], 'remember' => TRUE], $person);
+    self::assertSame(2, $this->rows('recorded_answers'));
+    $again = $this->ask($seat, $id, $near);
+    self::assertSame(['answered', ['Olivero'], 'the record', TRUE], self::pick($again, 'status', 'answers', 'answered_by', 'from_record'), 'ticked, those words are answered from the record');
+    $own = $this->ask($seat, $id);
+    self::assertSame(['answered', TRUE], [$own['status'], $own['from_record']], 'and the offered answer still stands for its own words');
+    self::assertNull($offered->retiredAt);
+    self::assertSame(2, $offered->offerTaken);
+  }
+
+  /**
+   * An offer counts taken or turned down by the answer; withdrawn, neither.
+   */
+  public function testOfferCountsTakenAndTurnedDown(): void {
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $offered = $this->cockpit->answers->save($this->cockpit->projects->entity($project), self::ASKED, 'Olivero', $person);
+    $near = 'Which theme should the new pages use?';
+
+    $this->cockpit->sessions->answer(self::whole($this->ask($seat, $id, $near)['id']), ['answers' => ['  OLIVERO ']], $person);
+    $this->cockpit->sessions->answer(self::whole($this->ask($seat, $id, $near)['id']), ['answers' => ['The site\'s own']], $person);
+    $turned = $this->cockpit->sessions->requestEntity(self::whole($this->ask($seat, $id, $near, [])['id']));
+    $this->cockpit->sessions->answer($turned->id, ['answers' => ['Claro, after all']], $person);
+    self::assertSame([], $turned->offerTaken);
+    $this->ask($seat, $id, $near);
+    $this->cockpit->sessions->sync($seat, $id, ['status' => 'idle']);
+    self::assertSame([], $this->cockpit->sessions->waiting($project), 'withdrawn with its turn');
+    $plain = $this->cockpit->sessions->answer(self::whole($this->ask($seat, $id, 'Which menu?', [])['id']), ['answers' => ['Main']], $person);
+    self::assertFalse($plain['offer_taken'], 'a question with no offer counts nothing');
+
+    self::assertSame([1, 2, 0, 0], self::counts($offered));
+    self::assertSame([1, 2, 0], self::pick($this->cockpit->answers->shape($offered), 'offer_taken', 'offer_turned_down', 'offer_taken_wrong'));
+  }
+
+  /**
+   * An agent's seat gives no offered answer, and changes no count.
+   */
+  public function testAgentsSeatGivesNoOffer(): void {
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $offered = $this->cockpit->answers->save($this->cockpit->projects->entity($project), self::ASKED, 'Olivero', $person);
+    $request = self::whole($this->ask($seat, $id, 'Which theme should the new pages use?')['id']);
+
+    self::assertSame(403, self::refusal(fn () => $this->cockpit->sessions->answer($request, ['answers' => ['Olivero']], $seat)));
+    self::assertSame(403, self::refusal(fn () => $this->cockpit->sessions->giveOffered($request, TRUE, $seat)));
+
+    self::assertSame('open', $this->cockpit->sessions->requestEntity($request)->status);
+    self::assertSame('waiting', $this->cockpit->sessions->entity($id)->status);
+    self::assertSame([0, 0, 0, 0], self::counts($offered));
+    self::assertSame(1, $this->rows('recorded_answers'));
+  }
+
+  /**
+   * A taken offer found wrong counts against it; it stays for its own words.
+   */
+  public function testTakenOfferFoundWrong(): void {
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $in = $this->cockpit->projects->entity($project);
+    $offered = $this->cockpit->answers->save($in, self::ASKED, 'Olivero', $person);
+    $near = 'Which theme should the new pages use?';
+    $request = self::whole($this->ask($seat, $id, $near)['id']);
+    $this->cockpit->sessions->giveOffered($request, TRUE, $person);
+    $synced = $this->cockpit->sessions->sync($seat, $id, ['status' => 'running']);
+    $this->cockpit->sessions->sync($seat, $id, [
+      'status' => 'running',
+      'ack_answers' => [$synced['answers'][0]['request']],
+    ]);
+    $forWords = $this->cockpit->answers->standing($in, $near);
+    self::assertNotNull($forWords);
+
+    $overruled = $this->cockpit->sessions->overrule($request, 'The site\'s own', FALSE, $person);
+
+    self::assertTrue($overruled['overruled']);
+    self::assertSame([1, 0, 1, 0], self::counts($offered), 'counted once, as taken and wrong');
+    self::assertSame([0, NULL], [$offered->overruled, $offered->retiredAt], 'and still on record');
+    self::assertNotNull($forWords->retiredAt, 'what went on record for the asked words as it was taken comes off');
+    self::assertSame(0, $forWords->overruled);
+    $told = $this->cockpit->sessions->sync($seat, $id, ['status' => 'running']);
+    self::assertSame('message', $told['commands'][0]['type'] ?? NULL);
+    self::assertStringContainsString('The right answer is: The site\'s own.', self::words($told['commands'][0]['text'] ?? NULL));
+    self::assertSame(['answered', TRUE], [$this->ask($seat, $id)['status'], $this->ask($seat, $id)['from_record']], 'the offered answer is still given to its own words');
+    self::assertSame('open', $this->ask($seat, $id, $near)['status'], 'and the asked words come to a person again');
+
+    self::assertSame(409, self::refusal(fn () => $this->cockpit->sessions->overrule($request, 'Claro', FALSE, $person)), 'once');
+    $turned = self::whole($this->ask($seat, $id, $near)['id']);
+    $this->cockpit->sessions->answer($turned, ['answers' => ['Claro']], $person);
+    self::assertSame(409, self::refusal(fn () => $this->cockpit->sessions->overrule($turned, 'Olivero', FALSE, $person)), 'only an answer the record gave, or an offer taken');
+    self::assertSame(1, $offered->offerTakenWrong);
+  }
+
+  /**
+   * The same words are answered from the record as before, near ones aside.
+   */
+  public function testSameWordsAreAnsweredAsBefore(): void {
+    ['project' => $project, 'seat' => $seat, 'id' => $id, 'person' => $person] = $this->scene();
+    $in = $this->cockpit->projects->entity($project);
+    $own = $this->cockpit->answers->save($in, self::ASKED, 'Olivero', $person);
+    $near = $this->cockpit->answers->save($in, 'Which theme should the new pages use?', 'Claro', $person);
+
+    $asked = $this->ask($seat, $id, self::ASKED, []);
+
+    self::assertSame(['answered', ['Olivero'], 'the record', TRUE, FALSE], [
+      $asked['status'],
+      $asked['answers'],
+      $asked['answered_by'],
+      $asked['from_record'],
+      $asked['offer_taken'],
+    ]);
+    $this->cockpit->sessions->overrule(self::whole($asked['id']), '', FALSE, $person);
+    self::assertSame([1, TRUE, 0], [$own->overruled, $own->retiredAt !== NULL, $own->offerTakenWrong], 'retired and counted as overruled, as before');
+    self::assertSame([0, NULL], [$near->overruled, $near->retiredAt]);
   }
 
   /**

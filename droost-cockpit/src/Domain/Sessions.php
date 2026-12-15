@@ -27,7 +27,8 @@ use Droost\Cockpit\Support\Time;
  * human's, so a manager gives it: a person signed in, or the person through
  * their desktop app. An agent's seat never does. A question a person put
  * the answer to on record is answered from the record, and the session's
- * events say so.
+ * events say so. A question near to one on record is offered that answer,
+ * and waits for a person as any other.
  *
  * The cockpit also watches each open session, and notices one that is
  * stuck: its supervisor went silent, the agent has done nothing for a long
@@ -341,6 +342,7 @@ final class Sessions {
     if ($request->status !== 'open') {
       throw CockpitError::conflict(sprintf('that request is %s.', $request->status));
     }
+    $gaveOffered = FALSE;
     if ($request->kind === SessionRequest::QUESTION) {
       $answers = [];
       foreach (is_array($answer['answers'] ?? NULL) ? $answer['answers'] : [] as $one) {
@@ -349,6 +351,9 @@ final class Sessions {
       if (count($answers) !== count($request->questions) || in_array('', $answers, TRUE)) {
         throw CockpitError::invalid(sprintf('it asks %d question(s): give an answer to each.', count($request->questions)));
       }
+      // Worked out before anything goes on record, or the answer just kept
+      // would be found as the offer.
+      $offers = $this->answers->offers($request->session->project, $request->questions);
       if (($answer['remember'] ?? FALSE) === TRUE) {
         // Each is looked at before any is kept: all go on record, or none.
         foreach ($request->questions as $i => $asked) {
@@ -362,6 +367,20 @@ final class Sessions {
         }
       }
       $request->answers = $answers;
+      // Taken or not is read from the answer given, whichever way it came.
+      foreach ($offers as $i => $offer) {
+        if ($offer === NULL) {
+          continue;
+        }
+        if (Answers::even($answers[$i]) === Answers::even($offer->recorded->answer)) {
+          $offer->recorded->offerTaken++;
+          $request->offerTaken[$i] = $offer->recorded->id;
+          $gaveOffered = TRUE;
+        }
+        else {
+          $offer->recorded->offerTurnedDown++;
+        }
+      }
     }
     else {
       $decision = Json::string($answer, 'decision');
@@ -377,13 +396,65 @@ final class Sessions {
     $request->answeredAt = Time::now();
     $request->session->interventions++;
     $said = $request->kind === SessionRequest::QUESTION
-      ? 'answered: ' . implode(' / ', $request->answers)
+      ? 'answered: ' . implode(' / ', $request->answers) . ($gaveOffered ? ' (the answer on record it was offered)' : '')
       : ($request->decision === 'allow' ? 'approved ' : 'denied ') . ($request->title !== '' ? $request->title : $request->tool);
     $this->unit->atomic(function () use ($request, $by, $said): void {
       $this->note($request->session, $by, $said);
       $this->unit->raise(new SessionRequestAnswered($request, $by));
     });
     return $this->requestShape($request);
+  }
+
+  /**
+   * Answers a request with the answers on record it is offered, as the human.
+   *
+   * Each of its questions has to have an offer as they stand now. The answer
+   * is the person's own, given in one step; it is not from the record.
+   *
+   * @param int $id
+   *   The request.
+   * @param bool $remember
+   *   Whether to put the answers on record for the asked words as well.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who answers.
+   *
+   * @return array<string, mixed>
+   *   The request as it now stands.
+   */
+  public function giveOffered(int $id, bool $remember, ActorInterface $by): array {
+    $request = $this->requestEntity($id);
+    $this->mayAnswer($by, $request->session);
+    if ($request->status !== 'open') {
+      throw CockpitError::conflict(sprintf('that request is %s.', $request->status));
+    }
+    $answers = [];
+    foreach ($this->offers($request) as $offer) {
+      if ($offer === NULL) {
+        throw CockpitError::conflict('an answer on record is not offered for each of its questions now: answer it in your own words.');
+      }
+      $answers[] = $offer->recorded->answer;
+    }
+    if ($answers === []) {
+      throw CockpitError::conflict('no answer on record is offered for it: answer it in your own words.');
+    }
+    return $this->answer($id, ['answers' => $answers, 'remember' => $remember], $by);
+  }
+
+  /**
+   * The answers on record offered for each question of a waiting request.
+   *
+   * Worked out as it is looked at, so one retired since is not offered and
+   * one put on record since is.
+   *
+   * @return list<\Droost\Cockpit\Domain\Offer|null>
+   *   One for each question, in their order, NULL where none is offered;
+   *   empty for an approval and for a request that is not open.
+   */
+  public function offers(SessionRequest $request): array {
+    if ($request->kind !== SessionRequest::QUESTION || $request->status !== 'open') {
+      return [];
+    }
+    return $this->answers->offers($request->session->project, $request->questions);
   }
 
   /**
@@ -624,10 +695,13 @@ final class Sessions {
   }
 
   /**
-   * Says the record's answer to a request was wrong.
+   * Says the record's answer to a request, or an offered answer, was wrong.
    *
    * The answers on record it came from are retired, and the agent is told,
-   * with the right answer when one is given.
+   * with the right answer when one is given. An answer on record a person
+   * was offered and gave is counted as taken and wrong, and stays on record
+   * for its own words: it was wrong for other words. What went on record
+   * for the asked words as it was given comes off.
    *
    * @param int $id
    *   The request.
@@ -645,8 +719,8 @@ final class Sessions {
     $request = $this->requestEntity($id);
     $session = $request->session;
     $this->mayAnswer($by, $session);
-    if ($request->fromRecord === []) {
-      throw CockpitError::conflict('that request was not answered from the record.');
+    if ($request->fromRecord === [] && $request->offerTaken === []) {
+      throw CockpitError::conflict('that request was not answered from the record, nor with an answer on record a person was offered.');
     }
     if ($request->overruledAt !== NULL) {
       throw CockpitError::conflict('that answer was overruled already.');
@@ -671,6 +745,16 @@ final class Sessions {
         $recorded->retiredBy = mb_substr($by->actorName(), 0, 190);
       }
     }
+    foreach ($request->offerTaken as $i => $recordedId) {
+      $offered = $this->answers->entity($recordedId);
+      $offered->offerTakenWrong++;
+      $words = Json::string($request->questions[$i] ?? [], 'question');
+      $kept = $this->answers->standing($session->project, $words);
+      if ($kept !== NULL && $kept->id !== $offered->id && Answers::even($kept->answer) === Answers::even($request->answers[$i] ?? '')) {
+        $kept->retiredAt = $now;
+        $kept->retiredBy = mb_substr($by->actorName(), 0, 190);
+      }
+    }
     $request->overruledAt = $now;
     $session->interventions++;
     $told = $session->isOpen() && $session->status !== 'paused';
@@ -683,13 +767,14 @@ final class Sessions {
       }
       if ($told) {
         $text = sprintf(
-          'A person says the answer you were given from the record was wrong. The question was: %s. %s Go back over what you did on the strength of the wrong answer.',
+          'A person says the answer you were given%s was wrong. The question was: %s. %s Go back over what you did on the strength of the wrong answer.',
+          $request->fromRecord !== [] ? ' from the record' : '',
           implode(' / ', $asked),
           $right !== '' ? 'The right answer is: ' . $right . '.' : 'Ask it again when you need the answer.',
         );
         $this->unit->em->persist(new SessionCommand($session, 'message', ['text' => $text], mb_substr($by->actorName(), 0, 190)));
       }
-      $this->note($session, $by, 'said the record\'s answer was wrong' . ($right !== '' ? ': it is ' . $right : ''));
+      $this->note($session, $by, ($request->fromRecord !== [] ? 'said the record\'s answer was wrong' : 'said the answer on record that was given was wrong') . ($right !== '' ? ': it is ' . $right : ''));
     });
     return $this->requestShape($request);
   }
@@ -802,8 +887,12 @@ final class Sessions {
         'answered_by' => $request->answeredBy === '' ? NULL : $request->answeredBy,
         'by_person' => $request->answeredByPerson,
         'from_record' => $request->fromRecord !== [],
+        'offer_taken' => $request->offerTaken !== [],
         'overruled' => $request->overruledAt !== NULL,
-      ];
+      ]
+      + ($request->kind === SessionRequest::QUESTION && $request->status === 'open'
+        ? ['offers' => array_map(static fn (?Offer $offer): ?array => $offer?->shape(), $this->offers($request))]
+        : []);
   }
 
   /**

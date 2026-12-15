@@ -477,6 +477,39 @@ as the smallest thing that keeps a person in charge:
   events, and is never answered or recorded this way. A wrong answer is
   overruled on the session's page, counted, and taken off the record; that
   count is what says whether the record can be trusted with more.
+- **A near question is offered the answer, never given it** (2026-12-15).
+  Few questions are asked twice in the same words, so the record alone
+  saved little. A question whose words are near to one on record now comes
+  to the person with that answer offered beside it: both questions, the
+  answer, who recorded it and the words each has that the other lacks, and
+  one button that gives it as the person's own answer. Near is a rule a
+  person can read: lower case, split at anything that is not a letter or a
+  digit, these small words set aside (a, an, the, is, are, be, do, does,
+  did, should, would, could, can, will, shall, may, which, what, I, we,
+  you, it, me, us, my, our, your, this, that, these, those, of, for, at,
+  by), and then at least two words shared and at least three of every four
+  words either has. None of the small words has an opposite or says no, so
+  "not", "on" and "off" stay words and show as a difference. Where several
+  are near, the one that shares the most is offered, and of equals the
+  latest recorded; where the agent offers options, only an answer among
+  them. Nothing is offered to a question the workflow asked or one near to
+  it, to a question that takes several answers, or to an approval.
+  Turned down: giving the answer by itself to a near question, since one
+  word swapped (new and old, on and off) can turn a question round and no
+  rule over words can tell; a person who allowed it would be agreeing to
+  wordings they never saw. Turned down: a model or embeddings judging
+  likeness, a judgement nobody can read, from a service the cockpit does not
+  call, that changes when the model does. Turned down: counting changed
+  letters, which puts "old" and "new" three apart. The line and the list
+  are constants in the code, changed in a run of their own. An offer taken
+  is the person's answer, not the record's: the supervisor sees a person
+  answered, and the session counts a person stepping in. Each answer on
+  record counts its offers taken, turned down, and taken and later said to
+  be wrong, apart from Given and Overruled; an offered answer found wrong
+  counts against it and stays on record for its own words, and what went on
+  record for the asked words as it was given comes off. Those counts are
+  what a later decision to let an answer be given by itself to near
+  questions would rest on.
 
 One thing changed on the way: a ready ticket nobody holds is now given to
 the first agent that asks. Before, the supervisor took only tickets handed

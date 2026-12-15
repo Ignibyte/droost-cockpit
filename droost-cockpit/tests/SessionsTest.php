@@ -302,6 +302,88 @@ final class SessionsTest extends CockpitTestCase {
   }
 
   /**
+   * An offered answer is shown beside its question and given by its button.
+   */
+  public function testOfferIsShownAndGivenOnPages(): void {
+    $scene = $this->scene();
+    $token = $scene['token'];
+    $person = $this->member();
+    $offered = $this->cockpit->answers->save($this->cockpit->projects->entity($scene['project']), 'Which theme do the new pages use?', 'Olivero', $person);
+    [, $opened] = $this->api($token, 'POST', '/sessions', ['ticket' => 'TICKET-1', 'title' => 'TICKET-1 Fix the footer']);
+    $id = self::whole(self::dig($opened, 'session', 'id'));
+    $ask = function (array $questions) use ($token, $id): int {
+      [, $raised] = $this->api($token, 'POST', '/sessions/' . $id . '/requests', [
+        'kind' => 'question',
+        'questions' => $questions,
+      ]);
+      return self::whole(self::dig($raised, 'request', 'id'));
+    };
+    $near = $ask([[
+      'question' => 'Which theme should the new landing pages use?',
+      'options' => [['label' => 'Olivero'], ['label' => 'Claro']],
+    ],
+    ]);
+    $two = $ask([['question' => 'What theme do the new pages use?'], ['question' => 'Which menu goes on top?']]);
+    $bare = $ask([['question' => 'Which menu goes on top?']]);
+    $this->browser->loginUser($person);
+
+    foreach (['/questions', '/sessions/' . $id] as $path) {
+      $this->browser->request('GET', $path);
+      self::assertResponseIsSuccessful();
+      self::assertSelectorTextContains('#request-' . $near . ' .offer__question', 'Which theme do the new pages use?');
+      self::assertSelectorTextContains('#request-' . $near . ' .offer__answer', 'Olivero');
+      self::assertSelectorTextContains('#request-' . $near . ' .offer', 'recorded by Chad');
+      self::assertSelectorTextSame('#request-' . $near . ' .offer__word', 'landing');
+      self::assertSelectorTextContains('#request-' . $near . ' .offer__words', 'Only in this question: landing');
+      self::assertSelectorTextContains('#request-' . $near . ' button[name="give"]', 'Give the answer on record');
+      self::assertSelectorNotExists('#request-' . $near . ' input[checked]', 'no option is chosen beforehand');
+      self::assertSelectorTextContains('#request-' . $two . ' .offer__words', 'The two differ only in small words and punctuation.');
+      self::assertSelectorCount(1, '#request-' . $two . ' .offer', 'one offer for one of its two questions');
+      self::assertSelectorNotExists('#request-' . $two . ' button[name="give"]', 'and no button, since the other has none');
+      self::assertSelectorNotExists('#request-' . $bare . ' .offer');
+      self::assertSelectorNotExists('#request-' . $bare . ' button[name="give"]');
+    }
+
+    $this->browser->request('GET', '/questions');
+    $this->browser->submitForm('Give the answer on record');
+    self::assertResponseRedirects('/questions');
+    [, $synced] = $this->api($token, 'POST', '/sessions/' . $id . '/sync', ['status' => 'waiting']);
+    self::assertSame([$near, ['Olivero'], 'Chad', TRUE, FALSE], [
+      self::dig($synced, 'answers', 0, 'request'),
+      self::dig($synced, 'answers', 0, 'answers'),
+      self::dig($synced, 'answers', 0, 'by'),
+      self::dig($synced, 'answers', 0, 'by_person'),
+      self::dig($synced, 'answers', 0, 'from_record'),
+    ]);
+    $this->api($token, 'POST', '/sessions/' . $id . '/sync', ['status' => 'waiting', 'ack_answers' => [$near]]);
+    self::assertSame(1, $this->cockpit->sessions->entity($id)->interventions, 'a person stepped in');
+    // A page's request leaves the entities it saw behind: read it afresh.
+    $counts = function () use ($offered): array {
+      $row = $this->cockpit->unit->em->getConnection()->fetchAssociative('SELECT offer_taken, offer_taken_wrong, retired_at FROM recorded_answers WHERE id = ?', [$offered->id]);
+      return [
+        self::whole(self::dig($row, 'offer_taken')),
+        self::whole(self::dig($row, 'offer_taken_wrong')),
+        self::dig($row, 'retired_at'),
+      ];
+    };
+    self::assertSame([1, 0, NULL], $counts());
+    self::assertSame(1, $this->rows('recorded_answers'));
+
+    $this->browser->request('GET', '/sessions/' . $id);
+    self::assertSelectorTextContains('aside', 'gave the answer on record');
+    self::assertSelectorTextContains('.page-body', 'Chad answered: Olivero (the answer on record it was offered)');
+    $this->browser->submitForm('Overrule', ['right' => 'Claro']);
+    self::assertResponseRedirects('/sessions/' . $id);
+    self::assertSame([1, 1, NULL], $counts(), 'counted as taken and wrong, and still on record');
+    $this->browser->request('GET', '/sessions/' . $id);
+    self::assertSelectorTextContains('aside', 'overruled');
+
+    $this->browser->request('GET', '/questions/record');
+    self::assertSelectorTextContains('#record', 'taken 1 · turned down 0 · wrong 1');
+    self::assertSelectorTextContains('.page-body', 'the answer is offered to you beside it');
+  }
+
+  /**
    * A person answers, approves and steers a session on the cockpit's pages.
    */
   public function testPersonAnswersAndSteersOnPages(): void {

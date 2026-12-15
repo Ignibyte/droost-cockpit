@@ -424,6 +424,52 @@ final class McpTest extends CockpitTestCase {
   }
 
   /**
+   * A manager's seat reads an offer and gives it; an agent's seat does not.
+   */
+  public function testOfferIsReadAndGivenThroughTheTools(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+    $this->cockpit->tickets->create($project, 'Add the news page', 'feature', 'A page that lists the news, newest first.');
+    $this->cockpit->tickets->move($project, 'TICKET-1', 'ready', $desk);
+    $session = self::whole(self::dig($this->cockpit->queue->next($agent, ['session' => ['cwd' => '/work/site']]), 'session', 'id'));
+    $this->cockpit->answers->save($this->cockpit->projects->entity($project), 'Which theme do the new pages use?', 'Olivero', $desk);
+    $asked = $this->cockpit->sessions->request($agent, $session, [
+      'kind' => 'question',
+      'questions' => [
+        [
+          'question' => 'Which theme do the new pages use now?',
+          'options' => [['label' => 'Olivero'], ['label' => 'Claro']],
+        ],
+      ],
+    ]);
+    $request = self::whole($asked['id']);
+
+    $listed = $this->tool($desk, 'request_list')['data'];
+    self::assertSame([
+      'answer' => 'Olivero',
+      'question' => 'Which theme do the new pages use?',
+      'recorded_by' => 'desk',
+      'only_asked' => ['now'],
+      'only_on_record' => [],
+    ], array_diff_key((array) self::dig($listed, 'requests', 0, 'offers', 0), ['record' => TRUE]));
+    $line = self::words(self::dig($this->tool($desk, 'cockpit_check')['data'], 'needs_you', 0, 'line'));
+    self::assertStringContainsString('Which theme do the new pages use now? (Olivero / Claro)', $line);
+    self::assertStringContainsString('"Olivero"', $line, 'the look names the offered answer');
+
+    $refused = $this->tool($agent, 'request_answer', ['request' => $request, 'answers' => ['Olivero']]);
+    self::assertTrue($refused['error'], 'an agent\'s seat gives no answer');
+    self::assertStringContainsString('manager\'s tool', $refused['text']);
+    self::assertSame('open', $this->cockpit->sessions->requestEntity($request)->status);
+    self::assertSame(0, self::dig($this->tool($desk, 'record_list')['data'], 'answers', 0, 'offer_taken'));
+
+    $given = $this->tool($desk, 'request_answer', ['request' => $request, 'answers' => ['Olivero']]);
+    self::assertFalse($given['error']);
+    self::assertSame(['answered', 'desk', FALSE, FALSE, TRUE], self::pick($given['data'], 'status', 'answered_by', 'by_person', 'from_record', 'offer_taken'), 'kept as a seat\'s answer');
+    self::assertSame([1, 0, 0], self::pick(self::dig($this->tool($desk, 'record_list')['data'], 'answers', 0), 'offer_taken', 'offer_turned_down', 'offer_taken_wrong'));
+  }
+
+  /**
    * The manager's seat reads and sets what an agent is first told.
    */
   public function testManagerSetsFirstWordsThroughTool(): void {

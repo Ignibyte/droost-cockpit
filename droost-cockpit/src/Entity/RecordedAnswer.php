@@ -12,7 +12,8 @@ use Droost\Cockpit\Support\Time;
  * An answer on record: what a person said to a question, to be given again.
  *
  * When an agent's session asks the same question in the same project, the
- * cockpit answers it with this and says so. A person recorded it, a person
+ * cockpit answers it with this and says so. A question near to it is
+ * offered it, and a person gives it or not. A person recorded it, a person
  * retires it, and a person who finds it wrong overrules it.
  */
 #[ORM\Entity]
@@ -63,6 +64,24 @@ class RecordedAnswer {
    */
   #[ORM\Column]
   public int $overruled = 0;
+
+  /**
+   * How often a person was offered it for a near question, and gave it.
+   */
+  #[ORM\Column]
+  public int $offerTaken = 0;
+
+  /**
+   * How often a person was offered it, and gave another answer.
+   */
+  #[ORM\Column]
+  public int $offerTurnedDown = 0;
+
+  /**
+   * How often a person gave it when offered, and later said it was wrong.
+   */
+  #[ORM\Column]
+  public int $offerTakenWrong = 0;
 
   /**
    * When the cockpit last answered with it.

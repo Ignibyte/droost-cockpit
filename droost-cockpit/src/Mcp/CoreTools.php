@@ -669,7 +669,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['request_list'] = [
       'title' => 'What sessions wait on',
-      'description' => 'What agent sessions are waiting on a person for: a question the agent asked its human, with its options, or a step that needs approval. Show each to the person word for word, and give their answer with request_answer; they may also answer on the cockpit\'s Questions page.',
+      'description' => 'What agent sessions are waiting on a person for: a question the agent asked its human, with its options, or a step that needs approval. Show each to the person word for word, and give their answer with request_answer; they may also answer on the cockpit\'s Questions page. A question near to one that has an answer on record has, under `offers` (one for each question, null where there is none), the answer offered, the question on record, who recorded it and the words each question has that the other lacks. An offer is not an answer: show it to the person with the question, and give it only on their word.',
       'properties' => ['project' => array_merge($project, ['description' => 'One project\'s. A manager bound to no project leaves it out for every project\'s.'])],
       'required' => [],
       'reads' => TRUE,
@@ -683,7 +683,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['request_answer'] = [
       'title' => 'Answer what a session waits on',
-      'description' => 'Records the person\'s answer to a session\'s request: for a question, one answer for each of its questions (an option\'s label as written, or their own words); for an approval, allow or deny. The answer goes into the agent\'s session as the human\'s, so show the person the request word for word and give only what THEY said, never your own choice. The cockpit records that it came through a seat.',
+      'description' => 'Records the person\'s answer to a session\'s request: for a question, one answer for each of its questions (an option\'s label as written, or their own words); for an approval, allow or deny. The answer goes into the agent\'s session as the human\'s, so show the person the request word for word and give only what THEY said, never your own choice. The cockpit records that it came through a seat. An answer offered from the record (request_list\'s `offers`) is given the same way, only when the person says to give it; the cockpit counts it as taken.',
       'properties' => [
         'request' => ['type' => 'integer', 'description' => 'The request\'s id, from request_list.'],
         'answers' => [
@@ -775,7 +775,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['record_list'] = [
       'title' => 'Answers on record',
-      'description' => 'The answers a person put on record: when an agent\'s session asks the same question in the same project, the cockpit answers with it instead of asking the person again. Each says who recorded it, how often it was given and how often a person overruled it.',
+      'description' => 'The answers a person put on record: when an agent\'s session asks the same question in the same project, the cockpit answers with it instead of asking the person again; a question near to it is offered it, for a person to give or not. Each says who recorded it, how often it was given and how often a person overruled it, and how often its offer was taken (offer_taken), turned down (offer_turned_down), and taken and later said to be wrong (offer_taken_wrong).',
       'properties' => [
         'project' => array_merge($project, ['description' => 'One project\'s. A manager bound to no project leaves it out for every project\'s.']),
         'retired' => ['type' => 'boolean', 'description' => 'The retired ones too. Default false.'],

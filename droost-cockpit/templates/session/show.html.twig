@@ -153,15 +153,15 @@
             {% for r in answered|slice(0, 12) %}
               <div class="stack">
                 <div>{% if r.kind == 'approval' %}{{ r.title ?: r.tool }}{% if r.summary %} <span class="mono muted">{{ r.summary|slice(0, 80) }}</span>{% endif %}{% else %}{{ (r.questions[0].question ?? '')|split("\n")|first|slice(0, 160) }}{% endif %}</div>
-                <div class="muted">{% if r.status == 'withdrawn' %}withdrawn{% else %}<strong>{{ r.kind == 'approval' ? (r.decision == 'allow' ? 'allowed' : 'denied') : r.answers|join(' / ') }}</strong>{% if r.message %} ({{ r.message }}){% endif %} — {% if r.fromRecord %}<span class="badge badge--info">from the record</span>{% else %}{{ r.answeredBy }}{{ r.answeredByPerson ? '' : ' (a seat)' }}{% endif %}, {{ r.takenAt ? 'taken by the agent' : 'not yet taken' }}{% endif %}</div>
-                {% if r.fromRecord and r.overruledAt %}
+                <div class="muted">{% if r.status == 'withdrawn' %}withdrawn{% else %}<strong>{{ r.kind == 'approval' ? (r.decision == 'allow' ? 'allowed' : 'denied') : r.answers|join(' / ') }}</strong>{% if r.message %} ({{ r.message }}){% endif %} — {% if r.fromRecord %}<span class="badge badge--info">from the record</span>{% else %}{{ r.answeredBy }}{{ r.answeredByPerson ? '' : ' (a seat)' }}{% if r.offerTaken %} <span class="badge badge--info">gave the answer on record</span>{% endif %}{% endif %}, {{ r.takenAt ? 'taken by the agent' : 'not yet taken' }}{% endif %}</div>
+                {% if (r.fromRecord or r.offerTaken) and r.overruledAt %}
                   <div class="muted"><span class="badge badge--warn">overruled</span> {{ r.overruledAt|ago }}</div>
-                {% elseif r.fromRecord %}
+                {% elseif r.fromRecord or r.offerTaken %}
                   <details>
                     <summary class="muted">That answer was wrong</summary>
                     <form class="form" method="post" action="{{ path('cockpit_request_overrule', {id: r.id}) }}">
                       <input type="hidden" name="_token" value="{{ csrf_token('request') }}">
-                      <div class="field"><label class="field__label" for="right-{{ r.id }}">The right answer</label><input class="input" id="right-{{ r.id }}" name="right"><div class="field__help">The wrong one comes off the record{{ session.isOpen ? ', and the agent is told' : '' }}.</div></div>
+                      <div class="field"><label class="field__label" for="right-{{ r.id }}">The right answer</label><input class="input" id="right-{{ r.id }}" name="right"><div class="field__help">{% if r.fromRecord %}The wrong one comes off the record{% else %}The answer on record is counted as wrong for these words and stays on record for its own; what was put on record for these words as it was given comes off{% endif %}{{ session.isOpen ? ', and the agent is told' : '' }}.</div></div>
                       {% if r.questions|length == 1 %}<label class="checkbox"><input type="checkbox" name="record" value="1"> <span>Put the right answer on record</span></label>{% endif %}
                       <div class="form__actions"><button class="btn btn--small" type="submit">Overrule</button></div>
                     </form>
