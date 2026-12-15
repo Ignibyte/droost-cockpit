@@ -1,6 +1,6 @@
 ---
 title: Other agents under the supervisor: Codex first
-status: review
+status: done
 ticket_number: 8
 type: feature
 priority: 80
