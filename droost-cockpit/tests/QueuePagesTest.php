@@ -258,4 +258,244 @@ final class QueuePagesTest extends CockpitTestCase {
     self::assertSelectorNotExists('#stuck');
   }
 
+  /**
+   * Projects with ready tickets and agents, and an admin; nobody signed in.
+   *
+   * @param array<string, string> $projects
+   *   Each project's slug and name.
+   *
+   * @return array{admin: \Droost\Cockpit\Entity\User, seats: array<string, \Droost\Cockpit\Entity\Seat>}
+   *   The admin, and two agents' seats in each project by name:
+   *   <slug>-one and <slug>-two.
+   */
+  private function plan(array $projects = ['demo' => 'Demo', 'other' => 'Other']): array {
+    $admin = $this->person('ada', 'Ada', TRUE);
+    $seats = [];
+    foreach ($projects as $slug => $name) {
+      $this->cockpit->projects->create($slug, $name, '', '', strtoupper(explode('-', $slug)[0]));
+      $id = $this->cockpit->projects->id($slug);
+      foreach (['First', 'Second', 'Third'] as $title) {
+        $key = $this->cockpit->tickets->create($id, $title . ' of ' . $name, 'feature', self::TEXT)['id'];
+        $this->cockpit->tickets->move($id, self::words($key), 'ready', $admin);
+      }
+      foreach (['one', 'two'] as $seat) {
+        $seats[$slug . '-' . $seat] = $this->agent($id, $slug . '-' . $seat);
+      }
+    }
+    return ['admin' => $admin, 'seats' => $seats];
+  }
+
+  /**
+   * A seat is given its ticket with a session that has cost so much.
+   */
+  private function costs(Seat $seat, float $usd): void {
+    $given = $this->cockpit->queue->next($seat, ['session' => ['cwd' => '/work/site']]);
+    $session = self::whole(self::dig($given, 'session', 'id'));
+    $this->cockpit->sessions->sync($seat, $session, ['status' => 'running', 'cost_usd' => $usd]);
+  }
+
+  /**
+   * A text's dollars and whole numbers, in order.
+   *
+   * @return list<float>
+   *   The numbers.
+   */
+  private static function numbers(string $text): array {
+    preg_match_all('/\d+(?:\.\d+)?/', $text, $found);
+    return array_map(floatval(...), $found[0]);
+  }
+
+  /**
+   * The Dashboard says each project's queue and two numbers, and the totals.
+   */
+  public function testDashboardSaysThePlanOverAllProjects(): void {
+    ['admin' => $admin, 'seats' => $seats] = $this->plan();
+    $demo = $this->cockpit->projects->bySlug('demo');
+    $this->cockpit->queue->setLimits($demo, ['at_once' => 3, 'day_budget_usd' => 20], $admin);
+    $this->costs($seats['demo-one'], 2.0);
+    $this->costs($seats['other-one'], 1.5);
+    $this->browser->loginUser($admin);
+
+    $crawler = $this->browser->request('GET', '/');
+    self::assertResponseIsSuccessful();
+    self::assertSelectorTextContains('#project-demo .project-queue__verdict', 'Queue: Next is DEMO-2. It starts when demo-two asks for work.');
+    self::assertSelectorTextSame('#project-demo .project-queue__working', '1 of 3 being worked');
+    self::assertSelectorTextSame('#project-demo .project-queue__spent', '$2.00 of $20.00 spent today');
+    self::assertSelectorTextContains('#project-other .project-queue__verdict', 'Queue: Next is OTHER-2. It starts when other-two asks for work.');
+    self::assertSelectorTextSame('#project-other .project-queue__working', '1 being worked', 'the project sets no limit of its own');
+    self::assertSelectorTextSame('#project-other .project-queue__spent', '$1.50 spent today');
+
+    // Once over all projects: the sum of the projects' own numbers, as their
+    // Queue pages show them.
+    self::assertSelectorTextSame('#over-all-working .stat__value', '2');
+    self::assertSelectorTextSame('#over-all-spent .stat__value', '$3.50');
+    self::assertSelectorTextContains('#over-all .card__actions', 'the cockpit sets no limit over all projects');
+    self::assertSelectorNotExists('#over-all-stopped');
+    self::assertCount(1, $crawler->filter('#over-all'), 'said once');
+    $working = 0.0;
+    $spent = 0.0;
+    foreach (['demo', 'other'] as $slug) {
+      $queue = $this->browser->request('GET', '/p/' . $slug . '/queue');
+      $working += self::numbers($queue->filter('#queue-now .stat__value')->eq(2)->text())[0];
+      $spent += self::numbers($queue->filter('#queue-now .stat__value')->eq(3)->text())[0];
+    }
+    $crawler = $this->browser->request('GET', '/');
+    self::assertSame([$working, $spent], [
+      self::numbers($crawler->filter('#over-all-working .stat__value')->text())[0],
+      self::numbers($crawler->filter('#over-all-spent .stat__value')->text())[0],
+    ]);
+
+    // Each with the cockpit's limit once one is set.
+    $this->cockpit->queue->setOverAll(['at_once' => 5, 'day_budget_usd' => 10], $admin);
+    $this->browser->request('GET', '/');
+    self::assertSelectorTextSame('#over-all-working .stat__value', '2 of 5');
+    self::assertSelectorTextSame('#over-all-spent .stat__value', '$3.50 of $10.00');
+    self::assertSelectorTextContains('#over-all .card__actions', 'against the cockpit\'s limits');
+  }
+
+  /**
+   * An admin sets the limits over all projects on the Dashboard; nobody else.
+   */
+  public function testAdminSetsTheLimitsOnTheDashboard(): void {
+    ['admin' => $admin] = $this->plan();
+    $this->browser->loginUser($admin);
+
+    $crawler = $this->browser->request('GET', '/');
+    self::assertSelectorTextContains('#limits-over-all-changed', 'No admin has set them: the cockpit has no limit over all projects.');
+    $this->browser->submit($crawler->filter('#limits-over-all form')->form(['at_once' => '3', 'day_budget_usd' => '$4']));
+    self::assertResponseRedirects('/');
+    $crawler = $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'The limits over all projects are saved.');
+    self::assertSelectorTextContains('#limits-over-all-changed', 'Last changed by Ada, just now.');
+    self::assertSame(['3', '4'], [
+      $crawler->filter('#over_all_at_once')->attr('value'),
+      $crawler->filter('#over_all_day_budget_usd')->attr('value'),
+    ]);
+    $set = $this->cockpit->queue->overAllLimits();
+    self::assertSame([3, 4.0, 'Ada'], [$set['at_once'], $set['day_budget_usd'], $set['changed_by']]);
+
+    // What is not allowed is refused in a sentence, and nothing changes.
+    $count = 'How many tickets may be worked at once over all projects is a whole number from 0 to 500; 0 is no limit.';
+    $amount = 'What a day may cost over all projects is a number of US dollars from 0 to 1000000; 0 or nothing is no limit.';
+    foreach ([
+      [['at_once' => 'many'], $count],
+      [['at_once' => '501'], 'whole number from 0 to 500'],
+      [['at_once' => '2.5'], 'whole number from 0 to 500'],
+      [['at_once' => '3', 'day_budget_usd' => 'lots'], $amount],
+      [['at_once' => '3', 'day_budget_usd' => '-1'], 'from 0 to 1000000'],
+      [['at_once' => '3', 'day_budget_usd' => '2000000'], 'from 0 to 1000000'],
+    ] as [$typed, $said]) {
+      $form = $crawler->filter('#limits-over-all form');
+      $this->browser->submit($form->form($typed + ['at_once' => '', 'day_budget_usd' => '']));
+      $crawler = $this->browser->followRedirect();
+      self::assertSelectorTextContains('.flash--error', $said);
+      self::assertSame($set, $this->cockpit->queue->overAllLimits(), 'the limits are as they were');
+    }
+
+    // 0, or nothing, is no limit.
+    $this->browser->submit($crawler->filter('#limits-over-all form')->form(['at_once' => '0', 'day_budget_usd' => '']));
+    $crawler = $this->browser->followRedirect();
+    self::assertSame([0, NULL], array_slice(array_values($this->cockpit->queue->overAllLimits()), 0, 2));
+    $field = $crawler->filter('#over_all_at_once');
+    self::assertSame(['', 'no limit'], [$field->attr('value'), $field->attr('placeholder')]);
+    $this->browser->submit($crawler->filter('#limits-over-all form')->form(['at_once' => '', 'day_budget_usd' => '0']));
+    $this->browser->followRedirect();
+    self::assertSame([0, NULL], array_slice(array_values($this->cockpit->queue->overAllLimits()), 0, 2));
+    $this->cockpit->queue->setOverAll(['at_once' => 3], $admin);
+    $set = $this->cockpit->queue->overAllLimits();
+
+    // A person who is not an admin is shown no form, and is refused one
+    // that carries a good token of their own session.
+    $rae = $this->member('rae', 'Rae');
+    $this->browser->loginUser($rae);
+    $this->browser->request('GET', '/');
+    self::assertResponseIsSuccessful();
+    self::assertSelectorNotExists('#limits-over-all');
+    self::assertSelectorNotExists('form[action="/limits"]');
+    $token = bin2hex(random_bytes(8));
+    $session = $this->browser->getRequest()->getSession();
+    $session->set('_csrf/limits', $token);
+    $session->save();
+    $this->browser->request('POST', '/limits', ['_token' => $token, 'at_once' => '50', 'day_budget_usd' => '']);
+    self::assertResponseStatusCodeSame(403);
+    self::assertSame($set, $this->cockpit->queue->overAllLimits());
+  }
+
+  /**
+   * A limit over all projects that is reached is each stopped queue's line.
+   */
+  public function testReachedLimitIsEveryQueuesLine(): void {
+    ['admin' => $admin, 'seats' => $seats] = $this->plan(['demo' => 'Demo', 'other' => 'Other', 'held' => 'Held']);
+    $this->cockpit->queue->setLimits($this->cockpit->projects->bySlug('held'), ['held' => TRUE], $admin);
+    $this->costs($seats['demo-one'], 1.5);
+    $this->cockpit->queue->setOverAll(['at_once' => 1], $admin);
+    $this->browser->loginUser($admin);
+
+    $atOnce = '1 ticket is being worked over all projects, and the cockpit allows 1 at once.';
+    $this->browser->request('GET', '/');
+    self::assertSelectorTextSame('#project-demo .project-queue__verdict', 'Queue: ' . $atOnce);
+    self::assertSelectorTextSame('#project-other .project-queue__verdict', 'Queue: ' . $atOnce);
+    self::assertSelectorTextSame('#project-held .project-queue__verdict', 'Queue: The queue is held by Ada: nothing starts until it is released.');
+    self::assertSelectorTextSame('#over-all-stopped', 'limit reached ' . $atOnce);
+    $crawler = $this->browser->request('GET', '/p/other/queue');
+    self::assertSelectorTextSame('#queue-verdict', 'waiting ' . $atOnce);
+    self::assertCount(0, $crawler->filter('#queue-list .badge--ready'), 'no ticket is named as next');
+
+    $day = 'Today\'s sessions over all projects have cost $1.50 of the $1.00 a day may cost over all projects: nothing new starts until tomorrow (UTC), or until an admin raises the limit.';
+    $this->cockpit->queue->setOverAll(['at_once' => 0, 'day_budget_usd' => 1], $admin);
+    $this->browser->request('GET', '/');
+    self::assertSelectorTextSame('#project-demo .project-queue__verdict', 'Queue: ' . $day);
+    self::assertSelectorTextSame('#project-other .project-queue__verdict', 'Queue: ' . $day);
+    self::assertSelectorTextSame('#project-held .project-queue__verdict', 'Queue: The queue is held by Ada: nothing starts until it is released.');
+    $crawler = $this->browser->request('GET', '/p/other/queue');
+    self::assertSelectorTextSame('#queue-verdict', 'waiting ' . $day);
+    self::assertCount(0, $crawler->filter('#queue-list .badge--ready'));
+
+    // A project whose own limit is reached says its own.
+    $this->cockpit->queue->setLimits($this->cockpit->projects->bySlug('demo'), ['at_once' => 1], $admin);
+    $this->browser->request('GET', '/');
+    self::assertSelectorTextSame('#project-demo .project-queue__verdict', 'Queue: 1 ticket is being worked, and the project allows 1 at once.');
+  }
+
+  /**
+   * A person who is not an admin sees their projects, and the totals.
+   */
+  public function testMemberSeesTheirProjectsAndTheTotals(): void {
+    ['admin' => $admin, 'seats' => $seats] = $this->plan(['demo' => 'Demo', 'secret-garden' => 'Secret Garden']);
+    $this->costs($seats['demo-one'], 1.0);
+    $this->costs($seats['secret-garden-one'], 3.0);
+    $this->cockpit->queue->setOverAll(['at_once' => 4, 'day_budget_usd' => 50], $admin);
+    $this->browser->loginUser($this->member('rae', 'Rae'));
+
+    $crawler = $this->browser->request('GET', '/');
+    self::assertResponseIsSuccessful();
+    self::assertSame(['project-demo'], $crawler->filter('#panel-projects [id^="project-"]')->each(static fn ($node): string => (string) $node->attr('id')));
+    self::assertSelectorTextSame('#over-all-working .stat__value', '2 of 4');
+    self::assertSelectorTextSame('#over-all-spent .stat__value', '$4.00 of $50.00');
+    $page = (string) $this->browser->getResponse()->getContent();
+    foreach (['Secret Garden', 'secret-garden', 'SECRET-', 'of Secret'] as $theirs) {
+      self::assertStringNotContainsString($theirs, $page);
+    }
+  }
+
+  /**
+   * A project's Queue page says the limits over all projects beside its own.
+   */
+  public function testQueuePageSaysTheLimitsOverAllProjects(): void {
+    ['admin' => $admin] = $this->plan();
+    $this->browser->loginUser($this->member('rae', 'Rae'));
+
+    $this->browser->request('GET', '/p/demo/queue');
+    self::assertSelectorNotExists('#queue-over-all', 'with no limit over all projects, nothing is said of one');
+
+    $this->cockpit->queue->setOverAll(['at_once' => 3, 'day_budget_usd' => 4], $admin);
+    $this->browser->request('GET', '/p/demo/queue');
+    self::assertSelectorTextSame('#queue-over-all', 'Over all projects the cockpit allows 3 tickets at once and $4.00 a day; those limits hold beside this project\'s own. An admin sets them on the Dashboard.');
+    self::assertSelectorExists('#queue-over-all a[href="/#limits-over-all"]');
+
+    $this->cockpit->queue->setOverAll(['day_budget_usd' => NULL], $admin);
+    $this->browser->request('GET', '/p/demo/queue');
+    self::assertSelectorTextContains('#queue-over-all', 'the cockpit allows 3 tickets at once and any cost a day');
+  }
+
 }

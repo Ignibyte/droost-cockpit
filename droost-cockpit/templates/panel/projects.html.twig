@@ -1,6 +1,24 @@
 {% import '_ui.html.twig' as ui %}
+{% if over_all %}
+  {# Numbers only: the totals take in projects the person may not be in, and name none of them. #}
+  {% set spent = over_all.spent_today %}
+  <div class="card" id="over-all">
+    <div class="card__header">
+      <div class="card__title">Over all projects</div>
+      <div class="card__actions muted">{{ over_all.at_once or over_all.day_budget_usd is not null ? 'against the cockpit\'s limits' : 'the cockpit sets no limit over all projects' }}</div>
+    </div>
+    <div class="card__body stack">
+      <div class="grid grid--2">
+        <div class="stat{{ over_all.at_once and over_all.working >= over_all.at_once ? ' stat--warn' }}" id="over-all-working"><div class="stat__value">{{ over_all.working }}{% if over_all.at_once %} <span class="muted">of {{ over_all.at_once }}</span>{% endif %}</div><div class="stat__label">being worked</div></div>
+        <div class="stat{{ over_all.day_budget_usd is not null and spent >= over_all.day_budget_usd ? ' stat--warn' }}" id="over-all-spent"><div class="stat__value">${{ spent|number_format(2) }}{% if over_all.day_budget_usd is not null %} <span class="muted">of ${{ over_all.day_budget_usd|number_format(2) }}</span>{% endif %}</div><div class="stat__label">spent today (UTC)</div></div>
+      </div>
+      {% if over_all.stopped %}<p id="over-all-stopped"><span class="badge badge--warn">limit reached</span> {{ over_all.stopped|slice(0, 1)|upper ~ over_all.stopped|slice(1) }}</p>{% endif %}
+    </div>
+  </div>
+{% endif %}
 {% for row in rows %}
-  <div class="card">
+  {% set limits = row.queue.limits %}
+  <div class="card" id="project-{{ row.project.slug }}">
     <div class="card__header">
       <div class="card__title"><a href="{{ path('cockpit_tickets', {project: row.project.slug}) }}">{{ row.project.name }}</a></div>
       <div class="card__actions muted">{{ row.project.slug }}</div>
@@ -14,7 +32,11 @@
           </a>
         {% endfor %}
       </div>
-      <p class="muted"><a href="{{ path('cockpit_queue', {project: row.project.slug}) }}">Queue</a>: {{ row.queue.verdict }}</p>
+      <div class="row project-queue">
+        <p class="muted project-queue__verdict"><a href="{{ path('cockpit_queue', {project: row.project.slug}) }}">Queue</a>: {{ row.queue.verdict }}</p>
+        <p class="muted nowrap project-queue__working">{{ row.queue.working|length }}{% if limits.at_once %} of {{ limits.at_once }}{% endif %} being worked</p>
+        <p class="muted nowrap project-queue__spent">${{ row.queue.spent_today|number_format(2) }}{% if limits.day_budget_usd is not null %} of ${{ limits.day_budget_usd|number_format(2) }}{% endif %} spent today</p>
+      </div>
     </div>
   </div>
 {% endfor %}

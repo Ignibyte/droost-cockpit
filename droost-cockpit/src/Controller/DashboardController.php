@@ -10,9 +10,12 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The dashboard: every panel the cockpit and its extensions have.
+ *
+ * It is also where an admin sets the limits over all projects.
  */
 final class DashboardController extends WebController {
 
@@ -52,7 +55,24 @@ final class DashboardController extends WebController {
         $rendered[] = ['id' => $panel->id(), 'width' => $panel->width(), 'html' => $html];
       }
     }
-    return $this->render('dashboard/index.html.twig', ['panels' => $rendered]);
+    return $this->render('dashboard/index.html.twig', [
+      'panels' => $rendered,
+      'over_all' => $this->cockpit->queue->overAllLimits(),
+    ]);
+  }
+
+  /**
+   * Sets the limits over all projects. An admin's.
+   */
+  #[Route('/limits', name: 'cockpit_limits', methods: ['POST'])]
+  #[IsGranted('ROLE_ADMIN')]
+  public function limits(Request $request): Response {
+    $this->fromOurForm($request, 'limits');
+    $this->attempt(fn () => $this->cockpit->queue->setOverAll([
+      'at_once' => self::whole(self::field($request, 'at_once')),
+      'day_budget_usd' => self::amount(self::field($request, 'day_budget_usd')),
+    ], $this->person()), 'The limits over all projects are saved.');
+    return $this->redirectToRoute('cockpit_dashboard', [], Response::HTTP_SEE_OTHER);
   }
 
   /**

@@ -64,20 +64,4 @@ final class QueueController extends WebController {
     return $this->redirectToRoute('cockpit_queue', ['project' => $in->slug], Response::HTTP_SEE_OTHER);
   }
 
-  /**
-   * A whole number a person typed; what is no number is given as typed.
-   */
-  private static function whole(string $typed): int|string {
-    $typed = trim($typed);
-    return $typed === '' ? 0 : (preg_match('/^\d{1,4}$/', $typed) === 1 ? (int) $typed : $typed);
-  }
-
-  /**
-   * An amount a person typed, NULL for none; what is no amount as typed.
-   */
-  private static function amount(string $typed): float|string|null {
-    $typed = trim(ltrim(trim($typed), '$'));
-    return $typed === '' ? NULL : (is_numeric($typed) ? (float) $typed : $typed);
-  }
-
 }

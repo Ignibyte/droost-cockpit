@@ -255,7 +255,7 @@ final class MembersTest extends CockpitTestCase {
     $crawler = $this->browser->request('GET', '/');
     self::assertSame(['Harbour Lights', 'Quayside Kiosk'], $crawler->filter('#project-switch option')->each(static fn (Crawler $option): string => $option->text()));
     self::assertSame('quayside', $crawler->filter('#project-switch option[selected]')->attr('value'));
-    self::assertCount(2, $crawler->filter('#panel-projects .card'));
+    self::assertCount(2, $crawler->filter('#panel-projects .card[id^="project-"]'));
     self::assertSame('3', trim($crawler->filter('.topbar .nav__count')->text()));
 
     $this->browse('chad');
@@ -273,7 +273,7 @@ final class MembersTest extends CockpitTestCase {
     foreach (Demo::SECOND_WORDS as $word) {
       self::assertStringNotContainsString($word, $page);
     }
-    self::assertCount(1, $crawler->filter('#panel-projects .card'));
+    self::assertCount(1, $crawler->filter('#panel-projects .card[id^="project-"]'));
     self::assertSame('1', trim($crawler->filter('.topbar .nav__count')->text()));
     self::assertCount(1, $this->browser->request('GET', '/projects')->filter('.page-body tbody tr'));
     $this->browser->request('GET', '/p/quayside/queue');
@@ -438,7 +438,7 @@ final class MembersTest extends CockpitTestCase {
 
     $this->browser->loginUser($demo['person']);
     $crawler = $this->browser->request('GET', '/');
-    self::assertCount(2, $crawler->filter('#panel-projects .card'));
+    self::assertCount(2, $crawler->filter('#panel-projects .card[id^="project-"]'));
     self::assertSame(['Harbour Lights', 'Quayside Kiosk'], $crawler->filter('#project-switch option')->each(static fn (Crawler $option): string => $option->text()));
     self::assertCount(1, $crawler->filter('#panel-agents a[href="/agents/desk"]'));
     self::assertSame('3', trim($crawler->filter('.topbar .nav__count')->text()));

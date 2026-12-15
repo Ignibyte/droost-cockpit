@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Tests;
 
+use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Mcp\Server;
@@ -503,6 +504,54 @@ final class McpTest extends CockpitTestCase {
     self::assertIsArray($other);
     self::assertSame(-32002, $other['code']);
     self::assertCount(2, (array) self::dig($this->rpc($this->manager(), 'resources/list'), 'result', 'resources'));
+  }
+
+  /**
+   * A limit over all projects that is reached is the verdict queue_get gives.
+   */
+  public function testReachedLimitOverAllProjectsIsTheQueuesVerdict(): void {
+    $demo = $this->project();
+    $other = $this->project('other');
+    $held = $this->project('held');
+    $desk = $this->manager();
+    foreach ([$demo, $other, $held] as $id) {
+      $this->cockpit->tickets->create($id, 'Footer credit', 'feature', 'Say in the footer who built the site, on every page.');
+      $this->cockpit->tickets->move($id, 'TICKET-1', 'ready', $desk);
+      $this->agent($id, 'agent-' . $id);
+    }
+    $this->cockpit->queue->setLimits($this->cockpit->projects->entity($held), ['held' => TRUE], $desk);
+    $one = $this->agent($demo, 'one');
+    $this->cockpit->queue->next($one, ['session' => ['cwd' => '/work/site']]);
+    $admin = $this->person('ada', 'Ada', TRUE);
+
+    $before = $this->tool($desk, 'queue_get', ['project' => 'other'])['data'];
+    $next = 'Next is TICKET-1. It starts when agent-' . $other . ' asks for work.';
+    self::assertSame([$next, 'TICKET-1'], [$before['verdict'], $before['next']]);
+
+    $this->cockpit->queue->setOverAll(['at_once' => 1], $admin);
+    $after = $this->tool($desk, 'queue_get', ['project' => 'other'])['data'];
+    $reached = '1 ticket is being worked over all projects, and the cockpit allows 1 at once.';
+    self::assertSame([$reached, NULL], [$after['verdict'], $after['next']]);
+    self::assertSame('The queue is held by desk (a seat): nothing starts until it is released.', $this->tool($desk, 'queue_get', ['project' => 'held'])['data']['verdict']);
+    $queues = $this->tool($desk, 'cockpit_check')['data']['queues'];
+    self::assertIsArray($queues);
+    self::assertSame([
+      ['demo', '1 ticket is being worked over all projects, and the cockpit allows 1 at once.', NULL],
+      ['held', 'The queue is held by desk (a seat): nothing starts until it is released.', NULL],
+      ['other', '1 ticket is being worked over all projects, and the cockpit allows 1 at once.', NULL],
+    ], array_map(static fn (mixed $queue): array => self::pick($queue, 'project', 'verdict', 'next'), $queues));
+    self::assertSame($reached, self::dig($this->tool($desk, 'cockpit_check')['data'], 'over_all', 'stopped'));
+
+    // No tool sets them: the manager's seat is refused by the cockpit's rule.
+    self::assertTrue($this->tool($desk, 'queue_limits', ['project' => 'other', 'at_once' => 3])['error'] === FALSE, 'it still sets a project\'s own');
+    try {
+      $this->cockpit->queue->setOverAll(['at_once' => 9], $desk);
+      self::fail('a manager\'s seat set the limits over all projects');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame(403, $refused->status);
+    }
+    self::assertSame(1, $this->cockpit->queue->overAllLimits()['at_once']);
   }
 
 }

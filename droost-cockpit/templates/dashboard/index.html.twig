@@ -12,9 +12,34 @@
       {{ ui.empty('You are in no project yet.', 'An admin lets you into one: on the project\'s About page, or on the host with cockpit member:add <project> ' ~ app.user.username ~ '.') }}
     {% endif %}
   {% endif %}
+  <div class="stack">
   <div class="dashboard" id="dashboard" data-refresh="15" data-live="tickets runs questions agents sessions">
     {% for panel in panels %}
       <section class="dashboard__panel dashboard__panel--{{ panel.width }}" id="panel-{{ panel.id }}">{{ panel.html|raw }}</section>
     {% endfor %}
+  </div>
+  {% if is_granted('ROLE_ADMIN') %}
+    {# Outside the part that refreshes, so what is being typed stays as it is. #}
+    <div class="card" id="limits-over-all">
+      <div class="card__header"><div class="card__title">Limits over all projects</div><div class="card__actions muted">an admin's to set</div></div>
+      <form class="card__body stack" method="post" action="{{ path('cockpit_limits') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('limits') }}">
+        <div class="grid grid--2">
+          <div class="field">
+            <label class="field__label" for="over_all_at_once">Tickets at once over all projects</label>
+            <input class="input" id="over_all_at_once" name="at_once" type="number" min="0" max="500" value="{{ over_all.at_once ?: '' }}" placeholder="no limit">
+            <div class="field__help">0 or nothing is no limit. When this many are being worked, no project starts another.</div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="over_all_day_budget_usd">A day may cost over all projects (US dollars)</label>
+            <input class="input" id="over_all_day_budget_usd" name="day_budget_usd" inputmode="decimal" value="{{ over_all.day_budget_usd }}" placeholder="no limit">
+            <div class="field__help">0 or nothing is no limit. When today's sessions over all projects have cost this much, nothing new starts until tomorrow (UTC). What is being worked goes on.</div>
+          </div>
+        </div>
+        <div class="form__actions"><button class="btn btn--primary" type="submit">Save the limits over all projects</button></div>
+        <p class="field__help" id="limits-over-all-changed">{% if over_all.changed_by %}Last changed by {{ over_all.changed_by }}, {{ over_all.changed_at|ago }}.{% else %}No admin has set them: the cockpit has no limit over all projects.{% endif %} Each project's own limits, on its Queue page, hold as well.</p>
+      </form>
+    </div>
+  {% endif %}
   </div>
 {% endblock %}

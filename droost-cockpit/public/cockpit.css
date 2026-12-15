@@ -626,6 +626,10 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   .dashboard__panel--half { grid-column: span 3; }
   .dashboard__panel--third { grid-column: span 2; }
 }
+/* A project's queue in one line, with how many are worked and what today cost beside it. */
+.project-queue { margin-block-start: var(--ck-space-s); }
+.project-queue > p { margin: 0; }
+.project-queue > .project-queue__verdict { flex: 999 1 16rem; min-width: 0; }
 
 /* Stat. ------------------------------------------------------------------ */
 .stat {

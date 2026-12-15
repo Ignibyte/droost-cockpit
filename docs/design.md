@@ -366,6 +366,48 @@ a request for each change, and the page would reconnect by itself. *The
 content in the stream*: a second way to render every part, with the words
 where the per-project check is not.
 
+**Limits over all projects, and one lock for every request for work**
+(2026-12-15). Each project had its own queue and limits, so nothing kept
+the whole cockpit to a number of agents or a day's cost. Now there are two
+limits over all projects: how many tickets are worked at once, and what a
+day may cost. An admin sets them on the Dashboard, which says each
+project's queue in one line with its two numbers, and the totals once.
+
+- *One row in the database* (`cockpit_limits`), not the environment where
+  the cockpit's other settings are: a day's limit that is reached has to be
+  raised by a click, without a terminal and without starting the container
+  again.
+- *The lock is that row.* Every request for work locks it first, whether or
+  not a limit is set, in place of the project's row. One lock, always
+  taken, has no order to get wrong and no moment at which a limit just set
+  is missed; requests in two projects no longer run side by side, and each
+  is a few statements. The totals are counted only while a limit over all
+  projects is set. The row is made, where it is missing, before the
+  transaction opens, so the lock stays its first statement. Turned down:
+  locking every project's row, and a named database lock, which is not let
+  go of when a transaction ends.
+- *An admin's alone.* Not a seat's, a manager's included: a project's
+  limits can be loosened by the person's desktop app, and the limit over
+  all projects is the one no program lifts. No command and no tool sets
+  it; the rule is `Queue::setOverAll()`, so either later is small.
+- *The projects' own numbers, added up.* Being worked and today's cost mean
+  over all projects what they mean in one, so the Dashboard's totals are
+  the sum of what the Queue pages show, and only the projects the cockpit
+  still lists count.
+- *The nearest reason is said.* The seat's own, then the project's, then
+  the cockpit's: a member can act on their project's reason, and the
+  cockpit's is an admin's. Every sentence there was stays as it was.
+- *The numbers to everyone.* A person who is not an admin sees the limits
+  and the two totals, and nothing of what makes them up outside their own
+  projects: the sentence that says why their project starts nothing has to
+  carry those numbers.
+
+Turned down: *one queue over all projects*. A seat is bound to one project,
+so an order between projects would decide only which project gets the last
+free place under the cockpit's limit. That place goes to the first seat
+that asks; a person steers it with the projects' own limits, or by holding
+a queue.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -409,7 +451,8 @@ as the smallest thing that keeps a person in charge:
   the ready tickets in an order a person arranges. The cockpit, not the
   supervisor, decides what starts: `POST /queue/next` gives a seat one
   ticket and opens its session in the same step, under a lock on the
-  project, so the limits hold when two ask at once. The limits are few: hold
+  cockpit's one row of limits (on the project until 2026-12-15), so the
+  limits hold when two ask at once. The limits are few: hold
   the queue, how many at once, what a day and one session may cost. Why
   nothing starts is always a sentence a person can read.
 - **Readiness.** Two halves, because two parties can see different things.

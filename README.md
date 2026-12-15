@@ -90,7 +90,7 @@ files out and keeps the database volume.
 
 | Page | What a person does there |
 |---|---|
-| **Dashboard** | sees the queue of each project they are in, the questions waiting, the runs under way, the agents, and what happened lately |
+| **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, and retires one |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), what it holds, its sessions and runs; on a session: its journal, what it asked, pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave; makes a seat and gets its token, once. An admin removes a seat from its page |
 | **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, and each person let into a project or taken out of one, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
@@ -286,8 +286,11 @@ base, so a new file shows once git knows of it (`git add`).
 
 Every seat has the ones that read. A manager's seat starts with
 `cockpit_check`: what waits on the person, what each agent is doing and
-what each queue does next, in one answer. Given the time of the last look,
-it marks what is new and says when nothing is.
+what each queue does next, in one answer, with `over_all`: the cockpit's
+limits over all projects, how many tickets are being worked and what today
+has cost over all projects, and why nothing starts when a limit is reached.
+Given the time of the last look, it marks what is new and says when nothing
+is.
 
 | | Reads | Writes |
 |---|---|---|
@@ -463,6 +466,26 @@ Limits, per project, on the Queue page (or `queue_limits`):
 Cost is known for a supervised Claude session. A run started by the runner
 is not counted.
 
+Limits over all projects, set by an admin on the **Dashboard**:
+
+| Limit | What it does |
+|---|---|
+| Tickets at once over all projects | when this many are being worked over all projects, no project starts another: "3 tickets are being worked over all projects, and the cockpit allows 3 at once." |
+| A day may cost over all projects | when today's sessions over all projects have cost this much, no project starts a ticket: "today's sessions over all projects have cost $4.10 of the $4.00 a day may cost over all projects: nothing new starts until tomorrow (UTC), or until an admin raises the limit." |
+
+0 or nothing is no limit, and until an admin sets one there is none. Being
+worked and today's cost mean over all projects what they mean in one: the
+Dashboard's totals are the sum of what the Queue pages show. A reached limit
+pauses and stops nothing; what is being worked goes on. A project's own
+limits hold beside them, and when both keep a ticket from starting, the
+project's reason is the one said. A person who is not an admin sees the
+limits and the totals as numbers, and nothing of a project they are not in.
+No seat sets them, a manager's included, and no command does.
+
+The last free place under the cockpit's limit goes to the first seat that
+asks: there is no order between projects. The cockpit decides one request
+for work at a time over all projects.
+
 ### Or run any command for a ticket: the runner
 
 `ddev cockpit-runner --command='…'` is the plain version, for an agent that
@@ -564,7 +587,10 @@ in `workflow/tickets/`.
   under tests and on pages, not yet with a live agent.
 - **Judging what a question means.** An answer on record is given to the
   same words only. A question worded otherwise comes to a person.
-- **A plan across projects.** Each project has its own queue and limits.
+- **One queue over all projects.** Each project has its own queue and its
+  own order. The cockpit's limits over all projects hold, and the last free
+  place under them goes to the first seat that asks. Every queue is held
+  project by project.
 - **Other agents under the supervisor.** It hosts Claude Code. Codex and
   others go through the runner, which cannot relay a question.
 - **Sign-in for Claude's custom connectors** (OAuth). Bearer tokens only.

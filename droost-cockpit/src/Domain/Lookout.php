@@ -62,7 +62,9 @@ final class Lookout {
    * @return array<string, mixed>
    *   When the look was made; in one line what it found; what waits on the
    *   person, the oldest first; what is under way; each queue's verdict;
-   *   and, with `since`, what happened to tickets since then.
+   *   the limits over all projects and how it stands against them, the
+   *   same whichever projects the actor may use; and, with `since`, what
+   *   happened to tickets since then.
    */
   public function look(ActorInterface $by, ?string $since = NULL, ?string $project = NULL): array {
     $asOf = Time::now();
@@ -71,11 +73,13 @@ final class Lookout {
     $underWay = [];
     $queues = [];
     $happened = [];
+    // Worked out once for the look, and handed to each project's queue.
+    $overAll = $this->queue->overAll();
     foreach ($this->projects->all() as $in) {
       if (!$by->mayUse($in->id) || ($project !== NULL && $project !== '' && $in->slug !== strtolower(trim($project)))) {
         continue;
       }
-      $look = $this->queue->look($in);
+      $look = $this->queue->look($in, $overAll);
       $queues[] = [
         'project' => $in->slug,
         'verdict' => $look['verdict'],
@@ -141,6 +145,13 @@ final class Lookout {
       'needs_you' => $waits,
       'under_way' => $underWay,
       'queues' => $queues,
+      'over_all' => [
+        'at_once' => $overAll['at_once'],
+        'day_budget_usd' => $overAll['day_budget_usd'],
+        'working' => $overAll['working'],
+        'spent_today_usd' => $overAll['spent_today'],
+        'stopped' => $overAll['stopped'],
+      ],
       'happened' => $happened,
     ];
   }

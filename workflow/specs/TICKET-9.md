@@ -70,18 +70,18 @@ Follow-up tickets for the builder to file:
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | On the Dashboard, each project's entry says its queue's one line (what starts next and why, or why nothing does) and, beside it, how many tickets are being worked there and what today's sessions there have cost, each with the project's own limit when it has one. | |
-| AC-2 | The Dashboard says once, over all projects, how many tickets are being worked and what today has cost, each with the cockpit's limit when one is set. Each total is the sum of the projects' own numbers, as their Queue pages show them. | |
-| AC-3 | An admin sets on the Dashboard how many tickets may be worked at once over all projects and what a day may cost over all projects; 0 or nothing is no limit. The Dashboard then says who last changed them and when. Until an admin sets one, the cockpit has no limit over all projects. | |
-| AC-4 | The limits over all projects are an admin's alone. A person who is not an admin is shown no form for them and gets a 403 when they post one. The cockpit's rule refuses a seat, a manager's included, with a sentence. A count that is not a whole number from 0 to 500, or an amount that is not a number of dollars from 0 to 1000000, is refused with a sentence that says what is allowed. After each refusal the limits are as they were. | |
-| AC-5 | When as many tickets are being worked over all projects as the cockpit allows, `POST /queue/next` gives no ticket to a seat of any project, and its `why` reads, for 3 of 3: "3 tickets are being worked over all projects, and the cockpit allows 3 at once." Once fewer are being worked, the next seat that asks is given its ticket. | |
-| AC-6 | When today's sessions over all projects have cost what a day may cost over all projects, `POST /queue/next` gives no ticket in any project, and its `why` reads, for $4.10 of $4.00: "today's sessions over all projects have cost $4.10 of the $4.00 a day may cost over all projects: nothing new starts until tomorrow (UTC), or until an admin raises the limit." A session that is open goes on: it is neither paused nor stopped. Once the limit is raised or lifted, the next seat that asks is given its ticket. | |
-| AC-7 | A project's own limits hold as before while a limit over all projects is set: a held queue, the project's own limit at once and its own day's cost each give no ticket, with the sentence each gives today, and what one session may cost is still the project's. Where a project's own reason and the cockpit's both keep a ticket from starting, the project's is the one said. A seat that is itself at work is still told that first. | |
-| AC-8 | While a limit over all projects is reached, the sentence of AC-5 or AC-6 (begun with a capital) is the queue's line for every project whose own queue is not held and whose own limits are not reached: in its entry on the Dashboard, on its Queue page, as `verdict` in `queue_get` and as its `verdict` in `cockpit_check`. None of these names a ticket as next. | |
-| AC-9 | `cockpit_check` answers `over_all`: `at_once` (0 for no limit), `day_budget_usd` (null for no limit), `working`, `spent_today_usd`, and `stopped`, which is the sentence of AC-5 or AC-6 when a limit over all projects is reached and null when none is. A manager's seat bound to one project is answered the same `over_all`. | |
-| AC-10 | The cockpit decides one request for work at a time over all projects: a request made while another is being decided, for a seat of the same project or of another, waits for it. So of two seats in two projects that ask together with one place left under the cockpit's limit, one is given a ticket and the other is told the limit is reached. | |
-| AC-11 | A person who is not an admin sees on the Dashboard an entry for each project they are a member of and for no other, and the totals and limits over all projects as numbers. The entries and the totals show them nothing else of a project they are not in: not its name, not a ticket, not a seat. | |
-| AC-12 | A project's Queue page says, beside the project's own limits, the limits over all projects when one is set, and that an admin sets them on the Dashboard. | |
+| AC-1 | On the Dashboard, each project's entry says its queue's one line (what starts next and why, or why nothing does) and, beside it, how many tickets are being worked there and what today's sessions there have cost, each with the project's own limit when it has one. | `droost-cockpit/tests/QueuePagesTest.php::testDashboardSaysThePlanOverAllProjects` |
+| AC-2 | The Dashboard says once, over all projects, how many tickets are being worked and what today has cost, each with the cockpit's limit when one is set. Each total is the sum of the projects' own numbers, as their Queue pages show them. | `droost-cockpit/tests/QueuePagesTest.php::testDashboardSaysThePlanOverAllProjects` |
+| AC-3 | An admin sets on the Dashboard how many tickets may be worked at once over all projects and what a day may cost over all projects; 0 or nothing is no limit. The Dashboard then says who last changed them and when. Until an admin sets one, the cockpit has no limit over all projects. | `droost-cockpit/tests/QueuePagesTest.php::testAdminSetsTheLimitsOnTheDashboard`, `droost-cockpit/tests/QueueTest.php::testOnlyAnAdminSetsTheLimitsOverAllProjects` |
+| AC-4 | The limits over all projects are an admin's alone. A person who is not an admin is shown no form for them and gets a 403 when they post one. The cockpit's rule refuses a seat, a manager's included, with a sentence. A count that is not a whole number from 0 to 500, or an amount that is not a number of dollars from 0 to 1000000, is refused with a sentence that says what is allowed. After each refusal the limits are as they were. | `droost-cockpit/tests/QueuePagesTest.php::testAdminSetsTheLimitsOnTheDashboard`, `droost-cockpit/tests/QueueTest.php::testOnlyAnAdminSetsTheLimitsOverAllProjects` |
+| AC-5 | When as many tickets are being worked over all projects as the cockpit allows, `POST /queue/next` gives no ticket to a seat of any project, and its `why` reads, for 3 of 3: "3 tickets are being worked over all projects, and the cockpit allows 3 at once." Once fewer are being worked, the next seat that asks is given its ticket. | `droost-cockpit/tests/QueueTest.php::testLimitAtOnceHoldsOverAllProjects` |
+| AC-6 | When today's sessions over all projects have cost what a day may cost over all projects, `POST /queue/next` gives no ticket in any project, and its `why` reads, for $4.10 of $4.00: "today's sessions over all projects have cost $4.10 of the $4.00 a day may cost over all projects: nothing new starts until tomorrow (UTC), or until an admin raises the limit." A session that is open goes on: it is neither paused nor stopped. Once the limit is raised or lifted, the next seat that asks is given its ticket. | `droost-cockpit/tests/QueueTest.php::testDayCostHoldsOverAllProjects` |
+| AC-7 | A project's own limits hold as before while a limit over all projects is set: a held queue, the project's own limit at once and its own day's cost each give no ticket, with the sentence each gives today, and what one session may cost is still the project's. Where a project's own reason and the cockpit's both keep a ticket from starting, the project's is the one said. A seat that is itself at work is still told that first. | `droost-cockpit/tests/QueueTest.php::testProjectsOwnReasonsComeFirst` |
+| AC-8 | While a limit over all projects is reached, the sentence of AC-5 or AC-6 (begun with a capital) is the queue's line for every project whose own queue is not held and whose own limits are not reached: in its entry on the Dashboard, on its Queue page, as `verdict` in `queue_get` and as its `verdict` in `cockpit_check`. None of these names a ticket as next. | `droost-cockpit/tests/QueuePagesTest.php::testReachedLimitIsEveryQueuesLine`, `droost-cockpit/tests/McpTest.php::testReachedLimitOverAllProjectsIsTheQueuesVerdict`, `droost-cockpit/tests/LookoutTest.php::testLookSaysThePlanOverAllProjects` |
+| AC-9 | `cockpit_check` answers `over_all`: `at_once` (0 for no limit), `day_budget_usd` (null for no limit), `working`, `spent_today_usd`, and `stopped`, which is the sentence of AC-5 or AC-6 when a limit over all projects is reached and null when none is. A manager's seat bound to one project is answered the same `over_all`. | `droost-cockpit/tests/LookoutTest.php::testLookSaysThePlanOverAllProjects` |
+| AC-10 | The cockpit decides one request for work at a time over all projects: a request made while another is being decided, for a seat of the same project or of another, waits for it. So of two seats in two projects that ask together with one place left under the cockpit's limit, one is given a ticket and the other is told the limit is reached. | `droost-cockpit/tests/QueueTest.php::testOneRequestForWorkIsDecidedAtOnce` |
+| AC-11 | A person who is not an admin sees on the Dashboard an entry for each project they are a member of and for no other, and the totals and limits over all projects as numbers. The entries and the totals show them nothing else of a project they are not in: not its name, not a ticket, not a seat. | `droost-cockpit/tests/QueuePagesTest.php::testMemberSeesTheirProjectsAndTheTotals` |
+| AC-12 | A project's Queue page says, beside the project's own limits, the limits over all projects when one is set, and that an admin sets them on the Dashboard. | `droost-cockpit/tests/QueuePagesTest.php::testQueuePageSaysTheLimitsOverAllProjects` |
 
 ## Decisions
 
@@ -219,3 +219,75 @@ form losing what is being typed.
 - `README.md`: the Dashboard's row in "The pages"; under "The queue", the limits over all projects, who sets them and the two sentences; `cockpit_check` in "The MCP tools"; in "What is not built", "A plan across projects" becomes what is left, one queue over all projects
 - `docs/design.md`: why the limits are one row, why the lock is the cockpit's and no longer the project's, why only an admin sets them, and why there is no order between projects
 - `docs/supervisor-api.md`: under `POST /queue/next`, the two new reasons no ticket is given, with their sentences, and that one request is decided at a time over all projects
+
+## Realized
+
+### Why, where the diff does not say
+
+- **The lock is the cockpit's row, taken first, every time.** `Queue::next()`
+  locks `cockpit_limits` as the transaction's first statement and then
+  refreshes the project with a plain read, which sees what the request
+  before it kept. The project's row is no longer locked there; filing a
+  ticket still locks it, and nothing locks the two in the other order.
+- **The row is made before the transaction, by looking first.**
+  `makeRow()` reads the row in autocommit and inserts it (`INSERT IGNORE`)
+  only when it is missing. An `INSERT IGNORE` on a row that is there would
+  wait on the lock a request being decided holds, before the transaction
+  had even opened; a plain read waits on nothing.
+- **The totals are counted only while a limit over all projects is set**,
+  inside `next()`. With none set, the lock is the only cost a request pays
+  for this ticket. A page always counts them, once (`Queue::overAll()`),
+  and hands them to each `look()`.
+- **Who sets them is asked of the actor, as `Members` does**: a `User` who
+  is an admin. TICKET-3 left "is an admin" to `User::isAdmin()`, and its
+  `Members::mayChange()` lets the operator in too; here the operator is
+  refused, since the decision was "no command".
+- **The form sits outside the part of the Dashboard that refreshes**, so a
+  refresh never touches what is being typed. The totals card is inside the
+  Projects panel, under `#dashboard`'s `data-live` topics as before
+  (`tickets runs questions agents sessions`); no topic was added. A person
+  hears of changes in their own projects only, so a change of cost in a
+  project they are not in reaches their totals at the minute's fetch.
+- **Where the spec's Approach was overtaken.** `whole()` and `amount()`
+  moved from `QueueController` to `WebController`, so both forms read what
+  was typed the same way. Three tests of TICKET-3 (`MembersTest` twice,
+  `ReachTest`) counted the Projects panel's cards as its projects; they now
+  count `.card[id^="project-"]`, as the totals card is no project.
+  `ReachTest::asks()` asks `POST /limits` of a person who is not an admin
+  (403).
+- Follow-ups filed: TICKET-21 (an order between projects) and TICKET-22
+  (hold every queue at once).
+
+### What was built
+
+- `droost-cockpit/src/Entity/CockpitLimits.php` and
+  `droost-cockpit/migrations/Version20261215040313.php`: the table
+  `cockpit_limits`, one row with no limit.
+- `droost-cockpit/src/Domain/Queue.php`: `overAllLimits()`, `overAll()`,
+  `setOverAll()` (an admin's; 0 to 500, 0 to 1000000 dollars; each refusal
+  a sentence and nothing changed); `stopped()` says the cockpit's two
+  reasons after the project's three; `look()` takes the plan over all
+  projects and answers it as `over_all`; `next()` locks the cockpit's row.
+- `droost-cockpit/src/Domain/Lookout.php`: `over_all` in `cockpit_check`;
+  the descriptions of `cockpit_check` and `queue_get` in
+  `droost-cockpit/src/Mcp/CoreTools.php`.
+- `droost-cockpit/src/Web/Panel/ProjectsPanel.php`,
+  `droost-cockpit/templates/panel/projects.html.twig`: each entry's line
+  with its two numbers, and the "Over all projects" card;
+  `droost-cockpit/public/cockpit.css` lays the line out.
+- `droost-cockpit/src/Controller/DashboardController.php`: `POST /limits`
+  (`ROLE_ADMIN`), the form in `droost-cockpit/templates/dashboard/index.html.twig`;
+  the line on the Queue page in `droost-cockpit/templates/queue/index.html.twig`.
+
+### How to check it
+
+```bash
+ddev exec 'cd droost-cockpit && vendor/bin/phpunit --filter "QueueTest|QueuePagesTest|LookoutTest|McpTest"'
+```
+
+Signed in as `chad`, the Dashboard has "Over all projects" above the
+projects and "Limits over all projects" below the panels. Set 1 ticket at
+once: the harbour demo has one at work, so its line becomes "1 ticket is
+being worked over all projects, and the cockpit allows 1 at once.", as does
+its Queue page, which says the limits beside its own. Type `lots` as the
+day's cost and the form is refused in a sentence. Set both back to nothing.

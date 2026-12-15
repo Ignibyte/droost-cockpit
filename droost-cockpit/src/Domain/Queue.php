@@ -8,9 +8,11 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\Query;
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Entity\AgentSession;
+use Droost\Cockpit\Entity\CockpitLimits;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Entity\User;
 use Droost\Cockpit\Extension\ReadinessFinding;
 use Droost\Cockpit\Support\Json;
 use Droost\Cockpit\Support\Time;
@@ -23,7 +25,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * approve. An agent's supervisor then asks the queue for work, and the queue
  * gives it the first ready ticket that passes its checks, as long as the
  * project's limits allow one more: how many at once, and what a day may
- * cost. Why nothing starts is always said in words.
+ * cost. The cockpit's own limits over all projects, set by an admin, hold
+ * as well. Why nothing starts is always said in words.
  */
 final class Queue {
 
@@ -48,6 +51,16 @@ final class Queue {
   public const FIRST_PROMPT_MOST = 4000;
 
   /**
+   * The most tickets the cockpit may allow at once over all projects.
+   */
+  public const OVER_ALL_AT_ONCE_MOST = 500;
+
+  /**
+   * The most a day over all projects may be allowed to cost, in US dollars.
+   */
+  public const OVER_ALL_DAY_MOST = 1000000;
+
+  /**
    * Constructs the queue.
    *
    * @param \Droost\Cockpit\Domain\Unit $unit
@@ -58,6 +71,8 @@ final class Queue {
    *   The sessions.
    * @param \Droost\Cockpit\Domain\Seats $seats
    *   The seats.
+   * @param \Droost\Cockpit\Domain\Projects $projects
+   *   The projects, for the limits over all of them.
    * @param iterable<\Droost\Cockpit\Extension\ReadinessCheckInterface> $checks
    *   What is looked at before a ticket starts.
    */
@@ -66,6 +81,7 @@ final class Queue {
     private readonly Tickets $tickets,
     private readonly Sessions $sessions,
     private readonly Seats $seats,
+    private readonly Projects $projects,
     #[AutowireIterator('cockpit.readiness_check')]
     private readonly iterable $checks,
   ) {}
@@ -229,6 +245,87 @@ final class Queue {
   }
 
   /**
+   * The limits over all projects, as an admin set them.
+   *
+   * @return array{at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null}
+   *   How many tickets may be worked at once (0 for no limit), what a day
+   *   may cost (NULL for no limit), and who last changed them and when.
+   */
+  public function overAllLimits(): array {
+    return self::limitsOf($this->row(FALSE));
+  }
+
+  /**
+   * The plan over all projects: the cockpit's limits, and how it stands.
+   *
+   * Being worked and today's cost mean over all projects what they mean in
+   * one: each is the sum of the projects' own numbers, as their Queue pages
+   * show them. Only the projects the cockpit still lists are counted. It is
+   * worked out afresh at each call; a page works it out once and hands it
+   * to look() for each project.
+   *
+   * @return array{at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null, working: int, spent_today: float, stopped: string|null}
+   *   The limits; how many tickets are being worked and what today's
+   *   sessions have cost over all projects; and why no queue gives a ticket
+   *   because of the limits, or NULL while they allow one more.
+   */
+  public function overAll(): array {
+    return $this->reckon($this->row(FALSE), TRUE);
+  }
+
+  /**
+   * Sets the limits over all projects.
+   *
+   * @param array<string, mixed> $changes
+   *   Any of at_once (a whole number from 0 to 500; 0 for no limit) and
+   *   day_budget_usd (a number of US dollars from 0 to 1000000; 0 or null
+   *   for no limit).
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who sets them: an admin, and nobody else.
+   *
+   * @return array{at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null}
+   *   The limits as they now stand.
+   */
+  public function setOverAll(array $changes, ActorInterface $by): array {
+    if (!$by instanceof User || !$by->isAdmin()) {
+      throw CockpitError::forbidden('the limits over all projects are an admin\'s: an admin sets them on the Dashboard, and no seat sets them.');
+    }
+    $atOnce = NULL;
+    if (array_key_exists('at_once', $changes)) {
+      $count = $changes['at_once'];
+      if (!is_int($count) || $count < 0 || $count > self::OVER_ALL_AT_ONCE_MOST) {
+        throw CockpitError::invalid(sprintf('how many tickets may be worked at once over all projects is a whole number from 0 to %d; 0 is no limit.', self::OVER_ALL_AT_ONCE_MOST));
+      }
+      $atOnce = $count;
+    }
+    $day = FALSE;
+    if (array_key_exists('day_budget_usd', $changes)) {
+      $amount = $changes['day_budget_usd'];
+      if ($amount !== NULL && (!(is_int($amount) || is_float($amount)) || !is_finite((float) $amount) || $amount < 0 || $amount > self::OVER_ALL_DAY_MOST)) {
+        throw CockpitError::invalid(sprintf('what a day may cost over all projects is a number of US dollars from 0 to %d; 0 or nothing is no limit.', self::OVER_ALL_DAY_MOST));
+      }
+      $rounded = $amount === NULL ? 0.0 : round((float) $amount, 2);
+      $day = $rounded === 0.0 ? NULL : $rounded;
+    }
+    if ($atOnce === NULL && $day === FALSE) {
+      throw CockpitError::invalid('nothing to set: give at_once or day_budget_usd.');
+    }
+    $this->makeRow();
+    $this->unit->atomic(function () use ($atOnce, $day, $by): void {
+      $row = $this->row(TRUE) ?? throw new \LogicException('The cockpit\'s limits have no row.');
+      if ($atOnce !== NULL) {
+        $row->atOnce = $atOnce;
+      }
+      if ($day !== FALSE) {
+        $row->dayBudgetUsd = $day;
+      }
+      $row->changedBy = mb_substr($by->actorName(), 0, 190);
+      $row->changedAt = Time::now();
+    });
+    return $this->overAllLimits();
+  }
+
+  /**
    * What a project's sessions have cost today, UTC, in US dollars.
    */
   public function spentToday(Project $project): float {
@@ -269,12 +366,19 @@ final class Queue {
   /**
    * The queue as a person looks at it.
    *
-   * @return array{limits: array<string, mixed>, spent_today: float, working: list<array{seat: \Droost\Cockpit\Entity\Seat, ticket: string|null, session: \Droost\Cockpit\Entity\AgentSession|null}>, queue: list<array{ticket: \Droost\Cockpit\Entity\Ticket, place: int, passes: bool, findings: list<\Droost\Cockpit\Extension\ReadinessFinding>}>, next: string|null, verdict: string}
+   * @param \Droost\Cockpit\Entity\Project $project
+   *   The project.
+   * @param array{at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null, working: int, spent_today: float, stopped: string|null}|null $overAll
+   *   The plan over all projects as overAll() gave it, for a page that
+   *   looks at many queues at once; NULL to have it worked out.
+   *
+   * @return array{limits: array<string, mixed>, spent_today: float, working: list<array{seat: \Droost\Cockpit\Entity\Seat, ticket: string|null, session: \Droost\Cockpit\Entity\AgentSession|null}>, queue: list<array{ticket: \Droost\Cockpit\Entity\Ticket, place: int, passes: bool, findings: list<\Droost\Cockpit\Extension\ReadinessFinding>}>, next: string|null, verdict: string, over_all: array{at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null, working: int, spent_today: float, stopped: string|null}}
    *   Its limits, what today has cost, who is at work, the ready tickets in
-   *   order with what each check found, the ticket that starts next, and in
-   *   one line what happens next and why.
+   *   order with what each check found, the ticket that starts next, in
+   *   one line what happens next and why, and the plan over all projects.
    */
-  public function look(Project $project): array {
+  public function look(Project $project, ?array $overAll = NULL): array {
+    $overAll ??= $this->overAll();
     $working = $this->working($project);
     $at = [];
     foreach ($working as $one) {
@@ -309,7 +413,7 @@ final class Queue {
       }
       $later ??= $ticket;
     }
-    $stopped = $this->stopped($project, $working);
+    $stopped = $this->stopped($project, $working, $overAll);
     if ($stopped !== NULL) {
       $verdict = ucfirst($stopped);
     }
@@ -338,6 +442,7 @@ final class Queue {
       'queue' => $queue,
       'next' => $stopped === NULL ? $next : NULL,
       'verdict' => $verdict,
+      'over_all' => $overAll,
     ];
   }
 
@@ -394,14 +499,14 @@ final class Queue {
     }
     $wanted = trim(Json::string($given, 'ticket'));
     $session = Json::record($given['session'] ?? NULL);
+    $this->makeRow();
     return $this->unit->atomic(function () use ($seat, $project, $wanted, $session): array {
-      // One seat is given its ticket at a time, so two that ask at once
-      // cannot both take the last free place.
-      $this->unit->em->createQuery('SELECT p FROM ' . Project::class . ' p WHERE p.id = :id')
-        ->setParameter('id', $project->id)
-        ->setLockMode(LockMode::PESSIMISTIC_WRITE)
-        ->setHint(Query::HINT_REFRESH, TRUE)
-        ->getOneOrNullResult();
+      // One seat is given its ticket at a time over all projects, so two
+      // that ask at once, in one project or in two, cannot both take the
+      // last free place. The lock is the first statement: what is read
+      // after it is read as it stands once the other request is kept.
+      $limits = $this->row(TRUE);
+      $this->unit->em->refresh($project);
       $none = static fn (string $why): array => [
         'ticket' => NULL,
         'why' => $why,
@@ -417,7 +522,9 @@ final class Queue {
             : sprintf('this seat still holds %s in progress, with no session on it. A person moves it on, or puts it back in the queue.', $at['ticket'] ?? 'a ticket'));
         }
       }
-      $stopped = $this->stopped($project, $working);
+      // The totals over all projects are counted only while a limit over
+      // all projects is set: without one there is nothing to count against.
+      $stopped = $this->stopped($project, $working, $this->reckon($limits, $limits !== NULL && ($limits->atOnce > 0 || $limits->dayBudgetUsd !== NULL)));
       if ($stopped !== NULL) {
         return $none($stopped);
       }
@@ -451,12 +558,17 @@ final class Queue {
   /**
    * Why a project's queue gives no ticket now, or NULL when it may give one.
    *
+   * The project's own reasons are said before the cockpit's: a member can
+   * act on their project's, and the cockpit's are an admin's.
+   *
    * @param \Droost\Cockpit\Entity\Project $project
    *   The project.
    * @param list<array{seat: \Droost\Cockpit\Entity\Seat, ticket: string|null, session: \Droost\Cockpit\Entity\AgentSession|null}> $working
    *   Who is at work.
+   * @param array{stopped: string|null} $overAll
+   *   The plan over all projects.
    */
-  private function stopped(Project $project, array $working): ?string {
+  private function stopped(Project $project, array $working, array $overAll): ?string {
     if ($project->queueHeld) {
       return 'the queue is held' . ($project->queueChangedBy !== '' ? ' by ' . $project->queueChangedBy : '') . ': nothing starts until it is released.';
     }
@@ -469,7 +581,87 @@ final class Queue {
         return sprintf('today\'s sessions have cost $%s of the $%s a day may cost: the queue goes on tomorrow (UTC), or when the limit is raised.', number_format($spent, 2), number_format($project->dayBudgetUsd, 2));
       }
     }
-    return NULL;
+    return $overAll['stopped'];
+  }
+
+  /**
+   * The limits over all projects, with how it stands against them.
+   *
+   * @param \Droost\Cockpit\Entity\CockpitLimits|null $row
+   *   The cockpit's row; NULL where there is none yet, which is no limit.
+   * @param bool $count
+   *   Whether to count what is being worked and what today has cost; when
+   *   not, both are 0 and no limit is reached.
+   *
+   * @return array{at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null, working: int, spent_today: float, stopped: string|null}
+   *   As overAll() answers.
+   */
+  private function reckon(?CockpitLimits $row, bool $count): array {
+    $limits = self::limitsOf($row);
+    $working = 0;
+    $spent = 0.0;
+    if ($count) {
+      foreach ($this->projects->all() as $project) {
+        $working += count($this->working($project));
+        $spent += $this->spentToday($project);
+      }
+    }
+    $spent = round($spent, 4);
+    $stopped = NULL;
+    if ($limits['at_once'] > 0 && $working >= $limits['at_once']) {
+      $stopped = sprintf('%d ticket%s being worked over all projects, and the cockpit allows %d at once.', $working, $working === 1 ? ' is' : 's are', $limits['at_once']);
+    }
+    elseif ($limits['day_budget_usd'] !== NULL && $spent >= $limits['day_budget_usd']) {
+      $stopped = sprintf('today\'s sessions over all projects have cost $%s of the $%s a day may cost over all projects: nothing new starts until tomorrow (UTC), or until an admin raises the limit.', number_format($spent, 2), number_format($limits['day_budget_usd'], 2));
+    }
+    return $limits + ['working' => $working, 'spent_today' => $spent, 'stopped' => $stopped];
+  }
+
+  /**
+   * The limits a row holds; no limit where there is no row.
+   *
+   * @return array{at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null}
+   *   The limits, and who last changed them and when.
+   */
+  private static function limitsOf(?CockpitLimits $row): array {
+    return [
+      'at_once' => $row->atOnce ?? 0,
+      'day_budget_usd' => $row?->dayBudgetUsd,
+      'changed_by' => $row === NULL || $row->changedBy === '' ? NULL : $row->changedBy,
+      'changed_at' => Time::text($row?->changedAt),
+    ];
+  }
+
+  /**
+   * The cockpit's row, read as the database has it now.
+   *
+   * @param bool $lock
+   *   Whether to lock it for the open transaction.
+   */
+  private function row(bool $lock): ?CockpitLimits {
+    $query = $this->unit->em->createQuery('SELECT l FROM ' . CockpitLimits::class . ' l WHERE l.id = :id')
+      ->setParameter('id', CockpitLimits::ID)
+      ->setHint(Query::HINT_REFRESH, TRUE);
+    if ($lock) {
+      $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+    }
+    $row = $query->getOneOrNullResult();
+    return $row instanceof CockpitLimits ? $row : NULL;
+  }
+
+  /**
+   * Makes the cockpit's row where it is missing, with no limit in it.
+   *
+   * Before a transaction opens, so the lock is still its first statement.
+   * A row that is there is only read, which waits on no lock; two that find
+   * none and make it at once make one, as the second insert is skipped.
+   */
+  private function makeRow(): void {
+    $connection = $this->unit->em->getConnection();
+    if ($connection->fetchOne('SELECT 1 FROM cockpit_limits WHERE id = ?', [CockpitLimits::ID]) !== FALSE) {
+      return;
+    }
+    $connection->executeStatement("INSERT IGNORE INTO cockpit_limits (id, at_once, day_budget_usd, changed_by, changed_at) VALUES (?, 0, NULL, '', NULL)", [CockpitLimits::ID]);
   }
 
   /**

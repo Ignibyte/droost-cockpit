@@ -150,6 +150,7 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_people', 'GET', [], [], 403);
     $ask('cockpit_person_password', 'POST', ['username' => 'kit'], [], 403);
     $ask('cockpit_project_add', 'POST', [], ['slug' => 'slipped-in'], 403);
+    $ask('cockpit_limits', 'POST', [], ['at_once' => '1', 'day_budget_usd' => ''], 403);
 
     // The pages of no project, and those of the person's own: they answer,
     // and hold nothing of the second project.
@@ -342,7 +343,7 @@ final class ReachTest extends CockpitTestCase {
     // the second project's question and request are not in it.
     $crawler = $this->browser->request('GET', '/');
     self::assertSame('1', trim($crawler->filter('.topbar .nav__count')->text()));
-    self::assertCount(1, $crawler->filter('#panel-projects .card'));
+    self::assertCount(1, $crawler->filter('#panel-projects .card[id^="project-"]'));
     self::assertSelectorTextContains('#panel-projects', 'Harbour Lights');
     // With one project theirs, its bar has a name and no switch.
     self::assertSelectorNotExists('.project-switch');

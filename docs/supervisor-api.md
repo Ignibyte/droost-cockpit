@@ -62,6 +62,13 @@ seat's from then on. No ticket is given when:
 - the seat hosts an open session, or still holds a ticket in progress;
 - as many tickets are being worked as the project allows at once;
 - today's sessions have cost what a day may cost (UTC);
+- as many tickets are being worked over all projects as the cockpit allows
+  at once: "3 tickets are being worked over all projects, and the cockpit
+  allows 3 at once.";
+- today's sessions over all projects have cost what a day may cost over all
+  projects: "today's sessions over all projects have cost $4.10 of the $4.00
+  a day may cost over all projects: nothing new starts until tomorrow (UTC),
+  or until an admin raises the limit.";
 - no ready ticket passes its checks: it has no text, its spec is a draft, a
   ticket it waits on is not done, or an agent took it before and let go of it
   without a run and no manager has looked since.
@@ -69,6 +76,15 @@ seat's from then on. No ticket is given when:
 `run_budget_usd` is what the project lets one session cost. The supervisor
 pauses a session that reaches it (or its own `--max-cost`, whichever is
 less) for a person to decide; handing it back gives it the same amount again.
+
+The reasons are looked at in that order, and `why` is the first that holds:
+the seat's own, then the project's, then the cockpit's over all projects. An
+admin sets the limits over all projects on the Dashboard; no seat sets them.
+
+The cockpit decides one request at a time over all projects: a request made
+while another is being decided, for a seat of any project, waits for it. Of
+two seats that ask together with one place left, one is given a ticket and
+the other is told the limit is reached.
 
 Only an agent's seat bound to a project may ask (`403` otherwise).
 

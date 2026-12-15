@@ -136,6 +136,27 @@ abstract class WebController extends AbstractController {
   }
 
   /**
+   * A whole number a person typed; what is no number is given as typed.
+   *
+   * Nothing is 0. The rule the number goes to says what is allowed.
+   */
+  protected static function whole(string $typed): int|string {
+    $typed = trim($typed);
+    return $typed === '' ? 0 : (preg_match('/^\d{1,4}$/', $typed) === 1 ? (int) $typed : $typed);
+  }
+
+  /**
+   * An amount a person typed, NULL for none; what is no amount as typed.
+   *
+   * A dollar sign before it is let be. The rule the amount goes to says
+   * what is allowed.
+   */
+  protected static function amount(string $typed): float|string|null {
+    $typed = trim(ltrim(trim($typed), '$'));
+    return $typed === '' ? NULL : (is_numeric($typed) ? (float) $typed : $typed);
+  }
+
+  /**
    * Does something a person asked for, and says how it went.
    *
    * A refusal from the cockpit's rules is shown as its one line; nothing

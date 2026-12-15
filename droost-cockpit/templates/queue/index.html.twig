@@ -119,6 +119,10 @@
             </div>
             <div class="form__actions"><button class="btn btn--primary" type="submit">Save limits</button></div>
             {% if limits.changed_by %}<p class="field__help">Last changed by {{ limits.changed_by }}, {{ project.queueChangedAt|ago }}.</p>{% endif %}
+            {% set over_all = look.over_all %}
+            {% if over_all.at_once or over_all.day_budget_usd is not null %}
+              <p class="field__help" id="queue-over-all">Over all projects the cockpit allows {{ over_all.at_once ? over_all.at_once ~ ' ticket' ~ (over_all.at_once == 1 ? '' : 's') ~ ' at once' : 'any number at once' }} and {{ over_all.day_budget_usd is not null ? '$' ~ over_all.day_budget_usd|number_format(2) ~ ' a day' : 'any cost a day' }}; those limits hold beside this project's own. An admin sets them on <a href="{{ path('cockpit_dashboard') }}#limits-over-all">the Dashboard</a>.</p>
+            {% endif %}
             <p class="field__help">What an agent is told as it starts a ticket is set on <a href="{{ path('cockpit_project', {project: project.slug}) }}#first-prompt">the project's page</a>.</p>
           </form>
         </div>

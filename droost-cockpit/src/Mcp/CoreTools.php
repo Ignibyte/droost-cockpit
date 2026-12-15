@@ -77,7 +77,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['cockpit_check'] = [
       'title' => 'Check on the agents',
-      'description' => 'One look for the person, and the tool to call when they ask for an update or how things are going. What waits on them, the oldest first (a question or an approval an agent\'s session asks, a session the cockpit paused or thinks is stuck, an agent whose checkout is not fit to start in, a ready ticket that may not start and what it is missing, a ticket in review), each with what to do about it; what every agent is doing now and what it has cost; and each project\'s queue in one line. It answers with `as_of`: give that back as `since` on the next look and each thing is marked new or not, the ticket moves since then are listed, and `nothing_new` says when there is nothing to tell. It only reads.',
+      'description' => 'One look for the person, and the tool to call when they ask for an update or how things are going. What waits on them, the oldest first (a question or an approval an agent\'s session asks, a session the cockpit paused or thinks is stuck, an agent whose checkout is not fit to start in, a ready ticket that may not start and what it is missing, a ticket in review), each with what to do about it; what every agent is doing now and what it has cost; each project\'s queue in one line; and `over_all`, the cockpit\'s limits over all projects (`at_once`, 0 for no limit; `day_budget_usd`, null for no limit), how many tickets are being worked and what today has cost over all projects, and `stopped`, why no queue starts a ticket because of those limits, or null. Only an admin sets those limits, on the Dashboard. It answers with `as_of`: give that back as `since` on the next look and each thing is marked new or not, the ticket moves since then are listed, and `nothing_new` says when there is nothing to tell. It only reads.',
       'properties' => [
         'since' => [
           'type' => 'string',
@@ -711,7 +711,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['queue_get'] = [
       'title' => 'Read the queue',
-      'description' => 'A project\'s queue: in one line what starts next and why, or why nothing does; its limits (held, how many at once, what a day and one session may cost) and what today has cost; who is at work; and the ready tickets in order, each with whether it may start and what it is missing. Read this to answer "what is running, what is next, why is nothing happening".',
+      'description' => 'A project\'s queue: in one line what starts next and why, or why nothing does; its limits (held, how many at once, what a day and one session may cost) and what today has cost; who is at work; and the ready tickets in order, each with whether it may start and what it is missing. When the cockpit\'s limits over all projects keep anything from starting, the one line says so. Read this to answer "what is running, what is next, why is nothing happening".',
       'properties' => ['project' => $project],
       'required' => [],
       'reads' => TRUE,

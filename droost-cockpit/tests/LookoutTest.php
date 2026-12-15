@@ -355,4 +355,56 @@ final class LookoutTest extends CockpitTestCase {
     self::assertStringContainsString('every 15 minutes', $skills['droost-cockpit-watch']);
   }
 
+  /**
+   * A look says the plan over all projects, the same for every manager's seat.
+   */
+  public function testLookSaysThePlanOverAllProjects(): void {
+    $scene = $this->scene();
+    $this->cockpit->sessions->sync($scene['one'], $scene['session'], ['status' => 'running', 'cost_usd' => 1.25]);
+    $other = $this->project('other');
+    $this->cockpit->tickets->create($other, 'Elsewhere', 'feature', self::TEXT);
+    $this->cockpit->tickets->move($other, 'TICKET-1', 'ready', $scene['desk']);
+    $this->agent($other, 'elsewhere');
+    $bound = $this->manager('bound', $other);
+    $server = self::service(Server::class);
+    $check = static function (Seat $seat) use ($server): array {
+      $look = json_decode(self::words(self::dig($server->handle([
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'cockpit_check', 'arguments' => []],
+      ], $seat), 'result', 'content', 0, 'text')), TRUE);
+      self::assertIsArray($look);
+      return $look;
+    };
+
+    $none = ['at_once' => 0, 'day_budget_usd' => NULL, 'working' => 1, 'spent_today_usd' => 1.25, 'stopped' => NULL];
+    self::assertSame($none, $check($scene['desk'])['over_all']);
+    self::assertSame($none, $check($bound)['over_all'], 'a seat bound to one project is told the same');
+    self::assertSame($none, $this->cockpit->lookout->look($scene['desk'])['over_all']);
+
+    $admin = $this->person('ada', 'Ada', TRUE);
+    $this->cockpit->queue->setOverAll(['at_once' => 1, 'day_budget_usd' => 20.5], $admin);
+    $stopped = '1 ticket is being worked over all projects, and the cockpit allows 1 at once.';
+    $reached = [
+      'at_once' => 1,
+      'day_budget_usd' => 20.5,
+      'working' => 1,
+      'spent_today_usd' => 1.25,
+      'stopped' => $stopped,
+    ];
+    $look = $check($bound);
+    self::assertSame($reached, $look['over_all']);
+    self::assertSame($reached, $check($scene['desk'])['over_all']);
+    $lines = static fn (array $look): array => array_map(static fn (mixed $queue): array => self::pick($queue, 'project', 'verdict', 'next'), (array) $look['queues']);
+    self::assertSame([['other', $stopped, NULL]], $lines($look), 'the bound seat\'s one queue says it, and names nothing next');
+    self::assertSame([], array_filter((array) $look['needs_you'], static fn (mixed $item): bool => str_contains(self::words(self::dig($item, 'line')), 'over all projects')), 'a reached limit is not something that waits on the person');
+
+    $this->cockpit->queue->setOverAll(['at_once' => 0, 'day_budget_usd' => 1], $admin);
+    $day = 'today\'s sessions over all projects have cost $1.25 of the $1.00 a day may cost over all projects: nothing new starts until tomorrow (UTC), or until an admin raises the limit.';
+    $look = $check($scene['desk']);
+    self::assertSame($day, self::dig($look, 'over_all', 'stopped'));
+    self::assertSame([['demo', ucfirst($day), NULL], ['other', ucfirst($day), NULL]], $lines($look));
+  }
+
 }
