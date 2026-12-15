@@ -834,7 +834,7 @@ the host after `setup` writes it in the container.
   Questions page and reach it. No run got past droost's code phase, so a
   ticket moved to review by its run, the human-led hold released by a
   click, and the diff of a finished ticket have not been seen; what stopped
-  the runs is TICKET-34, TICKET-35, TICKET-41 and TICKET-42. The answers on
+  the runs is TICKET-34, TICKET-41 and TICKET-42. The answers on
   record and the stuck-session watch have run under tests and on pages, not
   yet with a live agent.
 - **Judging what a question means.** An answer on record is given by itself

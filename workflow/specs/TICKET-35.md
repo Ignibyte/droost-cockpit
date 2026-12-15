@@ -54,13 +54,13 @@ Left out, by name:
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | A sync answered 404 with a body that is not the cockpit's JSON error (an empty body, or plain text "404 page not found" as ddev's router gives) does not end the session: the agent's turn is not interrupted, the session's status stays as it was, and the supervisor syncs again at its usual interval | |
-| AC-2 | Once the cockpit answers again, the next sync carries the events, journal lines and acknowledgements the failed syncs carried, each once | |
-| AC-3 | A sync answered 404 with the cockpit's JSON error (`{"error": "no session 7."}`) ends the session as `stopped`, as today | |
-| AC-4 | 401, 403 and 409 follow the same rule: with the cockpit's JSON error the session ends as `stopped`; with any other body the sync is tried again and the session goes on | |
-| AC-5 | While syncs fail this way, the supervisor's log says that a sync got that status from something other than the cockpit and that it will try again, and does not say "the cockpit ended this session" | |
-| AC-6 | A question or an approval whose raising gets a 4xx without the cockpit's JSON error is raised again until the cockpit takes it, and the person's answer reaches the agent; the cockpit's own JSON refusal of a request still denies it and says "the cockpit refused a request" as today | |
-| AC-7 | A body counts as the cockpit's only when it is a JSON object whose `error` is a string: a JSON body without `error`, JSON that is not an object, and a body that is not JSON do not count, whatever the status | |
+| AC-1 | A sync answered 404 with a body that is not the cockpit's JSON error (an empty body, or plain text "404 page not found" as ddev's router gives) does not end the session: the agent's turn is not interrupted, the session's status stays as it was, and the supervisor syncs again at its usual interval | `droost-cockpit/supervisor/test/session.test.mjs::does not end the session, and what the failed syncs carried goes once when the cockpit answers again`, `droost-cockpit/supervisor/test/codex.test.mjs::a Codex session goes on through syncs and a question answered 404 by something in front of the cockpit` |
+| AC-2 | Once the cockpit answers again, the next sync carries the events, journal lines and acknowledgements the failed syncs carried, each once | `droost-cockpit/supervisor/test/session.test.mjs::does not end the session, and what the failed syncs carried goes once when the cockpit answers again` |
+| AC-3 | A sync answered 404 with the cockpit's JSON error (`{"error": "no session 7."}`) ends the session as `stopped`, as today | `droost-cockpit/supervisor/test/session.test.mjs::with the cockpit's own JSON error ends the session as stopped`, `droost-cockpit/supervisor/test/session.test.mjs::a session the cockpit stopped ends here too` |
+| AC-4 | 401, 403 and 409 follow the same rule: with the cockpit's JSON error the session ends as `stopped`; with any other body the sync is tried again and the session goes on | `droost-cockpit/supervisor/test/session.test.mjs::with the cockpit's own JSON error ends the session as stopped`, `droost-cockpit/supervisor/test/session.test.mjs::with a body that is not the cockpit's is tried again, and the session goes on` |
+| AC-5 | While syncs fail this way, the supervisor's log says that a sync got that status from something other than the cockpit and that it will try again, and does not say "the cockpit ended this session" | `droost-cockpit/supervisor/test/session.test.mjs::does not end the session, and what the failed syncs carried goes once when the cockpit answers again`, `droost-cockpit/supervisor/test/session.test.mjs::with a body that is not the cockpit's is tried again, and the session goes on`, `droost-cockpit/supervisor/test/codex.test.mjs::a Codex session goes on through syncs and a question answered 404 by something in front of the cockpit` |
+| AC-6 | A question or an approval whose raising gets a 4xx without the cockpit's JSON error is raised again until the cockpit takes it, and the person's answer reaches the agent; the cockpit's own JSON refusal of a request still denies it and says "the cockpit refused a request" as today | `droost-cockpit/supervisor/test/session.test.mjs::a question and an approval whose raising gets a 404 that is not the cockpit`, `droost-cockpit/supervisor/test/session.test.mjs::own JSON refusal of a request still denies it, and says so`, `droost-cockpit/supervisor/test/codex.test.mjs::a Codex session goes on through syncs and a question answered 404 by something in front of the cockpit` |
+| AC-7 | A body counts as the cockpit's only when it is a JSON object whose `error` is a string: a JSON body without `error`, JSON that is not an object, and a body that is not JSON do not count, whatever the status | `droost-cockpit/supervisor/test/cockpit.test.mjs::whose body is a JSON object with a string error is the cockpit's own refusal, with its words`, `droost-cockpit/supervisor/test/cockpit.test.mjs::with any other body is not the cockpit's`, `droost-cockpit/supervisor/test/cockpit.test.mjs::a cockpit that cannot be reached is status 0` |
 
 ## Test plan
 
@@ -140,3 +140,56 @@ None.
   today; make it throw a `CockpitError` and set the field, so the existing
   409 test stays a test of the cockpit's own answer.
 - TICKET-36 changes `sendDiff()` in the same file; nothing here touches it.
+
+## Realized
+
+### Why
+
+- The rule sits in the client and in the session's `sync()` and `ask()`,
+  which both drivers share, so a Codex session (`lib/codex.mjs`) gets it
+  as a Claude Code session does; nothing in either driver changed.
+- The client's message for an answer with no cockpit body is unchanged
+  (`the cockpit answered 404`). What changed is that the session no longer
+  takes it as the cockpit's word.
+- A sync that fails with a status and a body that is not the cockpit's is
+  logged once until a sync gets through. That holds for a `5xx` without the
+  cockpit's JSON too, which before was retried without a word. A sync that
+  cannot reach the cockpit at all (status 0) is still retried without a
+  log line, as before.
+- Raising a request logs once for each request that is turned away this
+  way, and is raised again every `syncMs`, as when the cockpit cannot be
+  reached. The spec asked for the sync's log line only; the request's is
+  the same line for the same reason.
+
+### What
+
+- `droost-cockpit/supervisor/lib/cockpit.mjs`: `isCockpitRefusal()` says a
+  decoded body is the cockpit's own refusal when it is a non-null,
+  non-array object whose `error` is a string. `CockpitError` carries it as
+  `fromCockpit`; an unreachable cockpit is `false`.
+- `droost-cockpit/supervisor/lib/session.mjs`: `sync()` ends the session
+  only on a 401, 403, 404 or 409 that is `fromCockpit`; any other failure
+  keeps what the sync carried and logs "a sync got <status> from something
+  other than the cockpit; it will try again" once for each stretch of
+  failures. `ask()` refuses a request only on a status under 500 that is
+  `fromCockpit`, and otherwise raises it again.
+- Tests: `test/cockpit.test.mjs` (new) for what counts as the cockpit's
+  body; `test/session.test.mjs` runs a real `Cockpit` over a stand-in fetch
+  (`overFetch`) whose syncs and requests a router can answer, and its
+  `FakeCockpit` now throws `CockpitError`s, the cockpit's own where it
+  refuses; `test/codex.test.mjs` has a Codex session that goes on through a
+  router's 404s on its syncs and its question.
+- `docs/supervisor-api.md` says when the supervisor ends a session and
+  when it sends a sync or a request again; `README.md` no longer names
+  TICKET-35 among what stopped the live runs.
+
+### How to check it
+
+```bash
+npm test --prefix droost-cockpit/supervisor
+```
+
+Taking the `&& err.fromCockpit` out of `sync()` in `lib/session.mjs` makes
+the tests that answer a sync with a router's body fail with the session
+`stopped`. A live `ddev start` under a session is TICKET-1's fourth
+attempt.

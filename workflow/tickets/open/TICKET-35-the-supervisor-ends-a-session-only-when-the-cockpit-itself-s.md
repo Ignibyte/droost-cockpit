@@ -1,6 +1,6 @@
 ---
 title: The supervisor ends a session only when the cockpit itself says it is gone, not on a 404 from ddev's router while the project restarts
-status: backlog
+status: review
 ticket_number: 35
 type: bug
 created: 2026-12-15

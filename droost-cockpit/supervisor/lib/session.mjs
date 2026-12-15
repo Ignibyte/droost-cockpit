@@ -80,6 +80,7 @@ export class SupervisedSession {
     this.idle = null;
     this.report = null;
     this.gone = false; // the cockpit said the session or the seat is over
+    this.syncFailing = false; // a sync got an answer that was not the cockpit's, and none has got through since
     this.driver = agent === 'codex' ? new CodexDriver(this, codex) : new ClaudeDriver(this);
   }
 
@@ -140,17 +141,24 @@ export class SupervisedSession {
   // ---- a question or an approval: raised in the cockpit, answered there ------
   async ask(payload, summary, signal) {
     let raised;
-    // The cockpit may be out of reach for a moment. The agent waits; the
-    // request is not dropped.
+    let told = false;
+    // The cockpit may be out of reach for a moment, or something in front of
+    // it (ddev's router while the project restarts) may answer for it. The
+    // agent waits; the request is not dropped. Only the cockpit's own refusal
+    // refuses it.
     for (;;) {
       if (this.ending || signal?.aborted) return null;
       try {
         raised = await this.cockpit.request(this.id, payload);
         break;
       } catch (err) {
-        if (err.status && err.status !== 0 && err.status < 500) {
+        if (err.status > 0 && err.status < 500 && err.fromCockpit) {
           this.event('error', `the cockpit refused a request: ${err.message}`);
           return null;
+        }
+        if (err.status > 0 && !told) {
+          told = true;
+          this.log(`raising a request got ${err.status} from something other than the cockpit; it will try again`);
         }
         await this.sleep(this.syncMs);
       }
@@ -227,13 +235,20 @@ export class SupervisedSession {
       this.journal.unshift(...journal);
       this.ackCommands.unshift(...ackCommands);
       this.ackAnswers.unshift(...ackAnswers);
-      if ([401, 403, 404, 409].includes(err.status)) {
+      // Only the cockpit's own refusal ends the session. The same status
+      // from something in front of it is a sync that failed, as when the
+      // cockpit cannot be reached, said once for each stretch of failures.
+      if ([401, 403, 404, 409].includes(err.status) && err.fromCockpit) {
         this.gone = true;
         this.log(`the cockpit ended this session: ${err.message}`);
         this.end('stop');
+      } else if (err.status > 0 && !err.fromCockpit && !this.syncFailing) {
+        this.syncFailing = true;
+        this.log(`a sync got ${err.status} from something other than the cockpit; it will try again`);
       }
       return false;
     }
+    this.syncFailing = false;
     for (const given of answer.answers || []) {
       this.ackAnswers.push(given.request);
       if (this.seenAnswers.has(given.request)) continue;

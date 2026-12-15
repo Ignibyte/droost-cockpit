@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { CockpitError } from '../lib/cockpit.mjs';
 import { SUPERVISED_NOTE, SupervisedSession } from '../lib/session.mjs';
 import { GateGuard } from '../lib/guard.mjs';
 
@@ -212,6 +213,35 @@ test('a question through the AskUserQuestion tool reaches the cockpit word for w
   assert.equal(unknown.success, false, 'a tool the supervisor did not give is no tool');
   assert.ok(cockpit.acked.answers.has(101));
   assert.match(cockpit.last().report.markdown, /Chad answered "Approve this plan\?/);
+});
+
+test('a Codex session goes on through syncs and a question answered 404 by something in front of the cockpit, and the answer still reaches Codex', async () => {
+  const cockpit = new FakeCockpit();
+  const inFront = { sync: 3, request: 2 };
+  const { sync, request } = cockpit;
+  // ddev's router answers for the cockpit while the project restarts: a 404
+  // whose body is not the cockpit's JSON.
+  cockpit.sync = async (id, body) => {
+    if (inFront.sync-- > 0) throw new CockpitError(404, 'the cockpit answered 404', false);
+    return sync.call(cockpit, id, body);
+  };
+  cockpit.request = async (id, payload) => {
+    if (inFront.request-- > 0) throw new CockpitError(404, 'the cockpit answered 404', false);
+    return request.call(cockpit, id, payload);
+  };
+  const questions = [{ question: 'Which theme?', options: [{ label: 'Olivero' }] }];
+  cockpit.answers.push({ kind: 'question', answers: ['Olivero'], by: 'Chad', by_person: true });
+  const logs = [];
+  const { supervised, record } = codexSession(cockpit, 'asks', { args: { questions }, log: (line) => logs.push(line) });
+
+  const ended = await supervised.run({ once: true });
+
+  assert.equal(ended.status, 'done');
+  assert.equal(cockpit.requests.length, 1, 'the question was raised again until the cockpit took it, and taken once');
+  assert.deepEqual(JSON.parse(answered(record(), 'item/tool/call')[0].contentItems[0].text), { answers: { 'Which theme?': 'Olivero' } });
+  assert.ok(!cockpit.lines().some((l) => l.includes('the cockpit refused a request')), cockpit.lines().join('\n'));
+  assert.ok(logs.includes('a sync got 404 from something other than the cockpit; it will try again'), logs.join('\n'));
+  assert.ok(!logs.some((l) => l.includes('the cockpit ended this session')), logs.join('\n'));
 });
 
 test('an answer from the record reaches a Codex session as any answer, and is told as the record\'s', async () => {

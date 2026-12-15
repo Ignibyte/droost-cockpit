@@ -231,7 +231,17 @@ It answers:
   stepped in then.
 - The session in the answer carries `stuck`: `null`, or `{"kind", "detail",
   "since"}`.
-- A session a person stopped answers `409`, and the supervisor ends it.
+- A session a person stopped answers `409`, and the supervisor ends it. The
+  supervisor ends a session only on the cockpit's own refusal: a `401`,
+  `403`, `404` or `409` whose body is a JSON object with a string `error`.
+  The same status with any other body (an empty one, a plain-text page, an
+  HTML page), such as the `404` that ddev's router answers while the project
+  restarts, is a sync that failed: what it carried is kept and sent again at
+  the next sync, and the supervisor's log says once that a sync got that
+  status from something other than the cockpit and that it will try again.
+  Raising a request follows the same rule: only the cockpit's own refusal
+  refuses it, and any other answer under `500` is raised again until the
+  cockpit takes it.
 - An event's `type` is one of `text`, `tool`, `tool_error`, `result`,
   `guard`, `message_in`, `mode`, `model`, `error`. `person` and `cockpit` are
   written by the cockpit and are dropped from a sync.

@@ -1,10 +1,20 @@
 // The supervisor's side of docs/supervisor-api.md: a small HTTP client for the
 // cockpit's /work-items/v1 routes, sent with the seat's bearer token.
 
+// A refusal is the cockpit's own when its body is what the cockpit answers
+// on every refusal: a JSON object whose `error` is a string. Anything else
+// with the same status (an empty body, the plain text of ddev's router while
+// the project restarts, an HTML page) came from something in between.
+export function isCockpitRefusal(decoded) {
+  return decoded !== null && typeof decoded === 'object' && !Array.isArray(decoded) && typeof decoded.error === 'string';
+}
+
 export class CockpitError extends Error {
-  constructor(status, message) {
+  constructor(status, message, fromCockpit = false) {
     super(message);
     this.status = status;
+    // True only when the cockpit itself refused: see isCockpitRefusal().
+    this.fromCockpit = fromCockpit;
   }
 }
 
@@ -17,7 +27,8 @@ export class Cockpit {
   }
 
   // One call. Answers the decoded body, or throws a CockpitError carrying the
-  // status (0 when the cockpit could not be reached at all).
+  // status (0 when the cockpit could not be reached at all) and whether the
+  // refusal was the cockpit's own.
   async call(method, path, body) {
     let response;
     try {
@@ -30,13 +41,13 @@ export class Cockpit {
     } catch (err) {
       throw new CockpitError(0, `the cockpit did not answer: ${err?.message || err}`);
     }
-    let decoded = {};
+    let decoded;
     try {
       decoded = await response.json();
     } catch {
       // An answer with no JSON body: the status says what it is.
     }
-    if (!response.ok) throw new CockpitError(response.status, decoded?.error || `the cockpit answered ${response.status}`);
+    if (!response.ok) throw new CockpitError(response.status, decoded?.error || `the cockpit answered ${response.status}`, isCockpitRefusal(decoded));
     return decoded ?? {};
   }
 
