@@ -1,6 +1,6 @@
 ---
 title: A whole droost run under the supervisor, with a live agent
-status: review
+status: done
 ticket_number: 1
 type: task
 priority: 10
