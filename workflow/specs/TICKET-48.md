@@ -54,11 +54,11 @@ Left out, by name:
 
 | ID | Criterion | Verified by |
 |---|---|---|
-| AC-1 | On GitHub, a push runs the install workflow, which installs the add-on from the checkout into a new ddev project; after `ddev restart`, `/health` on the project's port 8787 answers ok with the version `Cockpit.php` names, and the workflow passes | |
-| AC-2 | The same run installs the latest release with `ddev add-on get Ignibyte/droost-cockpit` into a new ddev project; after `ddev restart`, `/health` answers ok with the version ddev's manifest says it installed | |
-| AC-3 | On GitHub, a push of a branch whose `install.yaml` leaves out `droost-cockpit/migrations` shows the install workflow failed; the branch is deleted afterwards | |
-| AC-4 | The install workflow starts on every push and pull request with no filter of branches, tags or paths, asks for read access to the contents alone, runs the release's test on a push too (no `!release` filter), and its bats file asks `/health` on port 8787 for both installs | |
-| AC-5 | The README says that every push installs the add-on from the checkout and from the latest release, and how to run that test on a machine with bats | |
+| AC-1 | On GitHub, a push runs the install workflow, which installs the add-on from the checkout into a new ddev project; after `ddev restart`, `/health` on the project's port 8787 answers ok with the version `Cockpit.php` names, and the workflow passes | manual — only a push to GitHub runs the install workflow. Seen 2026-12-15 by Claude: run 49698532927 of `install` on `main` at a6cd0b2 completed success, bats "ok 1 install from the checkout" after "# ddev add-on get /home/runner/work/droost-cockpit/droost-cockpit with project test-droost-cockpit, expecting 0.4.0" and "# https://test-droost-cockpit.ddev.site:8787/health: {"ok":true,"cockpit":"0.4.0","pending_migrations":[]}"; the same on branch ticket-48 first (run 49697836796) |
+| AC-2 | The same run installs the latest release with `ddev add-on get Ignibyte/droost-cockpit` into a new ddev project; after `ddev restart`, `/health` answers ok with the version ddev's manifest says it installed | manual — only a push to GitHub runs it. Seen 2026-12-15 by Claude in the same runs: "# ddev installed Ignibyte/droost-cockpit 0.4.0", `/health` {"ok":true,"cockpit":"0.4.0","pending_migrations":[]}, "ok 2 install from the latest release" |
+| AC-3 | On GitHub, a push of a branch whose `install.yaml` leaves out `droost-cockpit/migrations` shows the install workflow failed; the branch is deleted afterwards | manual — only a push to GitHub shows it. Seen 2026-12-15 by Claude: branch ci-proof-install at 29b2055, `install.yaml` without `droost-cockpit/migrations`; run 49698540945 of `install` completed failure, "not ok 1 install from the checkout", `ddev restart` failing at the image's `COPY migrations migrations`; the branch was then deleted on GitHub and here (`git ls-remote --heads origin` lists only main) |
+| AC-4 | The install workflow starts on every push and pull request with no filter of branches, tags or paths, asks for read access to the contents alone, runs the release's test on a push too (no `!release` filter), and its bats file asks `/health` on port 8787 for both installs | `workflow/test/ci.test.mjs::the install workflow starts on every push and pull request, reads the contents alone, and installs from the checkout and the latest release` |
+| AC-5 | The README says that every push installs the add-on from the checkout and from the latest release, and how to run that test on a machine with bats | manual — a document's words are read. Read 2026-12-15 by Claude in `README.md`, Develop, after the paragraph on `workflow ci`: every push and pull request installs the add-on from the checkout and from the latest release (`install.yml`, `tests/test.bats`), and `bats tests` runs it on a machine with bats-core, bats-assert, bats-file and bats-support |
 
 ## Test plan
 
@@ -111,3 +111,39 @@ yes.
 3. The workflow test for AC-4; the README.
 4. Push `ticket-48` and watch it, then `main`, then `ci-proof-install`.
    Delete both branches.
+
+## Realized
+
+### Why
+
+- **It passed on its first push.** On the branch `ticket-48` the install
+  workflow passed at once, so the same commit went to `main`, where it
+  passed again, and the branch was deleted.
+- **A broken install fails in two places.** On `ci-proof-install` the
+  install workflow failed: the image could not be built without the
+  migrations. `ci` failed too, at PHPUnit's `AddOnTest` (the image copies
+  `migrations`, which the add-on no longer brought). The release's install
+  passed on that branch, as it should: the release is not the branch.
+- **The bats file was not run here.** This machine has no bats. Every run
+  of it was on GitHub's runner, through ddev's action, which installs bats
+  and its libraries with Homebrew and runs ddev stable (1.25.6 on those
+  runs).
+
+### What
+
+- `tests/test.bats`: setup and teardown after ddev's add-on template;
+  `health_checks <version>` asks `/health` on port 8787 for up to a minute;
+  "install from the checkout" expects `Cockpit::VERSION`; "install from the
+  latest release" expects the version in ddev's manifest.
+- `.github/workflows/install.yml`: every push and pull request,
+  `contents: read`, `ddev/github-action-add-on-test@v2` with
+  `test_command: bats tests`.
+- `workflow/test/ci.test.mjs`: the install workflow's shape.
+- `README.md`: Develop says what runs on a push, and how to run it here.
+
+### How to check it
+
+```bash
+gh run list --repo Ignibyte/droost-cockpit --workflow install --limit 3
+bats tests   # with bats-core and its three libraries installed
+```
