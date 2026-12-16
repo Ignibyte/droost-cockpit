@@ -1,6 +1,6 @@
 ---
 title: A tag that is not the version fails the check
-status: review
+status: done
 ticket_number: 49
 type: task
 created: 2026-12-15
