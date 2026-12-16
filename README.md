@@ -809,6 +809,15 @@ on every push and every pull request to
 this directory's own ddev project on GitHub's runner, after
 `ddev composer install` and `npm ci` for the supervisor.
 
+Every push and pull request also installs the add-on into a new ddev
+project, once from the checkout and once from the latest release, and asks
+the cockpit's `/health` on port 8787 for ok and the version:
+`.github/workflows/install.yml` runs `tests/test.bats` with ddev's own
+add-on test action. On a machine with bats-core, bats-assert, bats-file and
+bats-support, `bats tests` runs it here (`--filter-tags '!release'` for the
+checkout alone). It makes and deletes a ddev project named
+`test-droost-cockpit`.
+
 The cockpit holds its own tickets. On the development cockpit they are the
 project `droost-cockpit`, beside the demo, and every run of the workflow is
 relayed to it, so its board shows the tickets in their states and its Runs

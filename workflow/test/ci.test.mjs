@@ -237,3 +237,22 @@ test('the CI file asks for read access to the contents alone, and names no secre
   assert.doesNotMatch(text, /secrets\./);
   assert.doesNotMatch(text, /GITHUB_TOKEN|github\.token/);
 });
+
+test('the install workflow starts on every push and pull request, reads the contents alone, and installs from the checkout and the latest release', () => {
+  const text = fs.readFileSync(path.join(REPOSITORY, '.github/workflows/install.yml'), 'utf8');
+  const bats = fs.readFileSync(path.join(REPOSITORY, 'tests/test.bats'), 'utf8');
+
+  assert.deepEqual(block(text, 'on'), ['  push:', '  pull_request:'], 'no filter of branches, tags or paths');
+  assert.deepEqual(block(text, 'permissions'), ['  contents: read']);
+  assert.equal(text.match(/^\s*permissions:/gm).length, 1, 'no job asks for permissions of its own');
+  assert.match(text, /uses: ddev\/github-action-add-on-test@v\d+$/m);
+  assert.match(text, /test_command: bats tests$/m, 'the release is installed on a push too');
+  assert.doesNotMatch(text, /!release/);
+
+  assert.match(bats, /^ {2}export GITHUB_REPO=Ignibyte\/droost-cockpit$/m);
+  assert.match(bats, /@test "install from the checkout" \{[^]*?ddev add-on get "\$\{DIR\}"[^]*?ddev restart -y[^]*?health_checks "\$\{version\}"/);
+  assert.match(bats, /@test "install from the latest release" \{[^]*?ddev add-on get "\$\{GITHUB_REPO\}"[^]*?ddev restart -y[^]*?health_checks "\$\{version\}"/);
+  assert.match(bats, /local url="https:\/\/\$\{PROJNAME\}\.ddev\.site:8787\/health"/);
+  assert.match(bats, /assert_output --partial '"ok":true'/);
+  assert.match(bats, /assert_output --partial "\\"cockpit\\":\\"\$\{version\}\\""/);
+});
