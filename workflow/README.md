@@ -41,7 +41,7 @@ workflow/bin/workflow status                    where the run is
 workflow/bin/workflow report                    each phase, each gate's verdict and why
 workflow/bin/workflow reset --force             give the run up
 workflow/bin/workflow relay [--all]             send a cockpit the events it has not taken
-workflow/bin/workflow ci                        every gate the levers name, with no run: a push's check
+workflow/bin/workflow ci [--tag=<name>]         every gate the levers name, with no run: a push's check
 ```
 
 It exits 0 when it did what was asked, 1 when a gate blocks, and 2 when it
@@ -195,6 +195,12 @@ PHPUnit, the supervisor's tests and the workflow's tests), then
   `tests_changed`, `criteria_verified`, `docs_changed` and `realized` judge
   a run's spec against what the run changed, and a push has no run.
   `versions_agree` reads the checkout alone, so it does.
+- **A tag's push is held to the version.** On a push of a tag, GitHub sets
+  `GITHUB_REF_TYPE=tag` and names the tag in `GITHUB_REF_NAME`, and
+  `versions_agree` fails unless the tag is exactly the version the places
+  agree on: "the tag is not the version", with both numbers. `v0.4.0` is
+  not `0.4.0`. `--tag=<name>` names the tag instead, to check one before it
+  is pushed. A branch or a pull request has no tag, and nothing changes.
 
 The gates are written once, in the levers: a gate added there runs on the
 next push, and the CI file names none of their commands.

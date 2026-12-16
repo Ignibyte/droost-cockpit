@@ -21,6 +21,7 @@ const HELP = `The workflow: every change is a ticket taken through plan → code
   workflow reset --force                give the run up; its ticket goes back to ready
   workflow relay [--all]                send a cockpit the events it has not taken (--all: the whole log)
   workflow ci                           every gate the levers name, and versions_agree, with no run: a push's check
+                                        (--tag=<name>: the tag must be the version; on GitHub, a tag's push names it)
 
   workflow ticket list [--status=<s>]   the tickets
   workflow ticket show <id>             one ticket
@@ -36,6 +37,17 @@ The levers are workflow/workflow.config.mjs. More: workflow/README.md
 
 // The commands that end by relaying the run's events to a cockpit.
 const RELAYED = ['run', 'gate', 'advance', 'approve', 'reset'];
+
+/**
+ * The tag a push is of: `--tag=<name>`, or the one GitHub names when the
+ * push is of a tag. Null for a branch, a pull request or a checkout here.
+ */
+function pushedTag(flags, env) {
+  if (typeof flags.tag === 'string') {
+    return flags.tag;
+  }
+  return env.GITHUB_REF_TYPE === 'tag' && env.GITHUB_REF_NAME ? env.GITHUB_REF_NAME : null;
+}
 
 function parse(argv) {
   const words = [];
@@ -183,10 +195,12 @@ function movedLines(result) {
  * After run, gate, advance, approve and reset, the events a cockpit has not
  * taken are relayed to it, whatever the command answered; the command's own
  * exit code stands. `relayTimeout` is the time each request to the cockpit
- * is allowed, in milliseconds.
+ * is allowed, in milliseconds. `env` is where `ci` finds the tag GitHub
+ * names on a tag's push.
  */
 export async function main(argv, {
   root,
+  env = process.env,
   out = console.log,
   err = (line) => process.stderr.write(`${line}\n`),
   progress = (line) => process.stderr.write(`${line}\n`),
@@ -194,7 +208,7 @@ export async function main(argv, {
 } = {}) {
   const { words, flags } = parse(argv);
   const [command = 'help', ...rest] = words;
-  const code = await perform(command, rest, flags, { root, out, err, progress, relayTimeout });
+  const code = await perform(command, rest, flags, { root, out, err, progress, relayTimeout, env });
   if (RELAYED.includes(command) && !flags.help) {
     try {
       const ctx = { root, config: await loadConfig(root) };
@@ -208,7 +222,7 @@ export async function main(argv, {
   return code;
 }
 
-async function perform(command, rest, flags, { root, out, err, progress, relayTimeout }) {
+async function perform(command, rest, flags, { root, out, err, progress, relayTimeout, env }) {
   try {
     if (command === 'help' || flags.help) {
       out(HELP);
@@ -282,7 +296,7 @@ async function perform(command, rest, flags, { root, out, err, progress, relayTi
       }
 
       case 'ci': {
-        const report = ci(ctx, { say: progress });
+        const report = ci(ctx, { say: progress, tag: pushedTag(flags, env) });
         const blocking = report.gates.filter((one) => one.verdict === 'failed' || one.verdict === 'did_not_run');
         const named = cockpit(ctx);
         say([

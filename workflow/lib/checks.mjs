@@ -291,9 +291,15 @@ export const checks = {
     if (new Set(found.map((one) => one.version)).size > 1) {
       wrong.push(...found.map((one) => `${one.file}: ${one.version}`));
     }
-    return wrong.length > 0
-      ? failed('the version is not one number', wrong)
-      : passed(`${found[0].version} in ${found.length} place(s)`);
+    if (wrong.length > 0) {
+      return failed('the version is not one number', wrong);
+    }
+    // A push of a tag (workflow ci): the tag is the version, exactly.
+    const tag = ctx.tag ?? null;
+    if (tag !== null && tag !== found[0].version) {
+      return failed('the tag is not the version', [`tag: ${tag}`, `version: ${found[0].version}`]);
+    }
+    return passed(`${found[0].version} in ${found.length} place(s)${tag !== null ? `, and the tag ${tag}` : ''}`);
   },
 
 };

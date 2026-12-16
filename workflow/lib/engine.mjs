@@ -211,10 +211,11 @@ function trimBlank(lines) {
  * and a push has none: every gate runs, and none is skipped. A gate that
  * blocks does not stop the ones after it, and keeps all of what its command
  * printed. The workflow's other checks read a run's spec and diff, so they
- * are not run here.
+ * are not run here. `tag` is the tag the push is of, which versions_agree
+ * holds to the version; null when the push is not of a tag.
  */
-export function ci(ctx, { say = () => {} } = {}) {
-  const judged = { ...ctx, changed: [] };
+export function ci(ctx, { say = () => {}, tag = null } = {}) {
+  const judged = { ...ctx, changed: [], tag };
   const gates = [];
   for (const [name, gate] of Object.entries(ctx.config.gates)) {
     say(`  ${name} …`);

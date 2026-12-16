@@ -16,12 +16,13 @@ const CI_FILE = '.github/workflows/ci.yml';
 
 /**
  * Runs the workflow's command as a person would, and answers its exit code
- * and what it printed.
+ * and what it printed. The environment is the one given, never the
+ * process's: on GitHub a tag's push names its tag there.
  */
-async function workflow(root, argv) {
+async function workflow(root, argv, env = {}) {
   const out = [];
   const err = [];
-  const code = await main(argv, { root, out: (text) => out.push(text), err: (text) => err.push(text), progress: () => {} });
+  const code = await main(argv, { root, env, out: (text) => out.push(text), err: (text) => err.push(text), progress: () => {} });
   return { code, out: out.join('\n'), err };
 }
 
@@ -105,6 +106,59 @@ test('ci exits 1 when the places the levers name do not say one version, and say
   assert.match(out, /\| src\/app\.txt: 1\.2\.3/);
   assert.match(out, /passed {6}lint/);
   assert.match(out, /passed {6}suite/);
+});
+
+test('ci with a tag that is not the version exits 1, and says the tag and the version', async () => {
+  const root = project();
+
+  const { code, out } = await workflow(root, ['ci', '--tag=1.2.4']);
+  assert.equal(code, 1);
+  assert.match(out, /failed {6}versions_agree {8}the tag is not the version/);
+  assert.match(out, /\| tag: 1\.2\.4/);
+  assert.match(out, /\| version: 1\.2\.3/);
+  assert.match(out, /ci: versions_agree failed\./);
+  assert.match(out, /passed {6}suite/);
+});
+
+test('ci with the tag that is the version passes, and its line names the tag', async () => {
+  const root = project();
+
+  const { code, out } = await workflow(root, ['ci', '--tag=1.2.3']);
+  assert.equal(code, 0);
+  assert.match(out, /passed {6}versions_agree {8}1\.2\.3 in 2 place\(s\), and the tag 1\.2\.3/);
+});
+
+test('ci takes the tag GitHub names on a tag push, and judges none on a branch push or here', async () => {
+  const root = project();
+
+  let { code, out } = await workflow(root, ['ci'], { GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: '1.3.0' });
+  assert.equal(code, 1);
+  assert.match(out, /\| tag: 1\.3\.0/);
+  assert.match(out, /\| version: 1\.2\.3/);
+
+  ({ code, out } = await workflow(root, ['ci'], { GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: '1.2.3' }));
+  assert.equal(code, 0);
+  assert.match(out, /versions_agree {8}1\.2\.3 in 2 place\(s\), and the tag 1\.2\.3$/m);
+
+  for (const env of [{ GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: '1.3.0' }, {}]) {
+    ({ code, out } = await workflow(root, ['ci'], env));
+    assert.equal(code, 0, JSON.stringify(env));
+    assert.match(out, /versions_agree {8}1\.2\.3 in 2 place\(s\)$/m, JSON.stringify(env));
+  }
+
+  ({ code, out } = await workflow(root, ['ci', '--tag=1.2.3'], { GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: '1.3.0' }));
+  assert.equal(code, 0, 'the flag is taken over what GitHub names');
+});
+
+test('ci refuses a tag with a v before the version, and a tag that is no version', async () => {
+  const root = project();
+
+  for (const tag of ['v1.2.3', 'nightly']) {
+    const { code, out } = await workflow(root, ['ci', `--tag=${tag}`]);
+    assert.equal(code, 1, tag);
+    assert.match(out, /versions_agree {8}the tag is not the version/, tag);
+    assert.match(out, new RegExp(`\\| tag: ${tag}\n.*\\| version: 1\\.2\\.3`), tag);
+  }
 });
 
 test('ci needs no run and makes no state folder, and says it relays nothing when no cockpit is named', async () => {

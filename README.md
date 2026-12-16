@@ -801,7 +801,8 @@ in `workflow/tickets/`.
 
 `workflow/bin/workflow ci` runs every gate here, with no run open: each
 command the levers name, whatever changed, and the check that the version
-is one number. It exits 1 when one of them fails, and prints all of what a
+is one number. On a push of a tag, the tag must be that number exactly
+(`0.4.0`, not `v0.4.0`). It exits 1 when one of them fails, and prints all of what a
 failing command printed. `.github/workflows/ci.yml` runs this one command
 on every push and every pull request to
 [Ignibyte/droost-cockpit](https://github.com/Ignibyte/droost-cockpit), in
