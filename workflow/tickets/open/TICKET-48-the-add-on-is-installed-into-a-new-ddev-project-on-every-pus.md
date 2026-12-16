@@ -1,6 +1,6 @@
 ---
 title: The add-on is installed into a new ddev project on every push, from the checkout and from the latest release
-status: ready
+status: in_progress
 ticket_number: 48
 type: task
 waits_on: TICKET-47
