@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Http;
 
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 
 /**
@@ -16,6 +17,11 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
  * and posts its forms only to the cockpit. The one exception is the page
  * that asks a person whether to let an app in: its answer is sent on to the
  * app's address, which its controller names in FORM_ACTION.
+ *
+ * Every answer to a request under /vault is also sent with no-store: a
+ * shown value is in one answer, and no cache keeps it. So is every answer to
+ * a one-time sign-in link, whose address is its secret: no cache keeps the
+ * answer, and the page that follows is told nothing of where it came from.
  */
 final class PageHeaders {
 
@@ -35,6 +41,8 @@ final class PageHeaders {
    */
   public const INLINE = [
     'theme' => "try{var t=localStorage.getItem('cockpit.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}",
+    // The bars of links are icons, unless the person turned the names on.
+    'links' => "try{if(localStorage.getItem('cockpit.links')==='names')document.documentElement.setAttribute('data-links','names')}catch(e){}",
   ];
 
   /**
@@ -74,6 +82,21 @@ final class PageHeaders {
   }
 
   /**
+   * Whether a request is to the Vault: /vault and what is under it.
+   */
+  public static function isVault(Request $request): bool {
+    $path = $request->getPathInfo();
+    return $path === '/vault' || str_starts_with($path, '/vault/');
+  }
+
+  /**
+   * Whether a request is to a one-time sign-in link: /login/once/….
+   */
+  public static function isOnce(Request $request): bool {
+    return str_starts_with($request->getPathInfo(), '/login/once/');
+  }
+
+  /**
    * Adds the headers to a page's answer.
    */
   #[AsEventListener]
@@ -82,6 +105,16 @@ final class PageHeaders {
       return;
     }
     $headers = $event->getResponse()->headers;
+    $once = self::isOnce($event->getRequest());
+    if ($once) {
+      // Whatever the answer is, and whatever its type.
+      $headers->set('Referrer-Policy', 'no-referrer');
+    }
+    if ($once || self::isVault($event->getRequest())) {
+      // An answer that may carry a value, or follows one, is for no cache:
+      // the page, a redirect, a refusal and the way to sign in alike.
+      $headers->set('Cache-Control', 'no-store');
+    }
     $type = (string) $headers->get('Content-Type');
     if ($type !== '' && !str_contains($type, 'text/html')) {
       return;
@@ -90,7 +123,7 @@ final class PageHeaders {
     $headers->set('Content-Security-Policy', self::policy(is_array($more) ? array_values(array_filter($more, is_string(...))) : []));
     $headers->set('X-Content-Type-Options', 'nosniff');
     $headers->set('X-Frame-Options', 'DENY');
-    $headers->set('Referrer-Policy', 'same-origin');
+    $headers->set('Referrer-Policy', $once ? 'no-referrer' : 'same-origin');
   }
 
 }

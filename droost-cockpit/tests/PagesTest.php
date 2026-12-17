@@ -52,7 +52,8 @@ final class PagesTest extends CockpitTestCase {
     self::assertStringContainsString("frame-ancestors 'none'", $policy);
     self::assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
     preg_match_all('#<script>(.*?)</script>#s', (string) $response->getContent(), $inline);
-    self::assertCount(1, $inline[1]);
+    // Two: the theme's, and the one for the links' names.
+    self::assertCount(2, $inline[1]);
     foreach ($inline[1] as $script) {
       self::assertStringContainsString("'sha256-" . base64_encode(hash('sha256', $script, TRUE)) . "'", $policy);
     }
@@ -88,6 +89,9 @@ final class PagesTest extends CockpitTestCase {
       'Questions',
       'Agents',
       'Activity',
+      'Scratchpad',
+      'To-do',
+      'Vault',
       'Projects',
       'People',
       'Extensions',
@@ -164,6 +168,18 @@ final class PagesTest extends CockpitTestCase {
       '/p/harbour/knowledge?q=theme' => 'Rebuild the theme',
       '/p/harbour/knowledge/new' => 'Write it down',
       '/p/harbour/knowledge/1' => 'cropped to 16:9',
+      '/scratchpad' => 'The last link of the pager cannot be reached with the keyboard',
+      '/scratchpad/all' => 'Where the news listing stands',
+      '/scratchpad/new' => 'Never a secret or a token.',
+      '/scratchpad/1' => 'One check of the pager is still failing.',
+      '/scratchpad/1/edit' => 'The run of TICKET-1, attempt 2',
+      '/scratchpad/1/remove' => 'Its text as it stands, and who wrote it, are kept.',
+      '/todo' => 'Choose the crop for the news images',
+      '/todo?all=1' => 'as the listing has it',
+      '/todo/new' => 'Write it down',
+      '/todo/1/edit' => 'The client sent two crops.',
+      '/todo/1/remove' => 'Removing it does not cross it off',
+      '/vault' => 'It cannot be recovered.',
       '/p/harbour/documents/AGENTS.md' => 'Custom code is in',
       '/p/harbour/documents/droost/droost.yml' => 'droost_cockpit',
     ];
@@ -176,6 +192,10 @@ final class PagesTest extends CockpitTestCase {
     $this->browser->request('GET', '/p/harbour/tickets/TICKET-99');
     self::assertResponseStatusCodeSame(404);
     $this->browser->request('GET', '/p/nowhere/tickets');
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('GET', '/scratchpad/99');
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('GET', '/todo/99/edit');
     self::assertResponseStatusCodeSame(404);
   }
 

@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ pad ? pad.title : 'Scratchpad' }}{% endblock %}
+{% block subtitle %}{% if pad %}{% if current %}<span class="badge badge--info">current</span> {% endif %}by {{ pad.author }} {{ pad.createdAt|ago }}{% if pad.revision > 1 %} · rewritten by {{ pad.updatedBy }} {{ pad.updatedAt|ago }}, revision {{ pad.revision }}{% endif %} · about {{ pad.project ? pad.project.name : 'every project' }}{% else %}A working document a seat writes for you, and you can edit.{% endif %}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_scratchpad') }}">Scratchpad</a>{% if pad and not current %}<a href="{{ path('cockpit_scratchpads') }}">All</a><span>{{ pad.id }}</span>{% endif %}{% endblock %}
+{% block actions %}
+  {% if pad %}<a class="btn" href="{{ path('cockpit_scratchpad_edit', {id: pad.id}) }}">{{ icons.icon('edit') }} Edit</a>{% endif %}
+  <a class="btn{{ pad ? '' : ' btn--primary' }}" href="{{ path('cockpit_scratchpad_new') }}">{{ icons.icon('plus') }} New</a>
+  <a class="btn btn--ghost" href="{{ path('cockpit_scratchpads') }}">All scratchpads</a>
+  {% if pad %}<a class="btn btn--ghost btn--danger" href="{{ path('cockpit_scratchpad_remove', {id: pad.id}) }}">Remove…</a>{% endif %}
+{% endblock %}
+{% block body %}
+  {% if pad %}
+    <div class="stack" id="scratchpad">
+      {% if not current %}<div class="flash flash--notice">A newer scratchpad was written since this one. <a href="{{ path('cockpit_scratchpad') }}">Read the current one</a>.</div>{% endif %}
+      {% if pad.summary or pad.source %}
+        <div class="card">
+          <div class="card__body stack">
+            {% if pad.summary %}<p class="scratchpad__summary">{{ pad.summary|nl2br }}</p>{% endif %}
+            {% if pad.source %}<p class="scratchpad__source muted">Source: {{ pad.source }}</p>{% endif %}
+          </div>
+        </div>
+      {% endif %}
+      <div class="card"><div class="card__body prose scratchpad__body">{{ pad.body|md }}</div></div>
+    </div>
+  {% else %}
+    <div class="card"><div class="card__body">{{ ui.empty('No scratchpad yet.', 'A seat writes one with scratchpad_write: where a piece of work stands, a comparison, a plan to read. Or write one yourself.') }}</div></div>
+  {% endif %}
+{% endblock %}

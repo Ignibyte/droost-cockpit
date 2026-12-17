@@ -8,6 +8,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block head_title %}{{ block('title')|striptags|trim }}{% endblock %} · Droost Cockpit</title>
   {{ cockpit_inline('theme') }}
+  {{ cockpit_inline('links') }}
   <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ asset('cockpit.css') }}?v={{ cockpit_version() }}">
   <script defer src="{{ asset('cockpit.js') }}?v={{ cockpit_version() }}"></script>
@@ -31,6 +32,7 @@
         {% endfor %}
       </nav>
       <div class="topbar__tools">
+        <button type="button" class="btn btn--ghost btn--icon links-toggle" data-links-toggle aria-pressed="false" aria-label="Show the links' names beside their icons">{{ icons.icon('names') }}</button>
         <button type="button" class="btn btn--ghost btn--icon theme-toggle" data-theme-toggle aria-label="Theme">{{ icons.icon('sun') }}{{ icons.icon('moon') }}{{ icons.icon('contrast') }}</button>
         {% if app.user %}
           <div class="user-menu">

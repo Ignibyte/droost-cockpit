@@ -10,9 +10,15 @@
 
   icon(name, class) prints <svg class="icon icon--NAME CLASS">. cockpit.css sizes
   `.icon` from the font size (1.25em); the width/height attributes only matter
-  when the stylesheet is missing. An unknown name prints a small dot.
+  when the stylesheet is missing. An unknown name prints the icon named
+  `default`, with the class `icon--default`: a rounded square with a dot. In
+  the bars of links an entry is its icon alone, so no entry is left blank.
 
-  Names: dashboard, tickets, board, runs, questions, agents, specs, knowledge, projects, activity, extensions, settings, user, logout, plus, check, x, clock, alert, diff, link, search, chevron-right, chevron-down, sun, moon, menu, external, edit, play, pause, refresh, copy, contrast.
+  Names: dashboard, tickets, queue, up, down, top, board, runs, questions,
+  agents, specs, knowledge, scratchpad, todo, vault, projects, activity,
+  extensions, settings, user, logout, plus, check, x, clock, alert, diff,
+  link, search, chevron-right, chevron-down, sun, moon, menu, external,
+  edit, play, pause, refresh, copy, contrast, names, default.
 
   public/styleguide.html inlines the same shapes (the "Icons" section).
 #}
@@ -30,6 +36,9 @@
     'agents': '<rect x="4" y="8" width="16" height="11.5" rx="2.5"/><path d="M12 8V5"/><circle cx="12" cy="3.8" r="1.2"/><path d="M9 12.5v2.5M15 12.5v2.5"/><path d="M1.8 12.5v3M22.2 12.5v3"/>',
     'specs': '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h3.5"/>',
     'knowledge': '<path d="M12 6.5C10.5 5 8 4.5 4 4.5a1 1 0 0 0-1 1V18a1 1 0 0 0 1 1c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1c-4 0-6.5.5-8 2z"/><path d="M12 6.5V21"/>',
+    'scratchpad': '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 3v3M12 3v3M15 3v3"/><path d="M9 11h6M9 14.5h6M9 18h3"/>',
+    'todo': '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.5l3 3 5.5-6.5"/>',
+    'vault': '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2.5"/>',
     'projects': '<path d="M3 7a2 2 0 0 1 2-2h4.1a1 1 0 0 1 .8.4l1.5 2a1 1 0 0 0 .8.4H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     'activity': '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>',
     'extensions': '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 3.5v7M13.75 7h7"/>',
@@ -55,9 +64,12 @@
     'pause': '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
     'refresh': '<path d="M20 11A8 8 0 0 0 6.2 6.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 13.8 4.7l2.2-2.2"/><path d="M20 20v-4.5h-4.5"/>',
     'copy': '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>',
-    'contrast': '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>'
+    'contrast': '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>',
+    'names': '<rect x="3" y="4.5" width="6" height="6" rx="1.5"/><path d="M12.5 7.5H21"/><rect x="3" y="13.5" width="6" height="6" rx="1.5"/><path d="M12.5 16.5H21"/>',
+    'default': '<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="2.25"/>'
   } -%}
-  <svg class="icon icon--{{ name }}{{ class ? ' ' ~ class }}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ (shapes[name] ?? '<circle cx="12" cy="12" r="3"/>')|raw }}</svg>
+  {%- set known = shapes[name] is defined -%}
+  <svg class="icon icon--{{ known ? name : 'default' }}{{ class ? ' ' ~ class }}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ (known ? shapes[name] : shapes['default'])|raw }}</svg>
 {%- endmacro %}
 
 {# The logo mark that goes in .brand and .login__brand. cockpit.css colours it. #}

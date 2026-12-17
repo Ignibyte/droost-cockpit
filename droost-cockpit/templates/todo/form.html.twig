@@ -1,0 +1,52 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ todo ? 'Edit ' ~ todo.title : 'New to-do' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_todos') }}">To-do</a><span>{{ todo ? 'Edit' : 'New' }}</span>{% endblock %}
+{% block body %}
+  <form class="card form" method="post" id="todo-form">
+    <input type="hidden" name="_token" value="{{ csrf_token('todo') }}">
+    <div class="card__body stack">
+      <div class="grid grid--2">
+        <div class="field">
+          <label class="field__label" for="title">Title</label>
+          <input class="input" id="title" name="title" value="{{ values.title }}" maxlength="200" required{{ todo ? '' : ' autofocus' }}>
+          <div class="field__help">What is to be done or decided, in one line.</div>
+        </div>
+        <div class="field">
+          {% if todo %}
+            <span class="field__label">About</span>
+            <div>{{ todo.project ? todo.project.name : 'Every project' }}</div>
+          {% else %}
+            <label class="field__label" for="project">About</label>
+            <select class="select" id="project" name="project">
+              {% for one in projects %}<option value="{{ one.slug }}"{{ values.project == one.slug ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+              <option value=""{{ values.project == '' ? ' selected' }}>Every project</option>
+            </select>
+          {% endif %}
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="description">Description</label>
+        <textarea class="textarea" id="description" name="description" rows="8">{{ values.description }}</textarea>
+        <div class="field__help">The detail and any link, Markdown. May be empty. Never a secret or a token.</div>
+      </div>
+      <div class="grid grid--2">
+        <div class="field">
+          <label class="field__label" for="due">Due</label>
+          <input class="input" id="due" name="due" value="{{ values.due }}" placeholder="no time">
+          <div class="field__help">UTC. A date and time (2026-12-31 17:00), a date alone (09:00 that day), or 90m, 2h, 3d from now. Empty for no time.</div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="tags">Tags</label>
+          <input class="input" id="tags" name="tags" value="{{ values.tags }}">
+          <div class="field__help">Words between commas. At most 10.</div>
+        </div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">{{ todo ? 'Save' : 'Write it down' }}</button>
+        <a class="btn btn--ghost" href="{{ path('cockpit_todos') }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

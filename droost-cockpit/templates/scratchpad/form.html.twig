@@ -1,0 +1,60 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ pad ? 'Edit ' ~ pad.title : 'New scratchpad' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_scratchpad') }}">Scratchpad</a>{% if pad %}<a href="{{ path('cockpit_scratchpad_show', {id: pad.id}) }}">{{ pad.title }}</a>{% endif %}<span>{{ pad ? 'Edit' : 'New' }}</span>{% endblock %}
+{# The editor is not the cockpit's own: its files are served from here, and
+   the page's policy lets nothing of it reach another site. With scripts off
+   none of it runs, and the form is the plain box below. #}
+{% block head %}
+  <link rel="stylesheet" href="{{ asset('toastui-editor/toastui-editor.css') }}">
+  <link rel="stylesheet" href="{{ asset('toastui-editor/toastui-editor-dark.css') }}">
+  <script defer src="{{ asset('toastui-editor/toastui-editor-all.min.js') }}"></script>
+  <script defer src="{{ asset('scratchpad-editor.js') }}?v={{ cockpit_version() }}"></script>
+{% endblock %}
+{% block body %}
+  <form class="card form" method="post" id="scratchpad-form">
+    <input type="hidden" name="_token" value="{{ csrf_token('scratchpad') }}">
+    {% if pad %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+    <div class="card__body stack">
+      {% if pad and pad.revision != revision %}<div class="flash flash--notice">This form was opened at revision {{ revision }}, and the scratchpad is now at revision {{ pad.revision }}, last written by {{ pad.updatedBy }}. What you typed is below and is not saved. <a href="{{ path('cockpit_scratchpad_show', {id: pad.id}) }}" target="_blank" rel="noopener">Read it as it is now</a>, then <a href="{{ path('cockpit_scratchpad_edit', {id: pad.id}) }}">open it again</a> to change that.</div>{% endif %}
+      <div class="grid grid--2">
+        <div class="field">
+          <label class="field__label" for="title">Title</label>
+          <input class="input" id="title" name="title" value="{{ values.title }}" maxlength="120" required{{ pad ? '' : ' autofocus' }}>
+        </div>
+        <div class="field">
+          {% if pad %}
+            <span class="field__label">About</span>
+            <div>{{ pad.project ? pad.project.name : 'Every project' }}</div>
+          {% else %}
+            <label class="field__label" for="project">About</label>
+            <select class="select" id="project" name="project">
+              {% for one in projects %}<option value="{{ one.slug }}"{{ values.project == one.slug ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+              <option value=""{{ values.project == '' ? ' selected' }}>Every project</option>
+            </select>
+          {% endif %}
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="summary">Summary</label>
+        <textarea class="textarea" id="summary" name="summary" rows="2" maxlength="400">{{ values.summary }}</textarea>
+        <div class="field__help">What it holds, in a sentence or two. May be empty.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="source">Source</label>
+        <input class="input" id="source" name="source" value="{{ values.source }}" maxlength="255">
+        <div class="field__help">Where its content came from and how old that is. May be empty.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="body">Text</label>
+        <textarea class="textarea textarea--code" id="body" name="body" rows="24" data-scratchpad-editor>{{ values.body }}</textarea>
+        <div class="field__help">Markdown. Never a secret or a token.</div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">{{ pad ? 'Save' : 'Write it' }}</button>
+        <a class="btn btn--ghost" href="{{ pad ? path('cockpit_scratchpad_show', {id: pad.id}) : path('cockpit_scratchpad') }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

@@ -219,8 +219,16 @@ abstract class WebController extends AbstractController {
    */
   protected function back(Request $request, string $route, array $parameters = []): Response {
     $to = $request->request->get('_back');
-    // Only a path of the cockpit's own: never another site.
-    if (is_string($to) && str_starts_with($to, '/') && !str_starts_with($to, '//') && !str_contains($to, '\\')) {
+    // Only a path of the cockpit's own: never another site. It starts with
+    // one slash and has no backslash and no control character: a browser
+    // takes a tab or a newline out of an address before it reads it, which
+    // makes `/<tab>/host` into `//host`. None of those written with a
+    // percent sign either, whatever stands in front of the cockpit.
+    if (
+      is_string($to)
+      && preg_match('#\A/(?!/)[^\\\\\x00-\x1f\x7f]*\z#', $to) === 1
+      && preg_match('/%(?:2f|5c|[01][0-9a-f]|7f)/i', $to) !== 1
+    ) {
       return $this->redirect($to, Response::HTTP_SEE_OTHER);
     }
     return $this->redirectToRoute($route, $parameters, Response::HTTP_SEE_OTHER);

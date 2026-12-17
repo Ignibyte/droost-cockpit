@@ -58,7 +58,7 @@ something that was then undone.
 | `SessionRequestAnswered` | that was answered | `request`, `actor` (`Droost\Cockpit\Domain\TheRecord` when the cockpit answered from what a person put on record) |
 | `SessionStuck` | the cockpit noticed a session is stuck; sent once | `session`, `kind` (`silent`, `quiet`, `repeating`), `detail`, `paused` |
 | `SessionChanged` | an agent's session opened, changed state, ended, or got steps or journal lines (a sync that brings nothing new sends none; one that changes the state and brings lines sends one of each) | `session`, `what` (`opened`, `state`, `ended`, `lines`) |
-| `Removed` | a person removed a ticket, a spec, a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
+| `Removed` | a person removed a ticket, a spec, a scratchpad, a to-do (`kind` is `todo`), a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
 
 `actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
 signed in, or the operator at the cockpit's own command. `isPerson()` tells
@@ -192,6 +192,13 @@ final class ReleaseTools implements ToolProviderInterface {
 }
 ```
 
+A tool with `manager: TRUE` is kept from an agent's seat: it is not listed
+for one, and one that calls it by name is refused in the cockpit's words
+for a manager's tool, which speak of tickets. `Tool` takes one more
+argument, `refusal`, for a tool those words do not fit: the one line an
+agent's seat is told instead. `todo_done` gives the rule's own refusal
+there, so the tool and the rule say one thing.
+
 ## Add to the pages
 
 | Interface (`Droost\Cockpit\Extension\…`) | What it adds |
@@ -200,7 +207,36 @@ final class ReleaseTools implements ToolProviderInterface {
 | `TicketPanelInterface` | a panel beside a ticket: `weight()`, `render(Ticket)`; `NULL` to show nothing for that ticket |
 | `HealthCheckInterface` | one more thing looked at to say how an agent is: `check(Seat)` answers a `HealthFinding` (ok, warn or danger, and a line), or `NULL` |
 | `ReadinessCheckInterface` | one more thing looked at before a ticket starts: `check(Ticket)` answers a `ReadinessFinding` (`pass`, `fail` with what a person does about it, or `wait` for what will pass by itself and needs nobody), or `NULL` |
-| `NavProviderInterface` | links in the bars across the top: `items(?Project)` yields `NavItem`s; one whose section is the project's name goes in the project's bar, any other in the cockpit's |
+| `NavProviderInterface` | links in the bars across the top: `items(?Project)` yields `NavItem`s; one whose section is the project's name goes in the project's bar, any other in the cockpit's. A link is drawn as its icon (below) |
+
+**An entry's icon is what a person sees first.** On a screen wider than
+1100 pixels the links of both bars are their icons alone. An entry's label
+is still its link's text, so it is its name for a screen reader, and it is
+shown in a small label under the icon on hover and on keyboard focus; a
+count is a badge on the icon's corner. A person can turn the names back on
+with the button in the cockpit's bar, and their browser keeps the choice.
+At 1100 pixels and under, the links are their names with no icon, as
+before. So give each entry an icon that tells it from its neighbours, and
+keep its label short: it is read in a tooltip.
+
+A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
+`tickets`, `queue`, `up`, `down`, `top`, `board`, `runs`, `questions`,
+`agents`, `specs`, `knowledge`, `scratchpad`, `todo`, `vault`, `projects`,
+`activity`, `extensions`, `settings`, `user`, `logout`, `plus`, `check`,
+`x`, `clock`, `alert`, `diff`, `link`, `search`, `chevron-right`,
+`chevron-down`, `sun`, `moon`, `menu`, `external`, `edit`, `play`,
+`pause`, `refresh`, `copy`, `contrast`, `names`, `default`. The cockpit's
+own entries use `dashboard`, `questions`, `agents`, `activity`,
+`scratchpad`, `todo`, `vault`, `projects`, `user`, `extensions`, `tickets`,
+`queue`, `runs`, `specs`, `knowledge` and `settings`, each once: two
+entries with one icon are hard to tell apart.
+A `NavItem` that names none gets `link`. A name the template does not have
+draws `default`, a rounded square with a dot, and is never left blank. An
+extension cannot add an icon of its own yet.
+
+An entry whose section has a name is in a group of its own in the
+cockpit's bar, after a thin rule that carries the name (shown on hover);
+the group's list has the name for a screen reader.
 
 A panel's `render()` answers HTML. Use Twig for it (ask for
 `Twig\Environment` in the constructor), and the classes in
@@ -239,7 +275,7 @@ whoever is signed in: a page or a panel that reads that way narrows it to
 `Workbench::ids()` itself. A `TicketPanelInterface` panel is shown on a
 ticket's page, which only someone in its project opens. A Doctrine query of its
 own also finds what was removed, which the services leave out: it asks for
-`removedAt IS NULL` on a ticket, a spec and a project, and for `live = 1`
+`removedAt IS NULL` on a ticket, a spec, a scratchpad, a to-do and a project, and for `live = 1`
 on a seat.
 
 ## Read and change things
@@ -252,6 +288,8 @@ Ask for the cockpit's services in a constructor, by class:
 | `Runs` | runs, their events, questions and answers |
 | `Specs` | specs and their revisions |
 | `Knowledge` | entries and the projects' documents |
+| `Scratchpads` | the working documents: `latest($actor)` and `current($actor)` for what an actor reaches, `get()`, `write()`, and `rewrite()`, which must be given the revision that was read and refuses when the scratchpad is no longer at it. Each takes the actor and answers another project's scratchpad as one that is not there |
+| `Todos` | the to-do list: `listing($actor, $projectId, $tag, $all, $dueWithin)` answers `open`, `done` and `older` for what an actor reaches; `get()`, `add()` and `edit()`; `done()` and `reopen()`, which refuse an actor that is neither a person nor a manager's seat; `Todos::due()` reads a time due. Each takes the actor and answers another project's to-do as one that is not there, and each that depends on the time takes the moment as its last argument, for a test |
 | `Seats`, `Projects` | the seats and the projects; `Seats::revoke()` and `Projects::remove()` remove one, a person's only |
 | `Members` | who is in a project: `of()`, `add()` and `remove()` (an admin's or the operator's, each an entry in the People log), `projects($actor)` and `ids($actor)` for what an actor may use, `sees()` and `seats()` for the seats they are shown |
 | `People` | the people who sign in, their passwords, and the People log |
@@ -260,13 +298,13 @@ Ask for the cockpit's services in a constructor, by class:
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |
 | `Answers` | the answers on record |
-| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
+| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Scratchpads::remove()`, `Todos::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
 
 Change things through these services and not by writing to the entities:
 the rules (who may move a ticket, that a ticket's log is never rewritten,
 that a move is one of the table's) are in the services, and so are the
-events. `Tickets` and `Specs` refuse an actor who may not use the project,
-as if the project were not there; hand them the person signed in
+events. `Tickets`, `Specs`, `Scratchpads` and `Todos` refuse an actor who may not
+use the project, as if the project were not there; hand them the person signed in
 (`WebController::person()`) and the rule holds for your page too. Reading through Doctrine (`EntityManagerInterface`, the entities in
 `Droost\Cockpit\Entity`) is fine.
 
@@ -283,3 +321,18 @@ seat sees only its project; a person sees only the projects they are in,
 and only an admin says who is in one. An extension adds rules
 (`TicketMoving`) and cannot take these away, short of replacing a service,
 which is then no longer this cockpit.
+
+**The Vault has no way in.** A person's vault is theirs alone, and an
+extension gets nothing of it: no event when an item is added, shown or
+removed, no tool, prompt or resource to add to, no panel, no place in the
+navigation's counts, and nothing on `Cockpit`. `Domain\Vaults` is not in
+the table of services above on purpose. Each of its rules refuses whoever
+is not a person signed in (a seat, the operator at the command line), so a
+tool or a command an extension adds cannot read, list or remove an item
+through it; and what the tables `vaults` and `vault_items` hold is each
+value sealed to its vault's key, which only the person's vault password
+opens, and the password is kept nowhere. Do not read those tables, do not
+map an entity of your own onto them, and do not add a page, a tool or a
+listener that asks a person for their vault password: an extension that
+does is no longer inside what this cockpit promises its people. A removed
+item's row is deleted; nothing an extension keeps should hold a copy.

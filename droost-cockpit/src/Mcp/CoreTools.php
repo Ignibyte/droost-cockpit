@@ -9,6 +9,7 @@ use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Tickets;
+use Droost\Cockpit\Domain\Todos;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Spec;
 use Droost\Cockpit\Extension\ToolProviderInterface;
@@ -20,8 +21,8 @@ use Droost\Cockpit\Support\Time;
  * Every seat sees the tools that read. A manager's seat also sees the ones
  * that are a person's to use: moving a ticket, ordering the queue, handing
  * a ticket to a seat, answering a question, approving a spec, adding a
- * project. An agent's seat is not shown those, and is refused should it
- * call one by name.
+ * project, crossing a to-do off. An agent's seat is not shown those, and is
+ * refused should it call one by name.
  *
  * A tool that only reads says so (readOnlyHint), so a desktop app can let
  * it run without asking the person each time; the ones that write are the
@@ -43,14 +44,14 @@ final class CoreTools implements ToolProviderInterface {
    */
   public function tools(): iterable {
     foreach ($this->catalog() as $name => $tool) {
-      yield new Tool($name, $tool['title'], $tool['description'], $tool['properties'], $tool['required'], $tool['reads'], $tool['manager'], $tool['run']);
+      yield new Tool($name, $tool['title'], $tool['description'], $tool['properties'], $tool['required'], $tool['reads'], $tool['manager'], $tool['run'], $tool['refusal'] ?? '');
     }
   }
 
   /**
    * Builds the catalog.
    *
-   * @return array<string, array{title: string, description: string, properties: array<string, array<string, mixed>>, required: list<string>, reads: bool, manager: bool, run: \Closure(Args, Seat): array<array-key, mixed>}>
+   * @return array<string, array{title: string, description: string, properties: array<string, array<string, mixed>>, required: list<string>, reads: bool, manager: bool, run: \Closure(Args, Seat): array<array-key, mixed>, refusal?: string}>
    *   The tools.
    */
   private function catalog(): array {
@@ -491,6 +492,196 @@ final class CoreTools implements ToolProviderInterface {
         $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
         return $c->knowledge->add($id, $a->string('kind'), $a->string('title'), $a->string('body'), $a->optionalString('tags') ?? '', $s->name, $a->optionalInt('supersedes'));
       },
+    ];
+
+    $pad = static fn (Args $a): string => $a->has('body') ? ($a->optionalString('body') ?? '') : $a->string('body');
+
+    $tools['scratchpad_list'] = [
+      'title' => 'List scratchpads',
+      'description' => 'The scratchpads you reach, the newest written first, without their text: working documents in Markdown that a seat writes for the people and a person can edit (a status write-up, a comparison, a plan to read). Each has its title, summary, source, who wrote it and its revision. `current` is the id of the newest, the one the Scratchpad page opens. Read one with scratchpad_get.',
+      'properties' => [
+        'project' => array_merge($project, ['description' => 'One project\'s scratchpads and those of every project. Leave it out for all you reach.']),
+        'limit' => ['type' => 'integer', 'description' => 'Default 20.'],
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $slug = $a->optionalString('project');
+        $pads = $c->scratchpads->latest($s, $slug === NULL || trim($slug) === '' ? NULL : $pid($a, $s), $a->optionalInt('limit') ?? 20);
+        return ['current' => $pads[0]['id'] ?? NULL, 'scratchpads' => $pads];
+      },
+    ];
+
+    $tools['scratchpad_get'] = [
+      'title' => 'Read a scratchpad',
+      'description' => 'One scratchpad, whole: its text in Markdown, and its `revision`, which scratchpad_rewrite must be given. With no id, the current scratchpad: the newest you reach. A person may have edited it since a seat wrote it, so read it again before rewriting it.',
+      'properties' => [
+        'id' => [
+          'type' => 'integer',
+          'description' => 'The scratchpad\'s id (scratchpad_list). Leave it out for the current one.',
+        ],
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $current = $c->scratchpads->current($s);
+        $id = $a->optionalInt('id') ?? $current?->id;
+        if ($id === NULL) {
+          throw CockpitError::notFound('there is no scratchpad yet: scratchpad_write writes one.');
+        }
+        return $c->scratchpads->get($id, $s) + ['current' => $id === $current?->id];
+      },
+    ];
+
+    $tools['scratchpad_write'] = [
+      'title' => 'Write a new scratchpad',
+      'description' => 'Writes a new scratchpad, which becomes the current one: a working document for the people to read and edit on the Scratchpad page. Use it for something long that will be read as a whole and revised: where a piece of work stands, a comparison, a plan. A short fact, decision or runbook goes in knowledge_add, and what is to be built in spec_save. To change one that is there, use scratchpad_rewrite. Never put a secret or a token in one.',
+      'properties' => [
+        'title' => ['type' => 'string', 'description' => 'One line, at most 120 characters.'],
+        'body' => ['type' => 'string', 'description' => 'The document, Markdown. At most 500,000 characters.'],
+        'summary' => [
+          'type' => 'string',
+          'description' => 'What it holds, in a sentence or two. At most 400 characters.',
+        ],
+        'source' => [
+          'type' => 'string',
+          'description' => 'One line: where its content came from and how old that is. At most 255 characters.',
+        ],
+        'project' => array_merge($project, ['description' => 'The project it is about. A manager bound to no project leaves it out for a scratchpad about every project.']),
+      ],
+      'required' => ['title', 'body'],
+      'reads' => FALSE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid, $pad): array {
+        $slug = $a->optionalString('project');
+        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+        return $c->scratchpads->write($id, $a->string('title'), $a->optionalString('summary') ?? '', $a->optionalString('source') ?? '', $pad($a), $s);
+      },
+    ];
+
+    $tools['scratchpad_rewrite'] = [
+      'title' => 'Rewrite a scratchpad',
+      'description' => 'Replaces a scratchpad\'s text in place (give the whole new text). Give the `revision` scratchpad_get answered when you read it: if a person or another seat rewrote it since, this is refused and nothing is saved, so read it again and make your change to what it says now. A title, summary or source left out stays as it was. The text it had before is not kept.',
+      'properties' => [
+        'id' => ['type' => 'integer', 'description' => 'The scratchpad\'s id.'],
+        'revision' => ['type' => 'integer', 'description' => 'The revision you read, from scratchpad_get.'],
+        'body' => ['type' => 'string', 'description' => 'The whole new text, Markdown. At most 500,000 characters.'],
+        'title' => ['type' => 'string', 'description' => 'A new title. One line, at most 120 characters.'],
+        'summary' => ['type' => 'string', 'description' => 'A new summary. At most 400 characters.'],
+        'source' => ['type' => 'string', 'description' => 'A new source line. At most 255 characters.'],
+      ],
+      'required' => ['id', 'revision', 'body'],
+      'reads' => FALSE,
+      'manager' => FALSE,
+      'run' => static fn (Args $a, Seat $s): array => $c->scratchpads->rewrite($a->int('id'), $a->int('revision'), $a->optionalString('title'), $a->optionalString('summary'), $a->optionalString('source'), $pad($a), $s),
+    ];
+
+    $tools['todo_list'] = [
+      'title' => 'List to-dos',
+      'description' => 'The to-do list you reach: what a person must do or decide, and reminders with a time. `open` has the open ones, those with a time due first, soonest first; `done` has the ones a person crossed off in the last 7 days, newest first; `older` counts the crossed off ones left out. Each has `overdue`: it is open and its time due is past. Times are UTC. Read it before adding one, so nothing is written down twice.',
+      'properties' => [
+        'project' => array_merge($project, ['description' => 'One project\'s to-dos and those of every project. Leave it out for all you reach.']),
+        'tag' => ['type' => 'string', 'description' => 'Only those with this tag.'],
+        'all' => [
+          'type' => 'boolean',
+          'description' => 'true for every crossed off one, and not only the last 7 days\'.',
+        ],
+        'due_within' => [
+          'type' => 'integer',
+          'description' => 'Only the open ones due at or before now plus this many minutes: 0 for what is due or overdue now, 1440 for the next day.',
+        ],
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $slug = $a->optionalString('project');
+        return $c->todos->listing($s, $slug === NULL || trim($slug) === '' ? NULL : $pid($a, $s), $a->optionalString('tag'), $a->bool('all'), $a->optionalInt('due_within'));
+      },
+    ];
+
+    $tools['todo_add'] = [
+      'title' => 'Add a to-do',
+      'description' => 'Writes a to-do down for the people: something a person must do or decide, or a reminder with a time. A short title, the detail and any link in the description. A person crosses it off on the To-do page; you do not. Work for an agent is a ticket (ticket_create), and a question a run waits on is asked in the run. Never put a secret or a token in one.',
+      'properties' => [
+        'title' => ['type' => 'string', 'description' => 'One line, at most 200 characters.'],
+        'description' => ['type' => 'string', 'description' => 'The detail, Markdown. At most 20,000 characters.'],
+        'due' => [
+          'type' => 'string',
+          'description' => 'When it is due: a date and time as 2026-12-31T17:00:00Z (UTC when it names no offset), a date alone as 2026-12-31 (09:00 UTC that day), or a number and m, h or d from now, as 90m, 2h, 3d.',
+        ],
+        'tags' => [
+          'type' => 'array',
+          'items' => ['type' => 'string'],
+          'description' => 'At most 10, each at most 40 characters, with no comma.',
+        ],
+        'project' => array_merge($project, ['description' => 'The project it is about. A manager bound to no project leaves it out for a to-do about every project.']),
+      ],
+      'required' => ['title'],
+      'reads' => FALSE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $slug = $a->optionalString('project');
+        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+        return $c->todos->add($id, $a->string('title'), $a->optionalString('description') ?? '', $a->optionalString('due') ?? '', $a->strings('tags'), $s);
+      },
+    ];
+
+    $tools['todo_edit'] = [
+      'title' => 'Edit a to-do',
+      'description' => 'Changes a to-do\'s title, description, time due or tags. What is left out stays as it was; an empty `due` clears the time, and an empty list of `tags` clears them. It does not cross it off: that is a person\'s.',
+      'properties' => [
+        'id' => ['type' => 'integer', 'description' => 'The to-do\'s id (todo_list).'],
+        'title' => ['type' => 'string', 'description' => 'A new title. One line, at most 200 characters.'],
+        'description' => [
+          'type' => 'string',
+          'description' => 'A new description, Markdown. At most 20,000 characters.',
+        ],
+        'due' => [
+          'type' => 'string',
+          'description' => 'A new time due, as todo_add reads one; an empty string for no time.',
+        ],
+        'tags' => [
+          'type' => 'array',
+          'items' => ['type' => 'string'],
+          'description' => 'The tags it has from now on; an empty list for none.',
+        ],
+      ],
+      'required' => ['id'],
+      'reads' => FALSE,
+      'manager' => FALSE,
+      'run' => static fn (Args $a, Seat $s): array => $c->todos->edit(
+        $a->int('id'),
+        $a->optionalString('title'),
+        $a->optionalString('description'),
+        $a->has('due') ? ($a->optionalString('due') ?? '') : NULL,
+        $a->has('tags') ? $a->strings('tags') : NULL,
+        $s,
+      ),
+    ];
+
+    $tools['todo_done'] = [
+      'title' => 'Cross a to-do off',
+      'description' => 'Crosses a to-do off, on the person\'s word: use it when they say it is done, and not because it looks done. One that is crossed off stays as it is, with the time it was first crossed off.',
+      'properties' => ['id' => ['type' => 'integer', 'description' => 'The to-do\'s id (todo_list).']],
+      'required' => ['id'],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'refusal' => Todos::A_PERSONS,
+      'run' => static fn (Args $a, Seat $s): array => $c->todos->done($a->int('id'), $s),
+    ];
+
+    $tools['todo_reopen'] = [
+      'title' => 'Put a to-do back',
+      'description' => 'Puts a crossed off to-do back on the list as open, on the person\'s word. An open one stays as it is.',
+      'properties' => ['id' => ['type' => 'integer', 'description' => 'The to-do\'s id (todo_list).']],
+      'required' => ['id'],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'refusal' => Todos::A_PERSONS,
+      'run' => static fn (Args $a, Seat $s): array => $c->todos->reopen($a->int('id'), $s),
     ];
 
     $tools['document_read'] = [

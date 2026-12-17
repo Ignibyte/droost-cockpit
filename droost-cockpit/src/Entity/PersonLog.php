@@ -12,9 +12,9 @@ use Droost\Cockpit\Support\Time;
  * One thing that happened to a person who signs in. Never rewritten.
  *
  * A password changed, reset or set; the person let into a project or
- * taken out of one; or an app they let in, or a connection they ended. It
- * holds who did it and to whom, and never a password, a token, a code or a
- * hash of one.
+ * taken out of one; an app they let in, or a connection they ended; or a
+ * one-time sign-in link made for them, or used. It holds who did it and to
+ * whom, and never a password, a token, a code or a hash of one.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'person_log')]
@@ -55,6 +55,16 @@ class PersonLog {
    * A person ended one of their connections.
    */
   public const DISCONNECTED = 'disconnected';
+
+  /**
+   * A one-time sign-in link made for a person, at the command line.
+   */
+  public const LINK_MADE = 'link_made';
+
+  /**
+   * A person signed in with a one-time sign-in link.
+   */
+  public const LINK_USED = 'link_used';
 
   /**
    * The row's id.
@@ -101,7 +111,7 @@ class PersonLog {
     #[ORM\Column(length: 190)]
     public string $actor,
     /**
-     * What happened: changed, reset, set, let_in, taken_out, (dis)connected.
+     * What happened: one of this class's kinds, such as changed or link_made.
      */
     #[ORM\Column(length: 16)]
     public string $kind,

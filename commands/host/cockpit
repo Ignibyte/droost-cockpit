@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #ddev-generated
 ## Description: The Droost Cockpit: tickets, runs, specs and agents for this project
-## Usage: cockpit [setup|connect|skills|open|status|user:add|seat:add|seat:list|ticket:list|ticket:import|ticket:diff|project:sync|help] [args]
+## Usage: cockpit [setup|connect|skills|open|status|user:add|user:login|seat:add|seat:list|ticket:list|ticket:import|ticket:diff|project:sync|help] [args]
 ## Example: "ddev cockpit setup", "ddev cockpit open", "ddev cockpit connect", "ddev cockpit ticket:diff TICKET-3"
 
 # Runs the cockpit's command in the cockpit's container. Some commands are
@@ -67,6 +67,27 @@ case "$command" in
   open)
     echo "$url"
     if command -v open >/dev/null 2>&1; then open "$url"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url"; fi
+    ;;
+  user:login)
+    # A link that signs a person in once, with this project's address.
+    # --open is the host's to do: the container has no browser. The link is
+    # taken from the container and given to the host's, and is not printed.
+    open=""
+    name=""
+    for word in "$@"; do
+      if [ "$word" = "--open" ]; then open=1; elif [ -z "$name" ] && [ "${word#-}" = "$word" ]; then name="$word"; fi
+    done
+    if [ -z "$open" ]; then
+      cockpit user:login "$@" --url="$url"
+    else
+      [ -n "$name" ] || { echo "name the person: ddev cockpit user:login <name> --open" >&2; exit 1; }
+      opener=""
+      if command -v open >/dev/null 2>&1; then opener=open; elif command -v xdg-open >/dev/null 2>&1; then opener=xdg-open; fi
+      [ -n "$opener" ] || { echo "nothing here opens a link in a browser (open or xdg-open). Run it without --open and open the link it prints." >&2; exit 1; }
+      made="$(docker exec -i "$container" php /app/bin/cockpit user:login "$name" --url="$url")"
+      "$opener" "${made%%[[:space:]]*}" >/dev/null 2>&1 || { echo "the browser did not open. The link was not shown, and runs out in 5 minutes." >&2; exit 1; }
+      echo "Opened a one-time sign-in link for ${name} in the browser. It works once, within 5 minutes."
+    fi
     ;;
   ticket:import)
     # The folder, then what follows it (--update) on to the command.

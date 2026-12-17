@@ -28,10 +28,11 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              40 tools, 5 prompts, the projects' documents         │
+   │  /mcp              49 tools, 5 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
-   │                    questions, specs, knowledge, documents, diffs        │
+   │                    questions, specs, knowledge, scratchpads, to-dos,    │
+   │                    diffs, and each person's vault, sealed               │
    └───────────────────────────────▲────────────────────────────────────────┘
                                    │ HTTP, a seat's bearer token
                       droost in the project (work_item.provider: droost_cockpit)
@@ -106,10 +107,13 @@ files out and keeps the database volume.
 
 | Page | What a person does there |
 |---|---|
-| **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
+| **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the open to-dos that are overdue or due within 24 hours when there are any, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent and removes a seat on its page |
-| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
+| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, to-do, seat and project removed, in which project, by whom, when and why |
+| **Scratchpad** | reads the current scratchpad: the newest working document a seat or a person wrote, for one of their projects or for every project (a status write-up, a comparison, a plan to read), as Markdown, with its summary, where its content came from, who wrote it and who rewrote it; lists all of them, newest first; writes a new one; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one |
+| **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
+| **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
@@ -122,8 +126,19 @@ files out and keeps the database volume.
 
 The links to these pages run across the top, in two bars: the cockpit's
 own, and under it the current project's. Nothing stands beside a page, so
-it reads well in a narrow pane beside a conversation in a desktop app; a
-bar wider than the pane scrolls sideways.
+it reads well in a narrow pane beside a conversation in a desktop app.
+
+On a screen wider than 1100 pixels the links are icons. A link's name is
+shown under its icon when the pointer or the keyboard's focus is on it,
+and is the link's name for a screen reader throughout. A count, such as
+the open questions, is a badge on the icon; the page that is open is
+marked as before; and a group with a name (Cockpit, an extension's) comes
+after a thin rule that carries the name. The button beside the theme's
+turns the names back on, icon and name as before, and the browser keeps
+that choice: it is not a setting of the account, and another browser
+starts with icons. At 1100 pixels and under, the links are their names
+with no icon, and the button is not there. A bar of names wider than the
+pane scrolls sideways.
 
 The parts of a page that change (the board, the queue, the runs, a run,
 the agents, a session, the activity, the questions) are told as things
@@ -173,6 +188,32 @@ are read by that project's members and the admins.) A
 changed password signs the person out of every other browser; the one they
 changed it in stays signed in. A person whose password an admin reset is
 asked by the admin to change it; the cockpit does not make them.
+
+**A one-time sign-in link**, from the host:
+`ddev cockpit user:login <name>` prints a link, `/login/once/<token>`,
+that signs that person in once, within five minutes, the way `drush uli`
+does for Drupal. It is for the person who would rather not type a password,
+and for an agent that drives a browser for a person: the agent opens the
+cockpit as them and never holds their password. `--open` gives the link to
+the host's browser instead and prints no token; `--url=<origin>` says the
+address the browser reaches the cockpit at, which the add-on fills in.
+
+The link is as strong as access to the host, and no stronger: whoever can
+run the command there can set anyone's password already. So only the
+command makes one. No page, MCP tool or API route does, for oneself or for
+anyone, and a seat is refused. The token is 32 random bytes, and the
+cockpit keeps only its SHA-256. Making a new link for a person ends their
+earlier ones. A link that was used, has run out or was never made goes to
+the sign-in form, which says one sentence for all three; five of those
+from one address and the next waits a quarter of an hour, as five wrong
+passwords do. A good link signs the person in exactly as the form does and
+goes to the dashboard. It does not open their Vault: the vault password is
+asked as before. The Activity page's People log says a link was made, for
+whom, and that it was used, never the token, and the cockpit's own logs
+are written with the token taken out. Two places are outside the cockpit
+and keep the address: the access log of a web server in front of it, and
+the browser's history. By then the link is used up, or runs out within
+five minutes.
 
 ## Connect a desktop app
 
@@ -249,10 +290,10 @@ reach. For a local cockpit use the stdio lines above, or open a tunnel
 
 | | Who | May |
 |---|---|---|
-| **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each |
-| **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
+| **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each. Their vault is theirs only: no admin, and no seat of any kind, their own app's among them, reaches it |
+| **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects, cross a to-do off and put one back. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
 | **A person's seat** | an app a person let in, such as Claude's custom connector | what a manager's seat may, in the projects its person is in, asked again at each request; it adds a project only when its person is an admin. It has no token of its own: the app signs in as the person. What it does is recorded as the seat's, not as the person's click |
-| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs and entries, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question or approve a spec |
+| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs, entries and scratchpads, write a to-do down and edit one, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question, approve a spec or cross a to-do off |
 
 A ticket moves on its run's events or on a manager's word. That is the rule
 that keeps an agent in line here, and it costs the person nothing: they
@@ -271,11 +312,15 @@ let go of, and its name is free for a new seat. Neither removes a seat while
 a session of it is open or a ticket it holds is in progress.
 
 Removing is a person's, and never a seat's. Anyone in a project removes its
-tickets and specs; an admin removes a seat and a project. Each is removed on
+tickets, specs, scratchpads and to-dos, and anyone a scratchpad or a to-do
+of every project;
+an admin removes a seat and a project. Each is removed on
 its own page, from a second page that asks once more; no MCP tool removes
 anything, and a seat that reaches the rule another way is refused. What is
 removed is hidden and kept: it leaves every page, list, search and answer,
-and its rows stay in the database. A ticket's id is never given to another
+and its rows stay in the database. The one exception is an item of a
+person's vault, which that person removes on the Vault page for their vault
+password: its row is deleted, and the Removed log has no line of it. A ticket's id is never given to another
 ticket; a spec's short name, a seat's name and a project's slug are free
 again. A ticket others wait on, a ticket in progress or with an open
 session, a spec a ticket builds, a seat at work and a project with work
@@ -365,8 +410,34 @@ is.
 | Answers on record | `record_list` | `record_save`\* |
 | Specs | `spec_list`, `spec_get` | `spec_save`, `spec_mark`\* |
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
+| Scratchpads | `scratchpad_list`, `scratchpad_get` | `scratchpad_write`, `scratchpad_rewrite` |
+| To-dos | `todo_list` | `todo_add`, `todo_edit`, `todo_done`\*, `todo_reopen`\* |
 
 \* a manager's.
+
+A scratchpad is a long working document that is rewritten in place, where
+a knowledge entry is short and is superseded. `scratchpad_get` answers the
+`revision` a scratchpad is at, and `scratchpad_rewrite` must be given it:
+if a person or another seat rewrote the scratchpad since, the rewrite is
+refused, nothing is saved, and the seat reads it again. With no id,
+`scratchpad_get` answers the current one, the newest the seat reaches.
+
+A to-do is something a person must do or decide, or a reminder with a
+time: a seat writes it down with `todo_add`, and a person crosses it off.
+`todo_list` answers `open` (those with a time due first, soonest first,
+then the undated), `done` (the ones crossed off in the last 7 days, newest
+first; all of them with `all`) and `older`, how many crossed off ones were
+left out; `project`, `tag` and `due_within` (minutes from now; 0 for what
+is due or overdue now) narrow it. Each to-do has `overdue`: it is open and
+its time due is past. A time due (`due`) is a date and time as
+`2026-12-31T17:00:00Z`, which is UTC when it names no offset; a date alone
+as `2026-12-31`, which is 09:00 UTC that day, since the cockpit keeps every
+time in UTC and has no time zone of its own; or a number and `m`, `h` or
+`d` for minutes, hours or days from now, as `90m`, `2h`, `3d`. Anything
+else is refused, and nothing is saved. `todo_edit` changes what it is
+given and keeps the rest; an empty `due` clears the time. `todo_done` and
+`todo_reopen` are a manager's, used on the person's word; an agent's seat
+that calls one is told that crossing off is a person's.
 
 Five prompts appear in the desktop app's menu: `standup`, `watch`,
 `triage` and `review` for a manager, and `work_next` for any seat. Each
@@ -886,7 +957,9 @@ the host after `setup` writes it in the container.
   no cockpit served under a path. `/work-items/v1` takes seats' tokens only.
 - **More than a name and a password** for people: no single sign-on, no
   password reset by mail (the cockpit sends no mail: an admin resets one on
-  the People page). A person is added, removed or made an admin only on the
+  the People page), and no sign-in link a person asks for on a page or is
+  sent: the one-time link is made on the cockpit's host only, lasts five
+  minutes and lands on the dashboard, and neither can be chosen. A person is added, removed or made an admin only on the
   cockpit's host.
 - **More than in or not in** a project: no roles inside one. Whoever is in
   a project does there all a person does, and only an admin says who is in.
@@ -909,9 +982,9 @@ the host after `setup` writes it in the container.
 - **Files on a ticket**: a design a person attaches, given to the agent that
   works it. The Drupal cockpit's design upload and intake flow are not
   rebuilt.
-- **Putting back** what was removed, on a page. A removed ticket, spec or
-  project is kept, and whoever runs the cockpit can put it back in the
-  database; nobody else can yet.
+- **Putting back** what was removed, on a page. A removed ticket, spec,
+  scratchpad, to-do or project is kept, and whoever runs the cockpit can put it
+  back in the database; nobody else can yet.
 - **A held plan as a question.** A run of this repository's workflow held
   at plan for a person's yes is listed among the run's events; it does not
   show as waiting on the Questions page, and a yes is given with
@@ -923,9 +996,46 @@ the host after `setup` writes it in the container.
   in the cockpit is not written back to the files: the next `--update` puts
   the file's state and words back. A run given up leaves its ticket in
   progress in the cockpit until then.
+- **Reminders that pop up or are sent by mail.** A to-do that is due is
+  marked on the To-do page, on the dashboard and in `todo_list`'s answer.
+  Nothing is sent to anyone, no event tells an extension that one was
+  written or crossed off, and an open To-do page shows a change when it is
+  loaded again.
+- **To-dos that come round again.** A to-do is due once; one for every
+  week is written down every week.
+- **A to-do for one person, or moved to another project.** It is for
+  everyone who reaches its project, and its project is set when it is
+  written. `knowledge_search` does not find to-dos.
+- **A scratchpad's earlier text.** A rewrite replaces a scratchpad's text
+  and counts a revision; the text it had before is not kept, and two
+  rewrites are not merged: the second writer is refused and reads it
+  again. What must keep its revisions is a spec.
+- **Scratchpads in a search.** `knowledge_search` and the Knowledge page
+  find entries, specs and documents, and no scratchpad. No event tells an
+  extension that one was written, and the pages' stream does not either:
+  an open Scratchpad page shows a rewrite when it is loaded again.
+- **Images in a scratchpad's editor.** Its toolbar has no image button,
+  and the pages' policy shows an image only from the cockpit itself.
 - **Erasing for good.** Nothing is deleted through a page, a tool or the
-  command, apart from documents a project no longer has: a removed thing's
-  rows, a project's run events among them, stay in the database.
+  command, apart from documents a project no longer has and an item a
+  person removes from their own vault: a removed thing's rows, a project's
+  run events among them, stay in the database.
+- **Recovery of a lost vault password.** The vault password is kept
+  nowhere, and nobody can reset it: not the person, not an admin, not
+  whoever runs the cockpit. Lose it and the values in that vault are gone.
+  A new password signed in with does not change it.
+- **Sharing a vault item.** An item is its person's alone. It cannot be
+  shown to another person, a project or a seat, and no admin reads it.
+- **A seat or a tool that reads the vault.** There is no MCP tool, prompt
+  or resource, no `cockpit` command, no route under `/work-items/v1`, no
+  event and no socket for an extension, and there will not be one: an
+  agent that needs a secret is given it by its person, outside the vault.
+- **More of a vault.** No export or import, no second factor, no editing
+  an item in place (remove it and add it again), no folders or search, no
+  generator of passwords, and no log of what was added, shown or removed.
+  An item's name and dates are not encrypted. The row a removal deletes is
+  gone from the cockpit's tables; what MySQL's own files and any backup
+  still hold of it is the sealed bytes, outside the cockpit's reach.
 
 See [docs/design.md](docs/design.md) for why it is built this way and what
 is still the owner's to decide.

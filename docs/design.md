@@ -150,13 +150,46 @@ this markup. Gin is GPL-2.0-or-later, as this is.
 **Links across the top, not down the side.** The cockpit is mostly read in
 a pane beside a conversation in a desktop app, where a column of links
 would take a quarter of the width. So the links are two bars: the
-cockpit's own (Dashboard, Questions, Agents, Activity, Projects,
-Extensions, and People for an admin: a link that answers 403 is not shown),
+cockpit's own (Dashboard, Questions, Agents, Activity, Scratchpad,
+Projects, Extensions, and People for an admin: a link that answers 403 is not shown),
 and under it the current project's (Tickets, Queue, Runs,
 Specs, Knowledge, About), with the project's name or the switch at its
 start. A bar wider than the pane scrolls sideways and fades at the edge
-that has more; nothing opens or collapses, and nothing about it is kept in
-the browser. Where a page is (its breadcrumb) is a line above its title.
+that has more; nothing opens or collapses. Where a page is (its
+breadcrumb) is a line above its title.
+
+**The links are icons on a wide screen** (2026-12-17). With Scratchpad,
+To-do, Vault and an extension's pages, the cockpit's bar of names was
+longer than most panes and scrolled. The owner asked for icons only, if
+possible. The bars stay across the top: the decision above stands, and a
+rail down the side would take from a narrow pane what the icons give back.
+
+- *Each link is its icon in a square, above 1100 pixels.* Its name is
+  still its text, hidden from sight only, so a screen reader is told what
+  it was told before; no `title` names a link, since a title is not shown
+  to a keyboard. On hover and on focus the name is a label under the icon,
+  drawn by the stylesheet alone.
+- *A bar of icons does not scroll.* A scrolling bar would cut the labels
+  off at its edge. Icons take a fraction of the width their names did; a
+  bar with more icons than fit takes a second row.
+- *A section keeps its rule, which now carries its name.* The rule is an
+  element of its own with the name as its `title`, hidden from a screen
+  reader, which has the list's `aria-label`.
+- *One thing is now kept in the browser:* whether the names are on
+  (`cockpit.links` in `localStorage`, as the theme is kept). A button
+  beside the theme's turns them on, and the bars are then as they were. A
+  second inline script, allowed by its hash, applies it before the first
+  paint. It is not on the account: it is about a screen, not a person.
+- *A narrow pane is as it was:* names, no icons, scrolling. Icons with no
+  hover are a guess, and a pane beside a conversation is where the cockpit
+  is mostly read.
+- *An unknown icon name draws a default icon.* It drew a dot, which beside
+  a name was enough and alone is not.
+- Turned down: a rail down the side; a label drawn by the script (the
+  stylesheet does it, so it works before the script loads); the names
+  growing out of the icon in the bar (the links after it move under the
+  pointer); `aria-label` on each link in place of its text (the count is
+  then not part of the name); the choice kept on the account.
 
 **A third log, for people** (2026-12-14). A password changed on a page had
 to be logged, and neither log could hold it: a ticket-log row must have a
@@ -590,6 +623,429 @@ failing where two could not run, one passed and six were off.
   replaced at its next attempt, and the pages and the seat's health show
   them only for a run under way. Turned down: a migration re-reading each
   run's last attempt, for the few runs under way at the upgrade.
+
+**A Scratchpad beside Knowledge, and its editor kept in the cockpit**
+(2026-12-16). A seat that writes up where a piece of work stands, or lays
+out a comparison for a person to read and correct, had nowhere to put it.
+A knowledge entry is short and is never rewritten; a spec is what gets
+built, and a change to it wants a person's approval; a comment is a line in
+a ticket's log. A scratchpad is the fourth thing: long (up to 500,000
+characters), for one project or for all, rewritten in place by a seat or a
+person, and the newest one is the current scratchpad, which the Scratchpad
+link opens. The owner asked for it in the cockpit itself and not in an
+extension, with nothing in it that belongs to one company or one tracker.
+
+- *One table, `scratchpads`, and one service, `Domain\Scratchpads`.* Who
+  first wrote it (`author`), who last did (`updated_by`) and whether that
+  was a person (`by_person`) are kept as a spec's revision keeps them.
+  Reach is the cockpit's: the service takes the actor, a person or a seat,
+  and another project's scratchpad is answered as one that is not there, in
+  the same words. The pages are under `/scratchpad` and not under a
+  project, since the current one may be about every project; the link is
+  in the cockpit's bar, after Activity.
+- *A rewrite names the revision that was read.* A seat and a person edit
+  the same text, and the second to save would replace the first's words
+  unseen. `revision` counts the writes; `scratchpad_get` and the Edit form
+  carry it, and a rewrite that names another is refused with a 409 that
+  says which revision it is at and by whom, and that nothing was saved.
+  The row is read `FOR UPDATE` inside the unit, so of two rewrites that
+  arrive together one waits and is then refused. The Edit form shown again
+  after a refusal keeps what was typed and the revision it was opened at,
+  so sending it again is refused again. Turned down: a hash of the text as
+  the token (a longer value to carry, and it says nothing a person can
+  read); the time of the last change (two writes in one second); keeping
+  every revision as a spec does (a 500,000-character document rewritten
+  through a working day is not what a history is for); merging two
+  rewrites.
+- *Newest written, not newest changed.* The current scratchpad is the one
+  with the highest id. Rewriting an older one does not bring it to the
+  front: correcting last week's comparison should not replace today's
+  status on the page a person opens.
+- *Removing is as for a spec.* A person's, from a page that asks once
+  more; the row is kept and marked, and the Removed log has a line of kind
+  `scratchpad` with its number. No tool removes one. A removal of a
+  scratchpad of no project is read on the log by an admin, as a seat's of
+  no project is.
+- *Lengths are refused, not cut.* A title over 120 characters, a summary
+  over 400, a source line over 255, a body over 500,000 and anything that
+  is not valid UTF-8 are refused with nothing saved, where `Knowledge` cuts
+  a title at 255: a document cut short without a word is worse than one
+  sent again. Characters are counted, and a form's two-character line end
+  counts, and is kept, as one.
+- *The editor is TOAST UI Editor 3.2.2 (MIT), kept under
+  `public/toastui-editor/`.* A long document in a bare box is hard to
+  write; the editor gives a toolbar and a preview beside the Markdown. Its
+  script, its two stylesheets and a note of where each came from, with its
+  sha256 and the licence, are in the repository and served by the cockpit:
+  the pages' Content-Security-Policy allows scripts and styles from the
+  cockpit alone, and was not changed for it. `public/scratchpad-editor.js`
+  starts it, since the policy allows no inline script but the theme's, and
+  starts it with `usageStatistics: false`: by default the editor reports
+  its use to Google Analytics, and the policy would stop that request even
+  if the option were dropped. The folder is not `public/vendor/` because
+  the repository ignores every folder of that name.
+- *The form is the textarea.* The editor takes the box's place when its
+  script runs and copies its Markdown back into the box on every change
+  and on submit, so what is posted is the box, with scripts on or off, and
+  the rule and its refusals are one. It opens as Markdown, so opening a
+  scratchpad does not rewrite its text. The editor's own preview shows
+  HTML in the text as markup, after its sanitiser; the saved page shows it
+  as text, as every page does.
+- Turned down: loading the editor from its maker's CDN (another site in
+  the policy, and a page that works only with the network); the npm
+  package, which needs eight ProseMirror packages beside it and a build
+  the cockpit does not have; a preview drawn by the server as the person
+  types, which is a request for every pause in typing; writing an editor.
+
+**A to-do list a seat writes and a person crosses off** (2026-12-16). An
+agent that finds something only a person can do (a decision, a sign-in, a
+call to make, a thing to look at on Thursday) had nowhere to leave it that
+the person would see and tick. A question waits on an answer inside a run;
+a ticket is work for an agent; a scratchpad is a document. A to-do is a
+line: a title, a description in Markdown, a time it is due, tags, for one
+project or for all. The owner asked for it in the cockpit itself, with
+nothing in it that belongs to one company or one tracker.
+
+- *Crossing off is a person's.* A to-do says what a person has yet to do,
+  and it says so only while nobody else can tick it. An agent that could
+  cross off what it wrote would cross off what it believed was done, and
+  the list would become the agent's account of the person's day.
+  `Todos::done()` and `reopen()` take a person, on the page, or a
+  manager's seat, which is a person's desktop app and asks them before a
+  tool that writes; an agent's seat is refused with a 403 that says so and
+  tells it what it may do instead: leave it open and say what it did in the
+  description. `todo_done` and `todo_reopen` are manager's tools, so an
+  agent's seat is not shown them. Turned down: letting the seat that wrote
+  a to-do cross it off; a third state, "the agent says it is done", for a
+  person to confirm (a description says that already).
+- *A manager's tool may say its own refusal.* An agent's seat that called
+  a manager's tool was told one line, about tickets and runs. `Tool` takes
+  an optional `refusal`; the two to-do tools give the rule's words, and
+  every other tool is refused as it was.
+- *Crossed off once.* Crossing off one that is crossed off changes
+  nothing and keeps the first time and name, so a click sent twice, or a
+  desktop app that repeats a call, does not rewrite when it was done.
+  Putting back empties both. Neither counts as an edit: `updated_at` is
+  for the words, the time due and the tags.
+- *Every time is UTC, and a date alone is 09:00 UTC.* The cockpit sets UTC
+  at its kernel, writes and shows every time in UTC, and has no time zone
+  to configure. A time due that names an offset is that moment, kept as
+  UTC; one that names none is UTC. A date alone has to mean some hour, and
+  midnight would mark a to-do overdue through the whole day it is due, so
+  it is 09:00, the morning of that day. A number and `m`, `h`
+  or `d` counts from now. Anything else ("tomorrow", `31/12/2026`, a date
+  that does not exist) is refused with the three forms named: a guessed
+  date is worse than none. Turned down: a time zone for the cockpit or for
+  each person, which is its own piece of work and would change every time
+  on every page; reading free words.
+- *The list keeps seven days of what was crossed off.* The open ones come
+  with those that have a time first, soonest first, then the undated; the
+  crossed off ones newest first, the last seven days' unless all are asked
+  for, with a count of the rest, so the page and a tool's answer stay short
+  and nothing is hidden without a word. "Overdue" is open and past its
+  time, and is worked out when it is asked, not kept.
+- *Tags are a list on the row.* At most ten, each one line of at most 40
+  characters, kept as JSON text; the same tag twice, whatever its case, is
+  one. A tag holds no comma, because the form takes tags as words between
+  commas and would split it at the next edit. Turned down: a table of
+  tags, for a filter over a list this short.
+- *Lengths are refused, not cut*, as a scratchpad's are: a title over 200
+  characters, a description over 20,000, and anything that is not valid
+  UTF-8. Each refusal says nothing was saved.
+- *Reach, removing and the pages follow the scratchpads.* The service
+  takes the actor; another project's to-do is one that is not there. A
+  person removes one from a page that asks once more, the row is kept, and
+  the Removed log has a line of kind `todo`. The pages are under `/todo`,
+  with the link after Scratchpad. Crossing off is a form with a token of
+  its own on each row, never a link.
+- *The dashboard shows what is due soon, or nothing.* A panel lists the
+  open to-dos that are overdue or due within 24 hours and links to the
+  page; with none it is not there, so a cockpit that uses no to-dos looks
+  as it did. It has no button: the dashboard refreshes itself, and a form
+  in it would be replaced under the pointer.
+- Not built: reminders that pop up or are mailed, to-dos that come round
+  again, a to-do for one person. The README says so.
+
+**A Vault that is a person's alone, where removing is deleting**
+(2026-12-16). A person who works with agents has passwords and keys to keep
+near the work, and the one place they must not be is where an agent can
+read them: a scratchpad, a to-do, a ticket and an entry are all read by
+seats. The owner asked for a Vault in the cockpit itself, with nothing in
+it that belongs to one company. Its cryptography was designed and tested
+in another product of the owner's, and is carried over function by
+function; nothing in it is new, and all of it is libsodium.
+
+- *The cryptography, in five lines.* Each vault has a key pair. Adding an
+  item seals its name and value to the public key (`crypto_box_seal`), so
+  adding needs no password. The private key is kept locked
+  (`crypto_secretbox`) under a key made from the vault password with
+  Argon2id (`crypto_pwhash`, at libsodium's moderate cost: 3 passes over
+  256 MiB), and the salt and the cost are in the row beside it, so a later
+  version can raise the cost at the next change of password. Showing an
+  item unlocks the private key for that one request; nothing unlocked is
+  kept in a session, a cookie, a cache, a file or a log, and the keys are
+  zeroed (`sodium_memzero`) once used. The password is never stored.
+- *What is not encrypted:* an item's name and its dates, so the list is
+  drawn without the password. The page says not to put a secret in a name.
+  The name is sealed in beside the value as well, so a sealed value moved
+  under another name in the table does not open as that name.
+- *A person's alone.* Every rule of `Domain\Vaults` takes whoever asks and
+  refuses all but a `User`, a person signed in, before it reads anything.
+  `isPerson()` would not do: the operator at the command line answers it
+  TRUE. A manager's seat is refused though it is a person's desktop app,
+  and so is a person's own connector: a program that can show a value can
+  be asked to by whatever it reads. An admin is a person like any other
+  here: another person's item is "no such item in your vault", in the
+  words an id nobody has gets, and whether it exists is not theirs to
+  learn. `Vaults` is not on `Cockpit`, which is what the tools, the API and
+  the commands hold; only `VaultController` calls it. There is no MCP tool,
+  prompt or resource, no command, no API route, no event, no dashboard
+  panel and no entry in a search, and `VaultTest` holds each of those.
+- *Removing here is deleting.* Everywhere else what a person removes is
+  hidden and kept, so a mistake can be put right and a log can say what
+  was there. A secret a person removed must be gone: a kept row is a kept
+  secret, and the person was told it left. `Vaults::remove()` deletes the
+  row, for the vault password, and does not go through `Removals`: the
+  Removed log would otherwise hold the item's name for everyone who reads
+  it. What MySQL's own files (its undo and binary logs) and a backup still
+  hold after that is the sealed bytes, and is outside the cockpit.
+- *No line in any log.* The Activity page's logs are read by other people,
+  and the people's log shows its entries of no project to everyone. An
+  item's name is its person's as much as its value is, so adding, showing
+  and removing write nothing anywhere. Turned down: a log of the person's
+  own, which is a list of names and times a thief of the database would
+  read first.
+- *Five wrong passwords, then a minute.* The count and the time to wait
+  until are columns of the vault's row, so they outlive a restart and are
+  one vault's, not one address's. A try reads the row `FOR UPDATE` in its
+  own transaction and keeps the count before it refuses, so two requests at
+  once are tried one after the other and neither is free; a refusal thrown
+  inside the unit would have undone the count with it. During the wait
+  nothing is tried and nothing is counted, and the right password is told
+  how many seconds are left. A minute is short on purpose: Argon2id is
+  what makes guessing slow, and a long lock would let anyone who can reach
+  the form keep a person out of their own vault.
+- *The password is asked every time.* Nothing remembers that a vault was
+  just opened. Each Show and each Remove is a POST with the vault password
+  and a token of its own, and the value is in the answer to that POST: not
+  in an address, not in a redirect, not in a flash, which the session
+  would keep until the next page. A refusal is drawn in the same answer
+  for the same reason. Every answer under `/vault` is sent with
+  `Cache-Control: no-store`, the redirect to sign in among them.
+- *Traces.* Each parameter that carries a vault password, a value or a key
+  is marked `#[\SensitiveParameter]`, so the page PHP draws for an error
+  while the cockpit is being developed, and a trace in a log, name the
+  parameter and not what it held. Doctrine's log of queries holds what is
+  written to the tables, which is the sealed bytes and the names.
+- *A value is text.* It is kept exactly as given, up to 16,384 bytes, and
+  must be valid UTF-8, which the design carried over did not ask: there a
+  value that was not would have been changed as it was sealed, and here it
+  is refused instead. A name is one line of at most 120 characters, and
+  one vault has it once, whatever its case.
+- *A vault password is 12 to 1024 characters*, typed twice, and is not the
+  sign-in password: a password that opens the pages is typed often and on
+  shared screens, and resetting it must not open the vault. Changing the
+  vault password locks the same private key again under a new salt, so the
+  items are not touched.
+- Turned down: unlocking for a while, with the key in the session (the
+  one thing the design exists to avoid); one key for the whole cockpit, in
+  its environment (whoever runs the cockpit could then read every vault,
+  and so could anything that reads its settings); encrypting the names (a
+  list that needs the password is a vault that is unlocked to be looked
+  at); a manager's tool that shows a value after the person says yes in
+  their desktop app (the value would then be in a conversation, and in
+  whatever keeps it); recovery by an admin or by a second key (a second
+  way in); hiding a removed item and keeping its row.
+- Not built: recovery, sharing, export and import, a second factor,
+  editing in place. The README says so.
+
+**A one-time sign-in link, made on the host and nowhere else**
+(2026-12-17). The owner works with an agent that drives the browser for
+them. A build of the cockpit signs everyone out, and the agent must not be
+given the person's password to sign them back in. Drupal has had the
+answer for years: `drush uli`. `cockpit user:login <name>` is the same
+thing here.
+
+- *It is the host's alone.* Whoever runs a command on the host can set
+  anyone's password already (`cockpit user:password`), so a link gives the
+  host nothing it lacked. Anywhere else it would be a new way in: a page
+  that makes one lets an admin be anyone without a trace in that person's
+  password, and a tool that makes one lets a seat become a person, which
+  is the line the cockpit draws everywhere. So the rule
+  (`Domain\LoginLinks`) is not on `Cockpit`, takes the operator and
+  refuses every other actor, and a test reads the source for who names it.
+- *How it is kept and used up.* The token is 32 random bytes. The table
+  `login_links` holds its SHA-256, whose it is, and three times: made,
+  runs out (five minutes after), used. A fast hash is right here: the
+  token is random and whole, not a password a person chose. A link is
+  taken by one `UPDATE` that sets `used_at` where it is empty and the link
+  has not run out, and the count of rows it changed says who won: two
+  requests at once cannot both sign in. Making a link deletes the
+  person's earlier ones.
+- *It signs in as the form does.* The route hands the person to Symfony's
+  own sign-in (`Security::login()`) on the form's firewall, so the
+  session's id is renewed and every listener of a sign-in hears it, the
+  one that notes the time among them. Nothing about a session opened by a
+  link differs from one opened by a password, and a changed password ends
+  it as it ends the others.
+- *One sentence for three failures.* Used, run out and never made are not
+  told apart, so the answer says nothing about which tokens exist. The
+  tries are counted by the sign-in form's own limiter, by address: a link
+  names nobody until it works.
+- *The token is the address, so the address is kept out of what the
+  cockpit writes.* Symfony's router logs each request's address and
+  parameters. A processor on every logger cuts the address after
+  `/login/once/` and takes the token of the link being asked out of
+  whatever else holds it, an error's words among them. The answers say
+  `no-store` and `no-referrer`. The people's log says a link was made and
+  used, and holds neither the token nor its hash. What the cockpit cannot
+  reach, it says: a web server's access log and the browser's history keep
+  the address, of a link that is by then used up or five minutes from
+  running out.
+- *`--open` opens where the browser is.* The command gives the link to
+  `open`, `xdg-open` or the program `COCKPIT_BROWSER` names, and prints no
+  token. Under the ddev add-on it runs in a container, which has none, so
+  the add-on's host command takes the link from the container and opens it
+  on the host.
+- Turned down: Symfony's own login links (`login_link`), which sign the
+  person's name and a time into the address and keep nothing, so a link
+  cannot be ended by a newer one or be seen to have been used, and works
+  until it runs out unless every use is counted in a cache; a link in a
+  POST's body (it must open from a terminal and a browser's address bar);
+  a link that lasts as long as a person chooses, or lands on a page they
+  name (an address to send someone to is one more thing to get wrong);
+  keeping the token to print it again.
+- Not built: a link a person asks for on a page or is mailed, a second
+  factor. The README says so.
+
+**The patch releases that close what a dependency audit named**
+(2026-12-17). A dependency scan named eleven advisories in the lock file,
+and `composer audit --locked` named more: 62 advisories over 16 packages,
+ten of them high. One command moved the lock file,
+`composer update "symfony/*" twig/twig league/commonmark --with-dependencies`,
+and after it the audit names none. 46 packages moved; none was added or
+removed.
+
+- *Nothing that is required changed.* Every Symfony component stays in
+  `7.4.*`, Twig in 3 and commonmark in `^2.10`. The project's Composer
+  setting `bump-after-update` wrote `^2.10.14` for commonmark after the
+  update; that line was put back and the lock file's hash with it, so
+  `composer.json` is what it was and `composer validate` still finds the
+  lock file its own. Raising a floor is a choice about what is required,
+  and this was a patch update.
+- *`league/commonmark` is named in the command.* It is required by name,
+  so an update of `symfony/*` and Twig with their dependencies does not
+  reach it, and its three advisories would have stayed.
+- *The sixteen packages the audit named*, with what each left, what it
+  reached, and what that closed. An advisory is named by its CVE, or by
+  Packagist's own number where it has none; one CVE can be named under two
+  packages, and the audit counts it under each.
+
+| Package | From | To | Advisories closed |
+|---|---|---|---|
+| `league/commonmark` | 2.10.7 | 2.10.14 | 3 (2 medium, 1 low): PKSA-2bmm-q557-5vc9, PKSA-m1cp-gj4q-vmzp, PKSA-r8hh-2rbv-9n38 |
+| `symfony/browser-kit` | 7.4.23 | 7.4.27 | 2 (1 high, 1 medium): CVE-2026-149651, CVE-2026-151723 |
+| `symfony/cache` | 7.4.23 | 7.4.27 | 2 (2 high): CVE-2026-149635, CVE-2026-149637 |
+| `symfony/doctrine-bridge` | 7.4.22 | 7.4.26 | 1 (1 medium): CVE-2026-133759 |
+| `symfony/dom-crawler` | 7.4.22 | 7.4.27 | 1 (1 low): CVE-2026-151724 |
+| `symfony/error-handler` | 7.4.22 | 7.4.27 | 1 (1 medium): CVE-2026-149630 |
+| `symfony/framework-bundle` | 7.4.23 | 7.4.27 | 4 (3 medium, 1 low): CVE-2026-133745, CVE-2026-133747, CVE-2026-133762, CVE-2026-149621 |
+| `symfony/http-client` | 7.4.26 | 7.4.27 | 7 (6 medium, 1 low): CVE-2026-149624, CVE-2026-149625, CVE-2026-149626, CVE-2026-149634, CVE-2026-149651, CVE-2026-149652, CVE-2026-151737 |
+| `symfony/http-foundation` | 7.4.23 | 7.4.27 | 8 (3 high, 4 medium, 1 low): CVE-2026-149601, CVE-2026-149602, CVE-2026-149603, CVE-2026-149622, CVE-2026-149628, CVE-2026-150267, CVE-2026-151222, CVE-2026-151726 |
+| `symfony/http-kernel` | 7.4.23 | 7.4.27 | 7 (2 high, 5 medium): CVE-2026-133743, CVE-2026-149617, CVE-2026-149618, CVE-2026-149623, CVE-2026-149630, CVE-2026-149636, CVE-2026-149646 |
+| `symfony/monolog-bridge` | 7.4.22 | 7.4.27 | 1 (1 medium): CVE-2026-149630 |
+| `symfony/routing` | 7.4.23 | 7.4.27 | 5 (4 medium, 1 low): CVE-2026-133746, CVE-2026-133754, CVE-2026-149619, CVE-2026-149620, CVE-2026-149621 |
+| `symfony/security-bundle` | 7.4.23 | 7.4.27 | 4 (1 high, 3 medium): CVE-2026-149612, CVE-2026-149632, CVE-2026-149649, CVE-2026-149650 |
+| `symfony/security-core` | 7.4.23 | 7.4.27 | 3 (2 medium, 1 low): CVE-2026-133753, CVE-2026-149612, CVE-2026-149627 |
+| `symfony/security-http` | 7.4.23 | 7.4.27 | 4 (1 high, 3 medium): CVE-2026-134790, CVE-2026-149629, CVE-2026-149632, CVE-2026-151728 |
+| `twig/twig` | 3.30.0 | 3.31.1 | 9 (4 medium, 5 low): CVE-2026-133763, CVE-2026-133764, CVE-2026-133765, CVE-2026-133766, CVE-2026-133767, CVE-2026-133768, CVE-2026-133770, CVE-2026-133771, CVE-2026-133772 |
+
+- *The other thirty moved with them*, as dependencies or as `symfony/*`,
+  and closed nothing the audit named:
+
+  - `doctrine/collections` 3.1.0 to 3.1.1
+  - `masterminds/html5` 2.12.0 to 2.13.0
+  - `monolog/monolog` 3.13.0 to 3.14.0
+  - `symfony/asset` 7.4.8 to 7.4.27
+  - `symfony/config` 7.4.23 to 7.4.27
+  - `symfony/console` 7.4.23 to 7.4.27
+  - `symfony/css-selector` 7.4.22 to 7.4.26
+  - `symfony/dependency-injection` 7.4.23 to 7.4.27
+  - `symfony/dotenv` 7.4.18 to 7.4.27
+  - `symfony/filesystem` 7.4.23 to 7.4.27
+  - `symfony/finder` 7.4.23 to 7.4.27
+  - `symfony/password-hasher` 7.4.8 to 7.4.25
+  - `symfony/polyfill-intl-grapheme` 1.43.3 to 1.44.1
+  - `symfony/polyfill-mbstring` 1.43.3 to 1.44.1
+  - `symfony/polyfill-php83` 1.43.0 to 1.44.1
+  - `symfony/polyfill-php86` 1.43.0 to 1.44.1
+  - `symfony/process` 7.4.22 to 7.4.27
+  - `symfony/property-access` 7.4.23 to 7.4.27
+  - `symfony/property-info` 7.4.23 to 7.4.27
+  - `symfony/rate-limiter` 7.4.23 to 7.4.26
+  - `symfony/runtime` 7.4.23 to 7.4.26
+  - `symfony/security-csrf` 7.4.8 to 7.4.25
+  - `symfony/stopwatch` 7.4.8 to 7.4.25
+  - `symfony/string` 7.4.22 to 7.4.27
+  - `symfony/twig-bridge` 7.4.22 to 7.4.26
+  - `symfony/twig-bundle` 7.4.21 to 7.4.26
+  - `symfony/type-info` 7.4.23 to 7.4.26
+  - `symfony/var-dumper` 7.4.22 to 7.4.26
+  - `symfony/var-exporter` 7.4.22 to 7.4.27
+  - `symfony/yaml` 7.4.23 to 7.4.27
+
+- *`config/reference.php` changed with them.* Symfony writes that file
+  itself when the cache is warmed, from the configuration its bundles
+  declare; the new releases declare some arrays' keys less exactly. It is
+  kept as they write it, since the next warm-up would write it again.
+- *A test holds the floor* (`DependenciesTest`): each of the sixteen is
+  locked at or above the first release its advisories do not name, the
+  families stay in their branches, and the lock file is the lock of this
+  `composer.json`. The audit itself asks Packagist for today's advisories
+  and is run by hand: `ddev exec -d /var/www/html/droost-cockpit composer audit --locked`.
+- *Which eleven the scan meant is not known here.* The scan's own numbers
+  were not at hand; it named packages the audit names too, and it is the
+  scan run again that says none of the eleven is left.
+
+**A form goes back only to a path of the cockpit, and the ticket form
+asks the network for nothing** (2026-12-17). A code scan named two
+findings: an open redirect in `WebController::back()` and a request
+forgery from the server in the ticket form. One was real in one form; the
+other is a false alarm. Both are now held by `BackTest`.
+
+- *`back()` let a tab through.* A form may name the page to go back to
+  in `_back`, and the rule was: a string that starts with `/`, not with
+  `//`, with no backslash. `/<tab>/host` passes that, Symfony puts it in
+  the `Location` header as it is, and a browser takes tabs and newlines
+  out of an address before it reads it (the URL standard), which leaves
+  `//host`: another site. Nothing of the cockpit's own writes such a
+  `_back`; a page elsewhere that got a person to send a form could not
+  either, without the form's token. It was closed all the same: a rule
+  that says "never another site" should not rest on the token.
+- *The rule now*: the path starts with one `/`, and holds no backslash
+  and no control character (anything under a space, and DEL); and none of
+  a slash, a backslash or a control character written with a percent sign
+  (`%2f`, `%5c`, `%00` to `%1f`, `%7f`, in either case). Anything else goes
+  to the route the controller names. An encoded slash is still a path of
+  the cockpit to a browser; it is refused so that the rule does not rest
+  on whatever stands in front of the cockpit leaving it encoded. The cost
+  is that a page whose own address holds `%2f` is not gone back to, and
+  the named route is; no page of the cockpit puts one in `_back`.
+- *The ticket form asks for no address.* It reads `spec` from the query
+  on a GET, to mark one option of the list of specs it draws; on a POST
+  the field is looked up as a spec's slug in the database, and an address
+  there is "no spec". The one place under `src` with an HTTP client is
+  `Connectors::document()`, which reads an app's client document on the
+  page where a connector asks to sign in, and nothing a ticket's form
+  calls is near it. The other thing that leaves PHP is `git diff` in the
+  project's checkout, against a base that is never an option, and it asks
+  no network. What the scan followed from `spec` to a request is not
+  known: the scan's own trace was not at hand. The likeliest reading is
+  that it took a value from the query that reaches a controller's
+  `render` or redirect for one that reaches a fetch.
+- *The scan was not run again here.* The tests are the answer to give it:
+  the first finding is fixed, the second is marked as answered with the
+  reason above.
 
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.

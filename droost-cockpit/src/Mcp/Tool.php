@@ -34,6 +34,9 @@ final class Tool {
    * @param \Closure(Args, Seat): array<array-key, mixed> $run
    *   What it does. It answers an array, which the cockpit writes as JSON;
    *   to refuse, it throws a CockpitError, whose line the caller is told.
+   * @param string $refusal
+   *   For a manager's tool: what an agent's seat is told when it calls it,
+   *   one line. '' for the cockpit's own words, which speak of tickets.
    */
   public function __construct(
     public readonly string $name,
@@ -44,6 +47,7 @@ final class Tool {
     public readonly bool $reads,
     public readonly bool $manager,
     public readonly \Closure $run,
+    public readonly string $refusal = '',
   ) {}
 
   /**

@@ -113,7 +113,8 @@ final class Tools {
    */
   public function call(string $name, array $arguments, Seat $seat): array {
     if (!$this->has($name, $seat)) {
-      throw CockpitError::forbidden(sprintf('%s is a manager\'s tool, and yours is an agent\'s seat. A ticket moves on its run\'s events (droost run --ticket=<id>), and a person does the rest from their own seat: say what you need in a comment on the ticket.', $name));
+      $refusal = isset($this->catalog()[$name]) ? $this->catalog()[$name]->refusal : '';
+      throw CockpitError::forbidden($refusal !== '' ? $refusal : sprintf('%s is a manager\'s tool, and yours is an agent\'s seat. A ticket moves on its run\'s events (droost run --ticket=<id>), and a person does the rest from their own seat: say what you need in a comment on the ticket.', $name));
     }
     $tool = $this->catalog()[$name];
     foreach (array_keys($arguments) as $given) {
