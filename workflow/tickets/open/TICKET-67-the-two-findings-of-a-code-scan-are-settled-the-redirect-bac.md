@@ -1,0 +1,24 @@
+---
+title: The two findings of a code scan are settled: the redirect back to a page and the ticket form are each shown safe by a test, or fixed
+status: backlog
+ticket_number: 67
+type: bug
+created: 2026-12-17
+---
+
+# TICKET-67: The two findings of a code scan are settled: the redirect back to a page and the ticket form are each shown safe by a test, or fixed
+
+## Summary
+
+A code scan (Snyk Code, 2026-12-16, over `droost-cockpit/src`) names two findings, both in code older than the desk pages: an open redirect in `WebController::back()` (about line 224) and a request forgery from the server in `TicketController` (about line 87). Read by eye, `back()` already takes only a path that starts with one `/`, has no `//` and no backslash, and the ticket form fetches no address. Both look like false alarms, and neither is shown to be one by a test.
+
+## Why
+
+A finding that is only believed false is still open. A test that holds the rule keeps it false when the code changes, and lets the scan's finding be marked as answered with a reason.
+
+## Done when
+
+- A test holds that `back()` never leaves the cockpit: `//host`, `/\\host`, `https://host`, a path with a control character or an encoded slash, each goes to the named route instead.
+- It is settled what the scan follows in the ticket form to an outgoing request; if there is one, the address is one the cockpit made and never one a form gave, and a test holds it; if there is none, the reason is written down.
+- Whatever turns out real is fixed, with its test.
+- The scan is run again over `src` and what it still names is written in the ticket with the reason.
