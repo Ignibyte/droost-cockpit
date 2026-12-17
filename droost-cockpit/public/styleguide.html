@@ -578,8 +578,15 @@
         <form class="question" method="post" action="#question">
           <div class="row">
             <span class="badge badge--waiting">Waiting 14 min</span>
-            <span class="muted">site-agent · claude-code asked on <a href="#run">TICKET-12 Add a news listing</a></span>
+            <span class="muted">site-agent · claude-code asked</span>
           </div>
+          <!-- What it is about, then what to read before answering: each link says what it opens. Only what the cockpit holds is linked. -->
+          <ul class="question__about">
+            <li>About <a href="#ticket"><span class="mono">TICKET-12</span> Add a news listing</a></li>
+            <li><a href="#spec">Read the spec: News listing</a></li>
+            <li><a href="#run">The run: its phases and gates</a></li>
+            <li><a href="#session">site-agent's session: what the agent did</a></li>
+          </ul>
           <p class="question__text">The news listing needs paging once there are more than six articles. Which pager should I build?</p>
           <fieldset class="question__options">
             <legend class="visually-hidden">Options</legend>

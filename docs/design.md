@@ -1178,6 +1178,47 @@ as the smallest thing that keeps a person in charge:
   record for the asked words as it was given comes off. Those counts are
   what a later decision to let an answer be given by itself to near
   questions would rest on.
+- **A question says what it is about, and a ticket lists what is open on
+  it** (2026-12-17, TICKET-71). Answering a plan's hold, the owner found a
+  bare key and "the run" beside the question and had to open each to learn
+  what it was: "We should probably include a better way to understand the
+  link there. Bonus points if we can link the ticket itself to open
+  questions at the bottom". An open question, wherever it is drawn, now
+  begins with what it is about: the ticket as a link whose words are its
+  key and title, then links that say what they open: *Read the spec* with
+  the spec's title, *The run: its phases and gates*, and the seat's
+  *session: what the agent did*.
+  - *Only what the cockpit holds is linked.* The spec is the one the
+    ticket builds, on the Specs page. A run's first event may name a spec
+    file in the project's checkout; the cockpit does not hold that file,
+    so nothing links to it. A key no ticket has (a run of a project whose
+    tickets live elsewhere) is words: it used to be a link to a page that
+    was not found.
+  - *A session has no run of its own in the cockpit,* only a ticket. Its
+    question links to that ticket's latest run that is running or waiting,
+    and to none when there is none: an ended run is not what the agent is
+    asking about.
+  - *A page does not link to itself:* a run's page leaves the run off, a
+    session's page the session.
+  - *A ticket's page lists the questions open on it,* under its comments:
+    its sessions' requests and its runs' questions, each a link to its
+    answer form on the Questions page, by the ids those forms already had.
+    It is read by `Reading`, which asks for one project's ticket and is
+    shown on a page only someone in that project opens. The answer forms
+    stay on the Questions page: a second place to answer would be a
+    second place to keep in step.
+  - *One hold, two cards, and the cockpit says which to answer.* Under a
+    supervisor the agent asks its human in its session and droost records
+    the hold in the run, so both are open at once. The session's answer is
+    the one that reaches the agent; the run's closes when droost records
+    it. The run's card now says that a session on the ticket is waiting on
+    a question too, and links to it.
+  - Turned down: folding the two into one card. Nothing the cockpit holds
+    says they are the same hold, so it would have to compare their words,
+    and a session may be asking something else while the run's question
+    is open. Turned down: hiding the run's question while a session
+    waits, for the same reason, and because under the runner it is the
+    only one. Turned down: the answer form on the ticket's page.
 
 ### A worktree for each ticket
 

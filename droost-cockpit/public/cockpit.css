@@ -1208,6 +1208,9 @@ a.stat:focus-visible { border-radius: var(--ck-radius-l); }
 .question > form { display: contents; }
 .question:has(> .card__header, > .card__body) { gap: 0; padding: 0; }
 .question__text { color: var(--ck-title); font-size: var(--ck-font-size-l); font-weight: var(--ck-weight-semibold); line-height: 1.4; letter-spacing: -.015em; }
+/* What the question is about, and what to read before answering: the ticket, then links that say what they open. */
+.question__about { display: flex; flex-wrap: wrap; gap: var(--ck-space-xxs) var(--ck-space-m); min-width: 0; margin: 0; padding: 0; color: var(--ck-text-light); font-size: var(--ck-font-size-s); list-style: none; }
+.question__about > li { min-width: 0; overflow-wrap: anywhere; }
 .question__options { display: flex; flex-direction: column; gap: var(--ck-space-xs); min-width: 0; margin: 0; padding: 0; border: 0; }
 .option {
   display: flex;

@@ -98,19 +98,19 @@
 
 {# A question waiting on a person, with the form that answers it. #}
 {% macro question(q, back) %}
-  {% set ticket = cockpit_ticket_of(q) %}
+  {% set about = cockpit_about(q) %}
   <form class="card question" method="post" action="{{ path('cockpit_question_answer', {id: q.id}) }}" id="question-{{ q.id }}">
     <input type="hidden" name="_token" value="{{ csrf_token('answer') }}">
     <input type="hidden" name="_back" value="{{ back }}">
     <div class="card__header">
       <div class="card__title">
         {{ q.project.name }}
-        {% if ticket %}· <a class="mono" href="{{ path('cockpit_ticket', {project: q.project.slug, key: ticket}) }}">{{ ticket }}</a>{% endif %}
         <span class="badge badge--muted">{{ q.kind }}</span>
       </div>
-      <div class="card__actions muted"><a href="{{ path('cockpit_run', {project: q.project.slug, run: q.runId}) }}">the run</a> · asked {{ q.askedAt|ago }}</div>
+      <div class="card__actions muted">asked {{ q.askedAt|ago }}</div>
     </div>
     <div class="card__body stack">
+      {{ _self.about(about, back) }}
       <div class="question__text prose">{{ q.question|md }}</div>
       {% if q.options %}
         <div class="question__options">
@@ -127,8 +127,29 @@
         <textarea class="textarea" id="words-{{ q.id }}" name="words" rows="2"></textarea>
       </div>
       <div class="form__actions"><button class="btn btn--primary" type="submit">Answer</button></div>
+      {% if about.also %}
+        <p class="field__help" id="also-{{ q.id }}">{{ about.also.session.seat.name }}'s session on this ticket is waiting on a question too. If it asks the same thing, <a href="{{ path('cockpit_questions') }}#request-{{ about.also.id }}">answer that one</a>: its answer goes to the agent, and this one closes when droost records it.</p>
+      {% endif %}
     </div>
   </form>
+{% endmacro %}
+
+{# What a question is about, and what there is to read before answering it. #}
+{% macro about(about, back) %}
+  {% set run = about.run and path('cockpit_run', {project: about.run.project.slug, run: about.run.runId}) != back ? about.run : null %}
+  {% set session = about.session and path('cockpit_session', {id: about.session.id}) != back ? about.session : null %}
+  {% if about.key or about.spec or run or session %}
+    <ul class="question__about">
+      {% if about.ticket %}
+        <li>About <a href="{{ path('cockpit_ticket', {project: about.ticket.project.slug, key: about.ticket.key}) }}"><span class="mono">{{ about.ticket.key }}</span> {{ about.ticket.title }}</a></li>
+      {% elseif about.key %}
+        <li>About <span class="mono">{{ about.key }}</span>, a ticket the cockpit does not hold</li>
+      {% endif %}
+      {% if about.spec %}<li><a href="{{ path('cockpit_spec', {project: about.spec.project.slug, spec: about.spec.slug}) }}">Read the spec: {{ about.spec.title }}</a></li>{% endif %}
+      {% if run %}<li><a href="{{ path('cockpit_run', {project: run.project.slug, run: run.runId}) }}">The run: its phases and gates</a></li>{% endif %}
+      {% if session %}<li><a href="{{ path('cockpit_session', {id: session.id}) }}">{{ session.seat.name }}'s session: what the agent did</a></li>{% endif %}
+    </ul>
+  {% endif %}
 {% endmacro %}
 
 {# What an agent's session waits on a person for, with the form that answers it. #}
@@ -140,12 +161,12 @@
     <div class="card__header">
       <div class="card__title">
         {{ s.project.name }}
-        {% if s.ticketKey %}· <a class="mono" href="{{ path('cockpit_ticket', {project: s.project.slug, key: s.ticketKey}) }}">{{ s.ticketKey }}</a>{% endif %}
         <span class="badge badge--{{ r.kind == 'approval' ? 'warn' : 'waiting' }}">{{ r.kind == 'approval' ? 'approval' : 'question' }}</span>
       </div>
-      <div class="card__actions muted"><a href="{{ path('cockpit_session', {id: s.id}) }}">{{ s.seat.name }}'s session</a> · asked {{ r.askedAt|ago }}</div>
+      <div class="card__actions muted">asked {{ r.askedAt|ago }}</div>
     </div>
     <div class="card__body stack">
+      {{ _self.about(cockpit_about(r), back) }}
       {% if r.kind == 'approval' %}
         <div class="question__text">
           <p><strong>{{ r.title ?: 'The agent wants to use ' ~ r.tool }}</strong></p>
