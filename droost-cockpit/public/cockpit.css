@@ -244,8 +244,10 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 
 /* The cockpit is mostly read in a pane beside a conversation, so nothing
    stands beside the page: its links run across the top. The first bar is the
-   cockpit's own; the second is the current project's. Either scrolls sideways
-   when the pane is narrower than its links (cockpit.js marks the cut edge). */
+   cockpit's own; the second is the current project's. The links are icons, and
+   a bar with more than fit takes another row. With their names turned on,
+   either scrolls sideways when the pane is narrower than its links
+   (cockpit.js marks the cut edge). */
 .shell {
   display: flex;
   flex-direction: column;
@@ -451,65 +453,64 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 /* The control that turns the links' names on and off. */
 .links-toggle[aria-pressed="true"] { color: var(--ck-primary-active); background: var(--ck-bg-item-hover); }
 
-/* A wide pane: the links are icons. Each link is its icon in a square; its
-   name stays its text, hidden from sight only, and is shown in a label under
-   the icon while the pointer or the keyboard's focus is on the link. A count
-   is a badge on the icon's corner. The control in the bar turns the names
-   back on (data-links="names" on the root), and the bars are then as they
-   were: icon and name, scrolling sideways. */
-@media (min-width: 1101px) {
-  /* Nothing is cut off: the labels hang below the bar, and a bar with more
-     icons than fit takes a second row. */
-  :root:not([data-links="names"]) .nav { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-  :root:not([data-links="names"]) .nav__link { justify-content: center; width: calc(var(--link-height) + .25rem); padding-inline: 0; }
-  :root:not([data-links="names"]) .nav__icon { width: 1.25rem; height: 1.25rem; }
-  :root:not([data-links="names"]) .projectbar .nav__link[aria-current="page"]::after { inset-inline: .375rem; }
-  :root:not([data-links="names"]) .nav__label {
-    position: absolute;
-    inset-block-start: calc(100% + .375rem);
-    left: 50%;
-    z-index: 40;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    border-radius: var(--ck-radius-s);
-    background: var(--ck-title);
-    color: var(--ck-bg-layer);
-    font-size: var(--ck-font-size-xs);
-    font-weight: var(--ck-weight-medium);
-    line-height: 1.4;
-    letter-spacing: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    clip-path: inset(50%);
-    pointer-events: none;
-    transform: translateX(-50%);
-  }
-  :root:not([data-links="names"]) .nav__link:hover .nav__label,
-  :root:not([data-links="names"]) .nav__link:focus-visible .nav__label {
-    width: auto;
-    height: auto;
-    padding: .1875rem .5rem;
-    box-shadow: var(--ck-shadow-l1);
-    overflow: visible;
-    clip-path: none;
-  }
-  :root:not([data-links="names"]) .nav__count {
-    position: absolute;
-    inset-block-start: -.1875rem;
-    inset-inline-end: -.25rem;
-    min-width: 1rem;
-    padding-inline: .1875rem;
-    box-shadow: 0 0 0 2px var(--ck-bg-layer);
-    font-size: .625rem;
-    line-height: 1rem;
-  }
+/* The links are icons, at every width. Each link is its icon in a square;
+   its name stays its text, hidden from sight only, and is shown in a label
+   under the icon while the pointer or the keyboard's focus is on the link. A
+   count is a badge on the icon's corner. The control in the bar turns the
+   names back on (data-links="names" on the root), and the bars are then as
+   they were: scrolling sideways, icon and name in a wide pane and the name
+   alone in a narrower one. */
+/* Nothing is cut off: the labels hang below the bar, and a bar with more
+   icons than fit takes another row, breaking inside a list if it must. */
+:root:not([data-links="names"]) .nav { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+:root:not([data-links="names"]) .nav__list { flex: 0 1 auto; flex-wrap: wrap; }
+:root:not([data-links="names"]) .nav__link { justify-content: center; width: calc(var(--link-height) + .25rem); padding-inline: 0; }
+:root:not([data-links="names"]) .nav__icon { width: 1.25rem; height: 1.25rem; }
+:root:not([data-links="names"]) .projectbar .nav__link[aria-current="page"]::after { inset-inline: .375rem; }
+:root:not([data-links="names"]) .nav__label {
+  position: absolute;
+  inset-block-start: calc(100% + .375rem);
+  left: 50%;
+  z-index: 40;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border-radius: var(--ck-radius-s);
+  background: var(--ck-title);
+  color: var(--ck-bg-layer);
+  font-size: var(--ck-font-size-xs);
+  font-weight: var(--ck-weight-medium);
+  line-height: 1.4;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+:root:not([data-links="names"]) .nav__link:hover .nav__label,
+:root:not([data-links="names"]) .nav__link:focus-visible .nav__label {
+  width: auto;
+  height: auto;
+  padding: .1875rem .5rem;
+  box-shadow: var(--ck-shadow-l1);
+  overflow: visible;
+  clip-path: none;
+}
+:root:not([data-links="names"]) .nav__count {
+  position: absolute;
+  inset-block-start: -.1875rem;
+  inset-inline-end: -.25rem;
+  min-width: 1rem;
+  padding-inline: .1875rem;
+  box-shadow: 0 0 0 2px var(--ck-bg-layer);
+  font-size: .625rem;
+  line-height: 1rem;
 }
 
-/* A narrower pane: the links lose their icons first, then the names beside them go. */
+/* A narrower pane: links shown as names lose the icons beside them, then the brand's name and the person's go. */
 @media (max-width: 1100px) {
-  .nav__icon { display: none; }
-  .topbar__tools > .links-toggle { display: none; } /* the names are shown: there is nothing to turn on */
+  :root[data-links="names"] .nav__icon { display: none; }
 }
 @media (max-width: 900px) {
   .brand__name { display: none; }
@@ -521,6 +522,14 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   .brand { margin-inline-end: 0; }
   .project-switch .select, .projectbar__name { max-width: 8.5rem; }
   .user-menu { border-inline-start: 0; padding-inline-start: 0; }
+  /* The cockpit's icons get a row of their own, under the brand and the
+     tools, so a row holds as many as the pane is wide. The bars are then
+     three rows or more, so they scroll away with the page (and stay above
+     it, for the labels); a label at the pane's edge is cut there and does
+     not widen the page. */
+  :root:not([data-links="names"]) .masthead { position: relative; overflow-x: clip; }
+  :root:not([data-links="names"]) .topbar { flex-wrap: wrap; }
+  :root:not([data-links="names"]) .topbar > .nav { order: 1; flex-basis: 100%; }
 }
 /* A pane too short to give a fifth of itself to links: they scroll away with the page. */
 @media (max-height: 480px) {

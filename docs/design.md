@@ -191,6 +191,35 @@ rail down the side would take from a narrow pane what the icons give back.
   pointer); `aria-label` on each link in place of its text (the count is
   then not part of the name); the choice kept on the account.
 
+**The links are icons at every width** (2026-12-17, TICKET-70). The
+decision above kept a pane of 1100 pixels and under as names. The owner
+reads the cockpit in a pane 827 pixels wide, so he saw no icons, and asked
+for them there too. What the decision above says of a wide screen now
+holds at every width, and "A narrow pane is as it was" holds only once the
+names are turned on.
+
+- *The icons' rules are under no width.* They are the same rules, taken
+  out of their media block. The button that turns the names on is shown
+  at every width, since there is now always something to turn on.
+- *With the names on, a narrow pane is what it was:* names with no icon,
+  scrolling, faded at the edge with more. Nobody who liked it loses it.
+- *A list of links may break across rows.* A bar of icons wrapped, but
+  each list in it was one piece: on a wide screen that never showed, and
+  in a pane 375 pixels wide a list of seven icons ran off the page.
+- *At 640 pixels and under the cockpit's icons are a row of their own,*
+  under the brand and the tools. Beside them, at 375 pixels, they had a
+  third of the pane: two icons to a row.
+- *There, the bars scroll away with the page.* At 375 pixels they are
+  188 pixels high with a mouse and 278 for a finger, and a pane does not
+  give that much of itself to links: the rule a short pane already had. A label at the pane's edge is cut there, so it does not
+  widen the page.
+- Turned down again: a bar of icons that scrolls sideways (it cuts the
+  labels off, and a label that escapes the bar needs a script or a
+  layout trick that a fade at the edge then hides); the name growing in
+  the bar. Turned down: the lists drawn as `display: contents` so the
+  icons flow as one run, which saves a row on a phone and risks the
+  lists' names for a screen reader in older browsers.
+
 **A third log, for people** (2026-12-14). A password changed on a page had
 to be logged, and neither log could hold it: a ticket-log row must have a
 ticket, and a run event is a run's. So `person_log` is a table of its own

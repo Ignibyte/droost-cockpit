@@ -1,6 +1,6 @@
 ---
 title: The links across the top are icons at every width, not only on a wide screen
-status: ready
+status: review
 ticket_number: 70
 type: feature
 created: 2026-12-17

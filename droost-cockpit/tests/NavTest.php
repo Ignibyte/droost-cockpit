@@ -54,6 +54,33 @@ final class NavTest extends CockpitTestCase {
   }
 
   /**
+   * Every block of a stylesheet that begins with a line, each one's inside.
+   *
+   * @return list<string>
+   *   What each block holds.
+   */
+  private static function blocks(string $css, string $opening): array {
+    $blocks = [];
+    $from = 0;
+    while (($at = strpos($css, $opening, $from)) !== FALSE) {
+      $blocks[] = self::block(substr($css, $at), $opening);
+      $from = $at + strlen($opening);
+    }
+    return $blocks;
+  }
+
+  /**
+   * A stylesheet without its media blocks: the rules that hold at any width.
+   */
+  private static function atEveryWidth(string $css): string {
+    while (($at = strpos($css, '@media')) !== FALSE) {
+      $opening = substr($css, $at, (int) strpos($css, '{', $at) - $at + 1);
+      $css = substr($css, 0, $at) . substr($css, $at + strlen($opening) + strlen(self::block(substr($css, $at), $opening)) + 1);
+    }
+    return $css;
+  }
+
+  /**
    * The rules of a block: each selector with its declarations.
    *
    * @return list<array{0: string, 1: string}>
@@ -63,6 +90,19 @@ final class NavTest extends CockpitTestCase {
     $block = (string) preg_replace('#/\*.*?\*/#s', '', $block);
     preg_match_all('/([^{}]+)\{([^{}]*)\}/', $block, $found, PREG_SET_ORDER);
     return array_map(static fn (array $rule): array => [trim($rule[1]), trim($rule[2])], $found);
+  }
+
+  /**
+   * The rules for the links as icons, which are under no width.
+   *
+   * @return list<array{0: string, 1: string}>
+   *   Each rule's selectors and what it declares.
+   */
+  private static function iconRules(string $css): array {
+    return array_values(array_filter(
+      self::rules(self::atEveryWidth($css)),
+      static fn (array $rule): bool => str_contains($rule[0], '[data-links'),
+    ));
   }
 
   /**
@@ -128,20 +168,22 @@ final class NavTest extends CockpitTestCase {
   }
 
   /**
-   * The names are hidden from sight only, on a wide screen, with names off.
+   * The links are icons at every width: no rule for them is under a width.
    */
-  public function testNamesAreHiddenFromSightOnlyOnWideScreenWithNamesOff(): void {
+  public function testLinksAreIconsAtEveryWidthWithNamesOff(): void {
     $css = self::stylesheet();
-    $wide = self::block($css, '@media (min-width: 1101px) {');
-    self::assertSame(substr_count($css, 'data-links'), substr_count($wide, 'data-links'), 'nothing outside that block is for the icons alone');
-    $rules = self::rules($wide);
-    self::assertGreaterThan(5, count($rules));
+    self::assertStringNotContainsString('@media (min-width: 1101px)', $css, 'the icons are not for a wide screen only');
+    $off = ':root:not([data-links="names"]) ';
+    $icons = self::iconRules($css);
+    self::assertGreaterThan(5, count($icons));
     $label = [];
     $shown = [];
-    foreach ($rules as [$selectors, $declares]) {
+    $drawn = [];
+    foreach ($icons as [$selectors, $declares]) {
       foreach (explode(',', $selectors) as $selector) {
-        self::assertStringStartsWith(':root:not([data-links="names"]) ', trim($selector), 'it holds only while names are off');
+        self::assertStringStartsWith($off, trim($selector), 'it holds only while names are off');
       }
+      $drawn[$selectors] = $declares;
       if (str_contains($selectors, '.nav__label')) {
         self::assertDoesNotMatchRegularExpression('/display\s*:\s*none|visibility\s*:\s*hidden/', $declares, 'a name hidden so is hidden from a screen reader too');
         if (str_contains($selectors, ':hover') || str_contains($selectors, ':focus-visible')) {
@@ -161,13 +203,27 @@ final class NavTest extends CockpitTestCase {
     self::assertStringContainsString('.nav__link:hover .nav__label', $shown[0]);
     self::assertStringContainsString('.nav__link:focus-visible .nav__label', $shown[0]);
     self::assertMatchesRegularExpression('/clip-path\s*:\s*none/', $shown[0]);
+    // The link's square, the count's badge, and the bar that wraps: a list
+    // in it may break, so one with more icons than fit does not run off.
+    self::assertArrayHasKey($off . '.nav__link', $drawn);
+    self::assertArrayHasKey($off . '.nav__count', $drawn);
+    self::assertMatchesRegularExpression('/position\s*:\s*absolute/', $drawn[$off . '.nav__count']);
+    self::assertArrayHasKey($off . '.nav', $drawn);
+    self::assertStringContainsString('flex-wrap: wrap;', $drawn[$off . '.nav']);
+    self::assertStringContainsString('overflow: visible;', $drawn[$off . '.nav']);
+    self::assertSame('flex: 0 1 auto; flex-wrap: wrap;', $drawn[$off . '.nav__list'] ?? NULL);
 
-    // And no rule anywhere else takes a name away.
-    foreach (self::rules(str_replace($wide, '', $css)) as [$selectors, $declares]) {
+    // And no rule anywhere, under a width or not, takes a name away
+    // otherwise.
+    $names = 0;
+    foreach (self::rules($css) as [$selectors, $declares]) {
       if (str_contains($selectors, '.nav__label')) {
-        self::assertDoesNotMatchRegularExpression('/display\s*:\s*none|visibility\s*:\s*hidden|clip-path/', $declares, $selectors);
+        $names++;
+        self::assertDoesNotMatchRegularExpression('/display\s*:\s*none|visibility\s*:\s*hidden/', $declares, $selectors);
+        self::assertStringStartsWith($off, $selectors);
       }
     }
+    self::assertSame(2, $names, 'the two rules above, and none inside a media block');
   }
 
   /**
@@ -208,7 +264,7 @@ final class NavTest extends CockpitTestCase {
     self::assertMatchesRegularExpression('/^Questions\s*[1-9]\d*$/', trim($link->text()), 'the count comes after the name');
     // With names off it is a badge on the icon's corner.
     $badge = array_values(array_filter(
-      self::rules(self::block(self::stylesheet(), '@media (min-width: 1101px) {')),
+      self::iconRules(self::stylesheet()),
       static fn (array $rule): bool => str_contains($rule[0], '.nav__count'),
     ));
     self::assertCount(1, $badge);
@@ -330,21 +386,80 @@ final class NavTest extends CockpitTestCase {
   }
 
   /**
-   * A narrow screen is as it was: names with no icon, and no control.
+   * With names on, a narrow pane is as it was; the control is always there.
    */
-  public function testNarrowScreenIsAsItWas(): void {
+  public function testNamesOnInNarrowPaneIsAsItWasAndTheControlStays(): void {
     $css = self::stylesheet();
+    // Under 1100 pixels the icon beside a name goes, with names on only.
     $narrow = self::rules(self::block($css, '@media (max-width: 1100px) {'));
-    self::assertContains(['.nav__icon', 'display: none;'], $narrow);
-    self::assertContains(['.topbar__tools > .links-toggle', 'display: none;'], $narrow);
-    foreach ($narrow as [$selectors]) {
-      self::assertStringNotContainsString('.nav__label', $selectors, 'the names are not touched there');
-    }
-    // The bar scrolls sideways unless the icons' rules say otherwise, and
-    // those hold on a wide screen only.
+    self::assertSame([[':root[data-links="names"] .nav__icon', 'display: none;']], $narrow);
+    $hidden = static fn (string $what): array => array_values(array_filter(
+      self::rules($css),
+      static fn (array $rule): bool => str_contains($rule[0], $what) && preg_match('/display\s*:\s*none|visibility\s*:\s*hidden/', $rule[1]) === 1,
+    ));
+    self::assertSame($narrow, $hidden('.nav__icon'), 'nothing else takes an icon away');
+    self::assertSame([], $hidden('links-toggle'), 'the control is hidden at no width');
+    // The bar itself scrolls sideways and fades at the edge with more: what
+    // says otherwise holds with names off only (the test above).
     self::assertMatchesRegularExpression('/\.nav \{[^}]*overflow: auto hidden;/', $css);
-    self::assertSame(1, substr_count($css, '@media (min-width: 1101px) {'));
-    self::assertStringNotContainsString('data-links', str_replace(self::block($css, '@media (min-width: 1101px) {'), '', $css));
+    self::assertStringContainsString('.nav.is-cut-end {', $css);
+    foreach (self::rules($css) as [$selectors, $declares]) {
+      if (preg_match('/overflow\s*:\s*visible|flex-wrap\s*:\s*wrap/', $declares) === 1 && preg_match('/\.(nav|topbar|projectbar|masthead)\b/', $selectors) === 1) {
+        self::assertStringStartsWith(':root:not([data-links="names"]) ', $selectors);
+      }
+    }
+  }
+
+  /**
+   * In the narrowest pane the icons get a row, and the bars leave the top.
+   */
+  public function testNarrowestPaneGivesIconsRowOfTheirOwn(): void {
+    $css = self::stylesheet();
+    $off = ':root:not([data-links="names"]) ';
+    $small = array_values(array_filter(
+      self::blocks($css, '@media (max-width: 640px) {'),
+      static fn (string $block): bool => str_contains($block, '.topbar'),
+    ));
+    self::assertCount(1, $small);
+    $rules = self::rules($small[0]);
+    self::assertContains([$off . '.topbar', 'flex-wrap: wrap;'], $rules);
+    self::assertContains([$off . '.topbar > .nav', 'order: 1; flex-basis: 100%;'], $rules);
+    self::assertContains([$off . '.masthead', 'position: relative; overflow-x: clip;'], $rules);
+    // With names on it does neither: the bars are two, and stay.
+    foreach ($rules as [$selectors, $declares]) {
+      if (preg_match('/(?<![\w-])(position|flex-wrap|flex-basis|order)\s*:/', $declares) === 1) {
+        self::assertStringStartsWith($off, $selectors);
+      }
+    }
+    self::assertMatchesRegularExpression('/\.masthead \{[^}]*position: sticky;/', self::atEveryWidth($css));
+  }
+
+  /**
+   * A link drawn as an icon is as large as it was.
+   */
+  public function testIconLinkIsNoSmallerThanItWas(): void {
+    $css = self::stylesheet();
+    $plain = self::atEveryWidth($css);
+    self::assertContains([
+      ':root:not([data-links="names"]) .nav__link',
+      'justify-content: center; width: calc(var(--link-height) + .25rem); padding-inline: 0;',
+    ], self::rules($plain));
+    self::assertMatchesRegularExpression('/\.nav__link \{[^}]*height: var\(--link-height\);/', $plain);
+    self::assertStringContainsString('.topbar { --bar-height: var(--ck-topbar-height); --link-height: 2.25rem; }', $plain);
+    self::assertStringContainsString('.projectbar { --bar-height: var(--ck-projectbar-height); --link-height: 2rem;', $plain);
+    // For a finger both bars' links are 2.75rem high, so 3rem wide.
+    $finger = self::rules(self::block($css, '@media (pointer: coarse) {'));
+    self::assertContains(['.topbar', '--bar-height: 3.5rem; --link-height: 2.75rem;'], $finger);
+    self::assertContains(['.projectbar', '--bar-height: 3.25rem; --link-height: 2.75rem;'], $finger);
+    // Nothing else sets a link's size, at any width.
+    $sized = 0;
+    foreach (self::rules($css) as [$selectors, $declares]) {
+      $sized += (int) (preg_match('/--link-height\s*:/', $declares) === 1);
+      if (preg_match('/\.nav__link(?![\w-])(?!.*(::after|\.nav__))/', $selectors) === 1) {
+        $sized += (int) (preg_match('/(?<![\w-])(width|height|min-width|min-height|max-width|max-height)\s*:/', $declares) === 1);
+      }
+    }
+    self::assertSame(6, $sized, 'the bars\' two link heights, the finger\'s two, the link\'s height and the icon link\'s width');
   }
 
 }
