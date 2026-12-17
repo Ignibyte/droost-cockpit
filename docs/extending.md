@@ -209,15 +209,16 @@ there, so the tool and the rule say one thing.
 | `ReadinessCheckInterface` | one more thing looked at before a ticket starts: `check(Ticket)` answers a `ReadinessFinding` (`pass`, `fail` with what a person does about it, or `wait` for what will pass by itself and needs nobody), or `NULL` |
 | `NavProviderInterface` | links in the bars across the top: `items(?Project)` yields `NavItem`s; one whose section is the project's name goes in the project's bar, any other in the cockpit's. A link is drawn as its icon (below) |
 
-**An entry's icon is what a person sees first.** On a screen wider than
-1100 pixels the links of both bars are their icons alone. An entry's label
-is still its link's text, so it is its name for a screen reader, and it is
-shown in a small label under the icon on hover and on keyboard focus; a
-count is a badge on the icon's corner. A person can turn the names back on
-with the button in the cockpit's bar, and their browser keeps the choice.
-At 1100 pixels and under, the links are their names with no icon, as
-before. So give each entry an icon that tells it from its neighbours, and
-keep its label short: it is read in a tooltip.
+**An entry's icon is what a person sees first.** At every width the links
+of both bars are their icons alone. An entry's label is still its link's
+text, so it is its name for a screen reader, and it is shown in a small
+label under the icon on hover and on keyboard focus; a count is a badge on
+the icon's corner. A person can turn the names back on with the button in
+the cockpit's bar, and their browser keeps the choice; at 1100 pixels and
+under the names are then shown with no icon. So give each entry an icon
+that tells it from its neighbours, and keep its label short: it is read in
+a tooltip, and on a touch screen, where nothing hovers, the icon is all
+there is until the names are turned on.
 
 A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
 `tickets`, `queue`, `up`, `down`, `top`, `board`, `runs`, `questions`,

@@ -128,17 +128,22 @@ The links to these pages run across the top, in two bars: the cockpit's
 own, and under it the current project's. Nothing stands beside a page, so
 it reads well in a narrow pane beside a conversation in a desktop app.
 
-On a screen wider than 1100 pixels the links are icons. A link's name is
-shown under its icon when the pointer or the keyboard's focus is on it,
-and is the link's name for a screen reader throughout. A count, such as
-the open questions, is a badge on the icon; the page that is open is
-marked as before; and a group with a name (Cockpit, an extension's) comes
-after a thin rule that carries the name. The button beside the theme's
-turns the names back on, icon and name as before, and the browser keeps
-that choice: it is not a setting of the account, and another browser
-starts with icons. At 1100 pixels and under, the links are their names
-with no icon, and the button is not there. A bar of names wider than the
-pane scrolls sideways.
+The links are icons, at every width. A link's name is shown under its
+icon when the pointer or the keyboard's focus is on it, and is the link's
+name for a screen reader throughout. A count, such as the open questions,
+is a badge on the icon; the page that is open is marked as before; and a
+group with a name (Cockpit, an extension's) comes after a thin rule that
+carries the name. A bar with more icons than fit in a row takes another
+row. At 640 pixels and under, the cockpit's icons are a row of their own
+under the brand and the tools, and the bars scroll away with the page
+instead of staying at its top.
+
+The button beside the theme's turns the names back on, and the browser
+keeps that choice: it is not a setting of the account, and another browser
+starts with icons. With the names on, a bar wider than the pane scrolls
+sideways and fades at the edge that has more; a link is its icon and its
+name on a screen wider than 1100 pixels, and its name alone at 1100 pixels
+and under.
 
 The parts of a page that change (the board, the queue, the runs, a run,
 the agents, a session, the activity, the questions) are told as things
