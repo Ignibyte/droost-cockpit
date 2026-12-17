@@ -1007,6 +1007,46 @@ removed.
   were not at hand; it named packages the audit names too, and it is the
   scan run again that says none of the eleven is left.
 
+**A form goes back only to a path of the cockpit, and the ticket form
+asks the network for nothing** (2026-12-17). A code scan named two
+findings: an open redirect in `WebController::back()` and a request
+forgery from the server in the ticket form. One was real in one form; the
+other is a false alarm. Both are now held by `BackTest`.
+
+- *`back()` let a tab through.* A form may name the page to go back to
+  in `_back`, and the rule was: a string that starts with `/`, not with
+  `//`, with no backslash. `/<tab>/host` passes that, Symfony puts it in
+  the `Location` header as it is, and a browser takes tabs and newlines
+  out of an address before it reads it (the URL standard), which leaves
+  `//host`: another site. Nothing of the cockpit's own writes such a
+  `_back`; a page elsewhere that got a person to send a form could not
+  either, without the form's token. It was closed all the same: a rule
+  that says "never another site" should not rest on the token.
+- *The rule now*: the path starts with one `/`, and holds no backslash
+  and no control character (anything under a space, and DEL); and none of
+  a slash, a backslash or a control character written with a percent sign
+  (`%2f`, `%5c`, `%00` to `%1f`, `%7f`, in either case). Anything else goes
+  to the route the controller names. An encoded slash is still a path of
+  the cockpit to a browser; it is refused so that the rule does not rest
+  on whatever stands in front of the cockpit leaving it encoded. The cost
+  is that a page whose own address holds `%2f` is not gone back to, and
+  the named route is; no page of the cockpit puts one in `_back`.
+- *The ticket form asks for no address.* It reads `spec` from the query
+  on a GET, to mark one option of the list of specs it draws; on a POST
+  the field is looked up as a spec's slug in the database, and an address
+  there is "no spec". The one place under `src` with an HTTP client is
+  `Connectors::document()`, which reads an app's client document on the
+  page where a connector asks to sign in, and nothing a ticket's form
+  calls is near it. The other thing that leaves PHP is `git diff` in the
+  project's checkout, against a base that is never an option, and it asks
+  no network. What the scan followed from `spec` to a request is not
+  known: the scan's own trace was not at hand. The likeliest reading is
+  that it took a value from the query that reaches a controller's
+  `render` or redirect for one that reaches a fetch.
+- *The scan was not run again here.* The tests are the answer to give it:
+  the first finding is fixed, the second is marked as answered with the
+  reason above.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
