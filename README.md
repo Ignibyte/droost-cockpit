@@ -32,7 +32,7 @@ before relying on it.
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
    │                    questions, specs, knowledge, scratchpads, to-dos,    │
-   │                    diffs                                                │
+   │                    diffs, and each person's vault, sealed               │
    └───────────────────────────────▲────────────────────────────────────────┘
                                    │ HTTP, a seat's bearer token
                       droost in the project (work_item.provider: droost_cockpit)
@@ -113,6 +113,7 @@ files out and keeps the database volume.
 | **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, to-do, seat and project removed, in which project, by whom, when and why |
 | **Scratchpad** | reads the current scratchpad: the newest working document a seat or a person wrote, for one of their projects or for every project (a status write-up, a comparison, a plan to read), as Markdown, with its summary, where its content came from, who wrote it and who rewrote it; lists all of them, newest first; writes a new one; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one |
 | **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
+| **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
@@ -252,7 +253,7 @@ reach. For a local cockpit use the stdio lines above, or open a tunnel
 
 | | Who | May |
 |---|---|---|
-| **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each |
+| **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each. Their vault is theirs only: no admin, and no seat of any kind, their own app's among them, reaches it |
 | **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects, cross a to-do off and put one back. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
 | **A person's seat** | an app a person let in, such as Claude's custom connector | what a manager's seat may, in the projects its person is in, asked again at each request; it adds a project only when its person is an admin. It has no token of its own: the app signs in as the person. What it does is recorded as the seat's, not as the person's click |
 | **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs, entries and scratchpads, write a to-do down and edit one, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question, approve a spec or cross a to-do off |
@@ -280,7 +281,9 @@ an admin removes a seat and a project. Each is removed on
 its own page, from a second page that asks once more; no MCP tool removes
 anything, and a seat that reaches the rule another way is refused. What is
 removed is hidden and kept: it leaves every page, list, search and answer,
-and its rows stay in the database. A ticket's id is never given to another
+and its rows stay in the database. The one exception is an item of a
+person's vault, which that person removes on the Vault page for their vault
+password: its row is deleted, and the Removed log has no line of it. A ticket's id is never given to another
 ticket; a spec's short name, a seat's name and a project's slug are free
 again. A ticket others wait on, a ticket in progress or with an open
 session, a spec a ticket builds, a seat at work and a project with work
@@ -975,8 +978,25 @@ the host after `setup` writes it in the container.
 - **Images in a scratchpad's editor.** Its toolbar has no image button,
   and the pages' policy shows an image only from the cockpit itself.
 - **Erasing for good.** Nothing is deleted through a page, a tool or the
-  command, apart from documents a project no longer has: a removed thing's
-  rows, a project's run events among them, stay in the database.
+  command, apart from documents a project no longer has and an item a
+  person removes from their own vault: a removed thing's rows, a project's
+  run events among them, stay in the database.
+- **Recovery of a lost vault password.** The vault password is kept
+  nowhere, and nobody can reset it: not the person, not an admin, not
+  whoever runs the cockpit. Lose it and the values in that vault are gone.
+  A new password signed in with does not change it.
+- **Sharing a vault item.** An item is its person's alone. It cannot be
+  shown to another person, a project or a seat, and no admin reads it.
+- **A seat or a tool that reads the vault.** There is no MCP tool, prompt
+  or resource, no `cockpit` command, no route under `/work-items/v1`, no
+  event and no socket for an extension, and there will not be one: an
+  agent that needs a secret is given it by its person, outside the vault.
+- **More of a vault.** No export or import, no second factor, no editing
+  an item in place (remove it and add it again), no folders or search, no
+  generator of passwords, and no log of what was added, shown or removed.
+  An item's name and dates are not encrypted. The row a removal deletes is
+  gone from the cockpit's tables; what MySQL's own files and any backup
+  still hold of it is the sealed bytes, outside the cockpit's reach.
 
 See [docs/design.md](docs/design.md) for why it is built this way and what
 is still the owner's to decide.

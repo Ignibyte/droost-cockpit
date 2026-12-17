@@ -292,3 +292,18 @@ seat sees only its project; a person sees only the projects they are in,
 and only an admin says who is in one. An extension adds rules
 (`TicketMoving`) and cannot take these away, short of replacing a service,
 which is then no longer this cockpit.
+
+**The Vault has no way in.** A person's vault is theirs alone, and an
+extension gets nothing of it: no event when an item is added, shown or
+removed, no tool, prompt or resource to add to, no panel, no place in the
+navigation's counts, and nothing on `Cockpit`. `Domain\Vaults` is not in
+the table of services above on purpose. Each of its rules refuses whoever
+is not a person signed in (a seat, the operator at the command line), so a
+tool or a command an extension adds cannot read, list or remove an item
+through it; and what the tables `vaults` and `vault_items` hold is each
+value sealed to its vault's key, which only the person's vault password
+opens, and the password is kept nowhere. Do not read those tables, do not
+map an entity of your own onto them, and do not add a page, a tool or a
+listener that asks a person for their vault password: an extension that
+does is no longer inside what this cockpit promises its people. A removed
+item's row is deleted; nothing an extension keeps should hold a copy.

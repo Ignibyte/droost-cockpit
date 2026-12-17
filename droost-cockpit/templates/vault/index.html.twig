@@ -1,0 +1,124 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Vault{% endblock %}
+{% block subtitle %}Your passwords and other secrets, sealed. It is yours alone: no other person, no agent and no tool reads it.{% endblock %}
+{% block crumbs %}<span>Vault</span>{% endblock %}
+{% block body %}
+  <div class="stack">
+    {% if refusal %}<div class="flash flash--error" role="alert" id="vault-refusal">{{ refusal }}</div>{% endif %}
+    {% if not ready %}
+      <form class="card" method="post" action="{{ path('cockpit_vault_setup') }}" id="vault-setup" autocomplete="off">
+        <input type="hidden" name="_token" value="{{ csrf_token('vault_setup') }}">
+        <div class="card__header"><div class="card__title">Set your vault password</div></div>
+        <div class="card__body stack">
+          <p class="vault__warning" id="vault-warning"><strong>It cannot be recovered.</strong> The vault password is kept nowhere, so nobody can reset it or look it up, whoever runs the cockpit included. If you lose it, the values in your vault are lost with it.</p>
+          <p class="field__help">It is its own password, not the one you sign in with. You type it each time you show or remove an item; adding one does not need it.</p>
+          <div class="grid grid--2">
+            <div class="field">
+              <label class="field__label" for="vault-password">A vault password</label>
+              <input class="input" id="vault-password" name="password" type="password" autocomplete="off" minlength="{{ limits.password }}" required>
+              <div class="field__help">At least {{ limits.password }} characters.</div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="vault-again">The vault password, once more</label>
+              <input class="input" id="vault-again" name="again" type="password" autocomplete="off" minlength="{{ limits.password }}" required>
+            </div>
+          </div>
+          <div class="form__actions"><button class="btn btn--primary" type="submit">Set the vault password</button></div>
+        </div>
+      </form>
+    {% else %}
+      {% if shown %}
+        <div class="card" id="vault-shown">
+          <div class="card__header"><div class="card__title">{{ shown.name }}</div><div class="card__actions muted">shown this once</div></div>
+          <div class="card__body stack">
+            <pre class="code-block vault__value" id="vault-value">{{ shown.value }}</pre>
+            <p class="field__help">It is in this page only, and nothing stays unlocked. <a href="{{ path('cockpit_vault') }}">Put it away</a>; showing it again asks for your vault password.</p>
+          </div>
+        </div>
+      {% endif %}
+      <div class="card card--flush" id="vault-items">
+        <div class="card__header"><div class="card__title">In your vault</div><div class="card__actions muted">names only; a value is shown for your vault password</div></div>
+        {% if items %}
+          <table class="table vault">
+            <thead><tr><th>Name</th><th>Added</th><th></th></tr></thead>
+            <tbody>
+            {% for item in items %}
+              <tr class="vault__item" id="vault-item-{{ item.id }}">
+                <td class="vault__name">{{ item.name }}</td>
+                <td class="muted nowrap"><span title="{{ item.created_at|when }}">{{ item.created_at|ago }}</span></td>
+                <td class="vault__forms">
+                  <details{{ open == item.id ? ' open' }}>
+                    <summary>Show</summary>
+                    <form class="form--inline vault__show" method="post" action="{{ path('cockpit_vault_show', {id: item.id}) }}" autocomplete="off">
+                      <input type="hidden" name="_token" value="{{ csrf_token('vault_show') }}">
+                      <label class="visually-hidden" for="vault-show-{{ item.id }}">Your vault password, to show {{ item.name }}</label>
+                      <input class="input" id="vault-show-{{ item.id }}" name="password" type="password" autocomplete="off" placeholder="Your vault password" required>
+                      <button class="btn btn--small" type="submit">Show</button>
+                    </form>
+                  </details>
+                  <details>
+                    <summary>Remove…</summary>
+                    <form class="form--inline vault__remove" method="post" action="{{ path('cockpit_vault_remove', {id: item.id}) }}" autocomplete="off">
+                      <input type="hidden" name="_token" value="{{ csrf_token('vault_remove') }}">
+                      <label class="visually-hidden" for="vault-remove-{{ item.id }}">Your vault password, to remove {{ item.name }}</label>
+                      <input class="input" id="vault-remove-{{ item.id }}" name="password" type="password" autocomplete="off" placeholder="Your vault password" required>
+                      <button class="btn btn--small btn--danger" type="submit">Remove for good</button>
+                      <div class="field__help">Its row is deleted, not hidden: nobody can put it back.</div>
+                    </form>
+                  </details>
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('Your vault is empty.', 'Add a password or another secret below. Only you add to it: no agent and no tool does.') }}</div>
+        {% endif %}
+      </div>
+      <form class="card" method="post" action="{{ path('cockpit_vault_add') }}" id="vault-add" autocomplete="off">
+        <input type="hidden" name="_token" value="{{ csrf_token('vault_add') }}">
+        <div class="card__header"><div class="card__title">Add an item</div></div>
+        <div class="card__body stack">
+          <div class="grid grid--2">
+            <div class="field">
+              <label class="field__label" for="vault-name">Name</label>
+              <input class="input" id="vault-name" name="name" value="{{ typed }}" maxlength="{{ limits.name }}" autocomplete="off" required>
+              <div class="field__help" id="vault-name-help">What you call it, on one line. <strong>Do not put a secret in a name:</strong> names and dates are not encrypted, so the list can be drawn without your vault password.</div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="vault-value-new">Value</label>
+              <input class="input" id="vault-value-new" name="value" type="password" autocomplete="off" required>
+              <div class="field__help">The secret, at most {{ limits.value|number_format }} bytes. It is sealed as it is saved, and adding needs no vault password.</div>
+            </div>
+          </div>
+          <div class="form__actions"><button class="btn btn--primary" type="submit">Add, sealed</button></div>
+        </div>
+      </form>
+      <form class="card" method="post" action="{{ path('cockpit_vault_password') }}" id="vault-change" autocomplete="off">
+        <input type="hidden" name="_token" value="{{ csrf_token('vault_password') }}">
+        <div class="card__header"><div class="card__title">Change your vault password</div></div>
+        <div class="card__body stack">
+          <div class="grid grid--3">
+            <div class="field">
+              <label class="field__label" for="vault-old">The vault password you have</label>
+              <input class="input" id="vault-old" name="password" type="password" autocomplete="off" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="vault-new">A new vault password</label>
+              <input class="input" id="vault-new" name="new" type="password" autocomplete="off" minlength="{{ limits.password }}" required>
+              <div class="field__help">At least {{ limits.password }} characters.</div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="vault-new-again">The new one, once more</label>
+              <input class="input" id="vault-new-again" name="again" type="password" autocomplete="off" minlength="{{ limits.password }}" required>
+            </div>
+          </div>
+          <p class="field__help">The items stay as they are. A vault password cannot be recovered: if you lose it, the values are lost with it. {{ limits.tries }} wrong vault passwords in a row and the vault waits {{ limits.wait }} seconds.</p>
+          <div class="form__actions"><button class="btn" type="submit">Change the vault password</button></div>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

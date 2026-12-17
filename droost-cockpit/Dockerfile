@@ -6,7 +6,7 @@
 # 8787: put TLS in front of it (ddev's router does; so does any proxy).
 FROM dunglas/frankenphp:1-php8.4
 
-RUN install-php-extensions pdo_mysql intl opcache apcu \
+RUN install-php-extensions pdo_mysql intl opcache apcu sodium \
  && apt-get update \
  && apt-get install -y --no-install-recommends git unzip \
  && rm -rf /var/lib/apt/lists/*

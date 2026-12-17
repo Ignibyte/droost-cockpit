@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ca1bd5fa524eb6316dba06f61e942e13",
+    "content-hash": "c0afe41f1c0e67aeaa922888b7e8cd5b",
     "packages": [
         {
             "name": "dflydev/dot-access-data",
@@ -9431,7 +9431,8 @@
         "ext-ctype": "*",
         "ext-iconv": "*",
         "ext-mbstring": "*",
-        "ext-pdo_mysql": "*"
+        "ext-pdo_mysql": "*",
+        "ext-sodium": "*"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Http;
 
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 
 /**
@@ -16,6 +17,9 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
  * and posts its forms only to the cockpit. The one exception is the page
  * that asks a person whether to let an app in: its answer is sent on to the
  * app's address, which its controller names in FORM_ACTION.
+ *
+ * Every answer to a request under /vault is also sent with no-store: a
+ * shown value is in one answer, and no cache keeps it.
  */
 final class PageHeaders {
 
@@ -74,6 +78,14 @@ final class PageHeaders {
   }
 
   /**
+   * Whether a request is to the Vault: /vault and what is under it.
+   */
+  public static function isVault(Request $request): bool {
+    $path = $request->getPathInfo();
+    return $path === '/vault' || str_starts_with($path, '/vault/');
+  }
+
+  /**
    * Adds the headers to a page's answer.
    */
   #[AsEventListener]
@@ -82,6 +94,11 @@ final class PageHeaders {
       return;
     }
     $headers = $event->getResponse()->headers;
+    if (self::isVault($event->getRequest())) {
+      // An answer that may carry a value, or follows one, is for no cache:
+      // the page, a redirect, a refusal and the way to sign in alike.
+      $headers->set('Cache-Control', 'no-store');
+    }
     $type = (string) $headers->get('Content-Type');
     if ($type !== '' && !str_contains($type, 'text/html')) {
       return;

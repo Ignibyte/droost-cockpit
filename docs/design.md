@@ -733,6 +733,99 @@ nothing in it that belongs to one company or one tracker.
 - Not built: reminders that pop up or are mailed, to-dos that come round
   again, a to-do for one person. The README says so.
 
+**A Vault that is a person's alone, where removing is deleting**
+(2026-12-16). A person who works with agents has passwords and keys to keep
+near the work, and the one place they must not be is where an agent can
+read them: a scratchpad, a to-do, a ticket and an entry are all read by
+seats. The owner asked for a Vault in the cockpit itself, with nothing in
+it that belongs to one company. Its cryptography was designed and tested
+in another product of the owner's, and is carried over function by
+function; nothing in it is new, and all of it is libsodium.
+
+- *The cryptography, in five lines.* Each vault has a key pair. Adding an
+  item seals its name and value to the public key (`crypto_box_seal`), so
+  adding needs no password. The private key is kept locked
+  (`crypto_secretbox`) under a key made from the vault password with
+  Argon2id (`crypto_pwhash`, at libsodium's moderate cost: 3 passes over
+  256 MiB), and the salt and the cost are in the row beside it, so a later
+  version can raise the cost at the next change of password. Showing an
+  item unlocks the private key for that one request; nothing unlocked is
+  kept in a session, a cookie, a cache, a file or a log, and the keys are
+  zeroed (`sodium_memzero`) once used. The password is never stored.
+- *What is not encrypted:* an item's name and its dates, so the list is
+  drawn without the password. The page says not to put a secret in a name.
+  The name is sealed in beside the value as well, so a sealed value moved
+  under another name in the table does not open as that name.
+- *A person's alone.* Every rule of `Domain\Vaults` takes whoever asks and
+  refuses all but a `User`, a person signed in, before it reads anything.
+  `isPerson()` would not do: the operator at the command line answers it
+  TRUE. A manager's seat is refused though it is a person's desktop app,
+  and so is a person's own connector: a program that can show a value can
+  be asked to by whatever it reads. An admin is a person like any other
+  here: another person's item is "no such item in your vault", in the
+  words an id nobody has gets, and whether it exists is not theirs to
+  learn. `Vaults` is not on `Cockpit`, which is what the tools, the API and
+  the commands hold; only `VaultController` calls it. There is no MCP tool,
+  prompt or resource, no command, no API route, no event, no dashboard
+  panel and no entry in a search, and `VaultTest` holds each of those.
+- *Removing here is deleting.* Everywhere else what a person removes is
+  hidden and kept, so a mistake can be put right and a log can say what
+  was there. A secret a person removed must be gone: a kept row is a kept
+  secret, and the person was told it left. `Vaults::remove()` deletes the
+  row, for the vault password, and does not go through `Removals`: the
+  Removed log would otherwise hold the item's name for everyone who reads
+  it. What MySQL's own files (its undo and binary logs) and a backup still
+  hold after that is the sealed bytes, and is outside the cockpit.
+- *No line in any log.* The Activity page's logs are read by other people,
+  and the people's log shows its entries of no project to everyone. An
+  item's name is its person's as much as its value is, so adding, showing
+  and removing write nothing anywhere. Turned down: a log of the person's
+  own, which is a list of names and times a thief of the database would
+  read first.
+- *Five wrong passwords, then a minute.* The count and the time to wait
+  until are columns of the vault's row, so they outlive a restart and are
+  one vault's, not one address's. A try reads the row `FOR UPDATE` in its
+  own transaction and keeps the count before it refuses, so two requests at
+  once are tried one after the other and neither is free; a refusal thrown
+  inside the unit would have undone the count with it. During the wait
+  nothing is tried and nothing is counted, and the right password is told
+  how many seconds are left. A minute is short on purpose: Argon2id is
+  what makes guessing slow, and a long lock would let anyone who can reach
+  the form keep a person out of their own vault.
+- *The password is asked every time.* Nothing remembers that a vault was
+  just opened. Each Show and each Remove is a POST with the vault password
+  and a token of its own, and the value is in the answer to that POST: not
+  in an address, not in a redirect, not in a flash, which the session
+  would keep until the next page. A refusal is drawn in the same answer
+  for the same reason. Every answer under `/vault` is sent with
+  `Cache-Control: no-store`, the redirect to sign in among them.
+- *Traces.* Each parameter that carries a vault password, a value or a key
+  is marked `#[\SensitiveParameter]`, so the page PHP draws for an error
+  while the cockpit is being developed, and a trace in a log, name the
+  parameter and not what it held. Doctrine's log of queries holds what is
+  written to the tables, which is the sealed bytes and the names.
+- *A value is text.* It is kept exactly as given, up to 16,384 bytes, and
+  must be valid UTF-8, which the design carried over did not ask: there a
+  value that was not would have been changed as it was sealed, and here it
+  is refused instead. A name is one line of at most 120 characters, and
+  one vault has it once, whatever its case.
+- *A vault password is 12 to 1024 characters*, typed twice, and is not the
+  sign-in password: a password that opens the pages is typed often and on
+  shared screens, and resetting it must not open the vault. Changing the
+  vault password locks the same private key again under a new salt, so the
+  items are not touched.
+- Turned down: unlocking for a while, with the key in the session (the
+  one thing the design exists to avoid); one key for the whole cockpit, in
+  its environment (whoever runs the cockpit could then read every vault,
+  and so could anything that reads its settings); encrypting the names (a
+  list that needs the password is a vault that is unlocked to be looked
+  at); a manager's tool that shows a value after the person says yes in
+  their desktop app (the value would then be in a conversation, and in
+  whatever keeps it); recovery by an admin or by a second key (a second
+  way in); hiding a removed item and keeping its row.
+- Not built: recovery, sharing, export and import, a second factor,
+  editing in place. The README says so.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

@@ -1288,6 +1288,10 @@ a.stat:focus-visible { border-radius: var(--ck-radius-l); }
 .todo__meta { font-size: var(--ck-font-size-xs); }
 .todo__description { margin-block-start: var(--ck-space-xs); font-size: var(--ck-font-size-s); }
 .todo--done .todo__title { color: var(--ck-text-light); font-weight: 400; }
+.vault__name { font-weight: 600; overflow-wrap: anywhere; }
+.vault__forms { width: 55%; }
+.vault__value { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.vault__warning { max-width: var(--ck-max-line); }
 .stack > * { margin-block: 0; }
 .stack > * + * { margin-block-start: var(--stack-gap, var(--ck-space-m)); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ck-space-xs) var(--ck-space-s); min-width: 0; }

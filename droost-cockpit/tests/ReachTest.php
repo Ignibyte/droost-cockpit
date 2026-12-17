@@ -155,6 +155,15 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_todo_remove', 'GET', $todo);
     $ask('cockpit_todo_remove', 'POST', $todo, ['reason' => 'From outside.']);
     $ask('cockpit_todo_new', 'POST', [], $words + ['project' => $second['slug']]);
+    // The Vault is under no project and is each person's own. Its page
+    // answers anyone signed in, with their own; each of its forms, sent as
+    // here with no token, is refused before anything is looked for.
+    // VaultTest asks them with their tokens, of another person's item.
+    $ask('cockpit_vault_setup', 'POST', [], ['password' => 'x', 'again' => 'x'], 403);
+    $ask('cockpit_vault_add', 'POST', [], ['name' => 'Slipped in', 'value' => 'x'], 403);
+    $ask('cockpit_vault_password', 'POST', [], ['password' => 'x', 'new' => 'y', 'again' => 'y'], 403);
+    $ask('cockpit_vault_show', 'POST', ['id' => 1], ['password' => 'x'], 403);
+    $ask('cockpit_vault_remove', 'POST', ['id' => 1], ['password' => 'x'], 403);
     $ask('cockpit_switch', 'POST', [], ['project' => $second['slug']]);
     $ask('cockpit_session', 'GET', ['id' => $second['session']]);
     $ask('cockpit_session_command', 'POST', ['id' => $second['session']], ['type' => 'stop']);
@@ -195,6 +204,7 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_todos', 'GET', [], [], 200);
     $ask('cockpit_todos', 'GET', ['all' => '1'], [], 200);
     $ask('cockpit_todo_new', 'GET', [], [], 200);
+    $ask('cockpit_vault', 'GET', [], [], 200);
     $ask('cockpit_activity', 'GET', [], [], 200);
     $ask('cockpit_activity', 'GET', ['log' => 'runs'], [], 200);
     $ask('cockpit_activity', 'GET', ['log' => 'people'], [], 200);

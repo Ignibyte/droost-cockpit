@@ -90,6 +90,7 @@ final class PagesTest extends CockpitTestCase {
       'Activity',
       'Scratchpad',
       'To-do',
+      'Vault',
       'Projects',
       'People',
       'Extensions',
@@ -177,6 +178,7 @@ final class PagesTest extends CockpitTestCase {
       '/todo/new' => 'Write it down',
       '/todo/1/edit' => 'The client sent two crops.',
       '/todo/1/remove' => 'Removing it does not cross it off',
+      '/vault' => 'It cannot be recovered.',
       '/p/harbour/documents/AGENTS.md' => 'Custom code is in',
       '/p/harbour/documents/droost/droost.yml' => 'droost_cockpit',
     ];
