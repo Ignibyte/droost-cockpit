@@ -172,6 +172,8 @@ final class McpTest extends CockpitTestCase {
       'spec_mark',
       'ticket_assign',
       'ticket_move',
+      'todo_done',
+      'todo_reopen',
     ], $managerOnly);
     self::assertContains('ticket_claim', $agentTools);
     foreach ($managerTools as $name => $tool) {
@@ -214,6 +216,7 @@ final class McpTest extends CockpitTestCase {
       'ticket_get',
       'ticket_list',
       'ticket_mine',
+      'todo_list',
     ], $reads);
     self::assertStringContainsString('"properties":{}', (string) json_encode($managerTools['cockpit_overview']), 'no arguments is an object, not a list');
   }
@@ -284,7 +287,8 @@ final class McpTest extends CockpitTestCase {
     self::assertTrue($offTable['error']);
     self::assertStringContainsString('goes to ready or in_progress, not done', $offTable['text']);
     self::assertTrue($notMine['error']);
-    self::assertStringContainsString('manager\'s tool', $notMine['text']);
+    // The words every manager's tool has that gives none of its own.
+    self::assertSame('ticket_move is a manager\'s tool, and yours is an agent\'s seat. A ticket moves on its run\'s events (droost run --ticket=<id>), and a person does the rest from their own seat: say what you need in a comment on the ticket.', $notMine['text']);
     self::assertSame('backlog', $this->cockpit->tickets->get($project, 'TICKET-1')['status']);
     self::assertSame([TRUE, 'no ticket TICKET-9.'], [$missing['error'], $missing['text']]);
     self::assertSame([TRUE, 'this needs "ticket".'], [$noArgument['error'], $noArgument['text']]);

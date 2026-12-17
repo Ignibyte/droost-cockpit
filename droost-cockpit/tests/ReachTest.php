@@ -36,7 +36,7 @@ final class ReachTest extends CockpitTestCase {
    *
    * Rae is in the first project (harbour) and Kit in the second (quayside).
    *
-   * @return array{demo: array{project: int, person: \Droost\Cockpit\Entity\User, desk: \Droost\Cockpit\Entity\Seat, agent: \Droost\Cockpit\Entity\Seat, token: string}, second: array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, document: string, question: int, session: int, request: int, answered: int, answer: int}, rae: \Droost\Cockpit\Entity\User, kit: \Droost\Cockpit\Entity\User}
+   * @return array{demo: array{project: int, person: \Droost\Cockpit\Entity\User, desk: \Droost\Cockpit\Entity\Seat, agent: \Droost\Cockpit\Entity\Seat, token: string}, second: array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}, rae: \Droost\Cockpit\Entity\User, kit: \Droost\Cockpit\Entity\User}
    *   The demo, the second project's things, and the two people.
    */
   private function scene(): array {
@@ -53,7 +53,7 @@ final class ReachTest extends CockpitTestCase {
   /**
    * What is asked of each route, for the second project.
    *
-   * @param array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, document: string, question: int, session: int, request: int, answered: int, answer: int} $second
+   * @param array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int} $second
    *   The second project's things.
    *
    * @return list<array{route: string, method: string, parameters: array<array-key, mixed>, fields: array<array-key, mixed>, expect: int, admin: int}>
@@ -144,6 +144,17 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_scratchpad_remove', 'GET', $pad);
     $ask('cockpit_scratchpad_remove', 'POST', $pad, ['reason' => 'From outside.']);
     $ask('cockpit_scratchpad_new', 'POST', [], $text + ['project' => $second['slug']]);
+    // Nor is a to-do: the second project's is not found by its number, to
+    // edit, cross off, put back or remove, and none is added to it.
+    $todo = ['id' => $second['todo']];
+    $words = ['title' => 'Retitled', 'description' => 'Other words.', 'due' => '', 'tags' => ''];
+    $ask('cockpit_todo_edit', 'GET', $todo);
+    $ask('cockpit_todo_edit', 'POST', $todo, $words);
+    $ask('cockpit_todo_done', 'POST', $todo);
+    $ask('cockpit_todo_reopen', 'POST', $todo);
+    $ask('cockpit_todo_remove', 'GET', $todo);
+    $ask('cockpit_todo_remove', 'POST', $todo, ['reason' => 'From outside.']);
+    $ask('cockpit_todo_new', 'POST', [], $words + ['project' => $second['slug']]);
     $ask('cockpit_switch', 'POST', [], ['project' => $second['slug']]);
     $ask('cockpit_session', 'GET', ['id' => $second['session']]);
     $ask('cockpit_session_command', 'POST', ['id' => $second['session']], ['type' => 'stop']);
@@ -181,6 +192,9 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_scratchpad', 'GET', [], [], 200);
     $ask('cockpit_scratchpads', 'GET', [], [], 200);
     $ask('cockpit_scratchpad_new', 'GET', [], [], 200);
+    $ask('cockpit_todos', 'GET', [], [], 200);
+    $ask('cockpit_todos', 'GET', ['all' => '1'], [], 200);
+    $ask('cockpit_todo_new', 'GET', [], [], 200);
     $ask('cockpit_activity', 'GET', [], [], 200);
     $ask('cockpit_activity', 'GET', ['log' => 'runs'], [], 200);
     $ask('cockpit_activity', 'GET', ['log' => 'people'], [], 200);

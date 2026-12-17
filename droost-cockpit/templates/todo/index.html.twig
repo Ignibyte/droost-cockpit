@@ -1,0 +1,77 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}To-do{% endblock %}
+{% block subtitle %}What a seat wrote down for you to do or decide, in your projects and in every project. You cross them off.{% endblock %}
+{% block crumbs %}<span>To-do</span>{% endblock %}
+{% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_todo_new') }}">{{ icons.icon('plus') }} New</a>{% endblock %}
+{% block body %}
+  {% set here = all ? path('cockpit_todos', {all: 1}) : path('cockpit_todos') %}
+  <div class="stack">
+    <div class="card card--flush" id="todos-open">
+      <div class="card__header"><div class="card__title">Open</div><div class="card__actions muted">soonest due first; times are UTC</div></div>
+      {% if open %}
+        <table class="table todos">
+          <thead><tr><th></th><th>To-do</th><th>Due</th><th></th></tr></thead>
+          <tbody>
+          {% for todo in open %}
+            <tr class="todo{{ todo.overdue ? ' todo--overdue' }}" id="todo-{{ todo.id }}">
+              <td class="todo__tick">
+                <form method="post" action="{{ path('cockpit_todo_done', {id: todo.id}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('todo_done') }}">
+                  <input type="hidden" name="_back" value="{{ here }}">
+                  <button class="btn btn--small" type="submit" title="Cross “{{ todo.title }}” off">{{ icons.icon('check') }} Cross off</button>
+                </form>
+              </td>
+              <td>
+                <div class="todo__title">{{ todo.title }}{% for tag in todo.tags %} <span class="badge badge--muted todo__tag">{{ tag }}</span>{% endfor %}</div>
+                <div class="todo__meta muted">about <span class="todo__about">{{ todo.project ?? 'every project' }}</span> · written by <span class="todo__by">{{ todo.author }}, {{ todo.created_at|ago }}</span></div>
+                {% if todo.description %}<div class="prose todo__description">{{ todo.description|md }}</div>{% endif %}
+              </td>
+              <td class="todo__due nowrap">{% if todo.due_at %}{% if todo.overdue %}<span class="badge badge--danger">overdue</span> {% endif %}{{ todo.due_at|when }}{% else %}<span class="muted">no time</span>{% endif %}</td>
+              <td class="todo__links nowrap"><a href="{{ path('cockpit_todo_edit', {id: todo.id}) }}">Edit</a> · <a href="{{ path('cockpit_todo_remove', {id: todo.id}) }}">Remove…</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <div class="card__body">{{ ui.empty('Nothing is open.', 'A seat writes a to-do down with todo_add, or you write one here.') }}</div>
+      {% endif %}
+    </div>
+    <div class="card card--flush" id="todos-done">
+      <div class="card__header"><div class="card__title">Crossed off</div><div class="card__actions muted">{{ all ? 'all of them' : 'in the last 7 days' }}, newest first</div></div>
+      {% if done %}
+        <table class="table todos">
+          <thead><tr><th></th><th>To-do</th><th>Crossed off</th><th></th></tr></thead>
+          <tbody>
+          {% for todo in done %}
+            <tr class="todo todo--done" id="todo-{{ todo.id }}">
+              <td class="todo__tick">
+                <form method="post" action="{{ path('cockpit_todo_reopen', {id: todo.id}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('todo_reopen') }}">
+                  <input type="hidden" name="_back" value="{{ here }}">
+                  <button class="btn btn--small btn--ghost" type="submit" title="Put “{{ todo.title }}” back on the list">Put back</button>
+                </form>
+              </td>
+              <td>
+                <div class="todo__title"><s>{{ todo.title }}</s>{% for tag in todo.tags %} <span class="badge badge--muted todo__tag">{{ tag }}</span>{% endfor %}</div>
+                <div class="todo__meta muted">about <span class="todo__about">{{ todo.project ?? 'every project' }}</span> · written by <span class="todo__by">{{ todo.author }}</span></div>
+                {% if todo.description %}<div class="prose todo__description">{{ todo.description|md }}</div>{% endif %}
+              </td>
+              <td class="todo__due nowrap"><span title="{{ todo.done_at|when }}">{{ todo.done_at|ago }}</span> by {{ todo.done_by }}</td>
+              <td class="todo__links nowrap"><a href="{{ path('cockpit_todo_edit', {id: todo.id}) }}">Edit</a> · <a href="{{ path('cockpit_todo_remove', {id: todo.id}) }}">Remove…</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <div class="card__body">{{ ui.empty(all ? 'None was crossed off.' : 'None was crossed off in the last 7 days.') }}</div>
+      {% endif %}
+      {% if older > 0 %}
+        <div class="card__body muted" id="todos-older">{{ older }} older crossed off {{ older == 1 ? 'to-do is' : 'to-dos are' }} not shown. <a href="{{ path('cockpit_todos', {all: 1}) }}">Show all</a></div>
+      {% elseif all %}
+        <div class="card__body muted" id="todos-older"><a href="{{ path('cockpit_todos') }}">Show only the last 7 days</a></div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

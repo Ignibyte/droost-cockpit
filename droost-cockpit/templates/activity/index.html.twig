@@ -37,7 +37,7 @@
                 <div class="timeline__time" title="{{ removal.at|when }}">{{ removal.at|ago }}</div>
                 <div class="timeline__actor">{{ removal.actor }}{% if removal.user %} <span class="muted">(person)</span>{% endif %}</div>
                 <div class="timeline__body">
-                  removed the {{ removal.kind }} <span class="mono">{{ removal.name }}</span>{% if removal.title %} {{ removal.title }}{% endif %}
+                  removed the {{ removal.kind == 'todo' ? 'to-do' : removal.kind }} <span class="mono">{{ removal.name }}</span>{% if removal.title %} {{ removal.title }}{% endif %}
                   {%- if removal.kind != 'project' %} <span class="muted">· {{ removal.projectSlug ? 'in ' ~ removal.projectSlug : 'of no project' }}</span>{% endif %}
                   {%- if removal.note %} <span class="muted">· {{ removal.note }}</span>{% endif %}
                   {% if removal.reason %}<div class="muted">“{{ removal.reason }}”</div>{% endif %}

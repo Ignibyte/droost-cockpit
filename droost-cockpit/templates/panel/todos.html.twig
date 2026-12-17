@@ -1,0 +1,17 @@
+<div class="card">
+  <div class="card__header">
+    <div class="card__title">To do, due soon</div>
+    <div class="card__actions"><a href="{{ path('cockpit_todos') }}">All to-dos</a></div>
+  </div>
+  <div class="card__body stack">
+    {% for todo in todos|slice(0, 8) %}
+      <div class="row">
+        <span class="badge badge--{{ todo.overdue ? 'danger' : 'warn' }}">{{ todo.overdue ? 'overdue' : 'due' }}</span>
+        <a href="{{ path('cockpit_todos') }}#todo-{{ todo.id }}" class="truncate">{{ todo.title }}</a>
+        <span class="spacer"></span>
+        <span class="muted nowrap">{{ todo.project ?? 'every project' }} · {{ todo.due_at|when }}</span>
+      </div>
+    {% endfor %}
+    {% if todos|length > 8 %}<div class="muted">and {{ todos|length - 8 }} more on the <a href="{{ path('cockpit_todos') }}">To-do page</a>.</div>{% endif %}
+  </div>
+</div>

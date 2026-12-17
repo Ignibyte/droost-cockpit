@@ -28,10 +28,11 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              44 tools, 5 prompts, the projects' documents         │
+   │  /mcp              49 tools, 5 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
-   │                    questions, specs, knowledge, scratchpads, diffs      │
+   │                    questions, specs, knowledge, scratchpads, to-dos,    │
+   │                    diffs                                                │
    └───────────────────────────────▲────────────────────────────────────────┘
                                    │ HTTP, a seat's bearer token
                       droost in the project (work_item.provider: droost_cockpit)
@@ -106,11 +107,12 @@ files out and keeps the database volume.
 
 | Page | What a person does there |
 |---|---|
-| **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
+| **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the open to-dos that are overdue or due within 24 hours when there are any, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent and removes a seat on its page |
-| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, seat and project removed, in which project, by whom, when and why |
+| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, to-do, seat and project removed, in which project, by whom, when and why |
 | **Scratchpad** | reads the current scratchpad: the newest working document a seat or a person wrote, for one of their projects or for every project (a status write-up, a comparison, a plan to read), as Markdown, with its summary, where its content came from, who wrote it and who rewrote it; lists all of them, newest first; writes a new one; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one |
+| **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
@@ -251,9 +253,9 @@ reach. For a local cockpit use the stdio lines above, or open a tunnel
 | | Who | May |
 |---|---|---|
 | **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each |
-| **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
+| **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects, cross a to-do off and put one back. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
 | **A person's seat** | an app a person let in, such as Claude's custom connector | what a manager's seat may, in the projects its person is in, asked again at each request; it adds a project only when its person is an admin. It has no token of its own: the app signs in as the person. What it does is recorded as the seat's, not as the person's click |
-| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs, entries and scratchpads, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question or approve a spec |
+| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs, entries and scratchpads, write a to-do down and edit one, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question, approve a spec or cross a to-do off |
 
 A ticket moves on its run's events or on a manager's word. That is the rule
 that keeps an agent in line here, and it costs the person nothing: they
@@ -272,7 +274,8 @@ let go of, and its name is free for a new seat. Neither removes a seat while
 a session of it is open or a ticket it holds is in progress.
 
 Removing is a person's, and never a seat's. Anyone in a project removes its
-tickets, specs and scratchpads, and anyone a scratchpad of every project;
+tickets, specs, scratchpads and to-dos, and anyone a scratchpad or a to-do
+of every project;
 an admin removes a seat and a project. Each is removed on
 its own page, from a second page that asks once more; no MCP tool removes
 anything, and a seat that reaches the rule another way is refused. What is
@@ -368,6 +371,7 @@ is.
 | Specs | `spec_list`, `spec_get` | `spec_save`, `spec_mark`\* |
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
 | Scratchpads | `scratchpad_list`, `scratchpad_get` | `scratchpad_write`, `scratchpad_rewrite` |
+| To-dos | `todo_list` | `todo_add`, `todo_edit`, `todo_done`\*, `todo_reopen`\* |
 
 \* a manager's.
 
@@ -377,6 +381,23 @@ a knowledge entry is short and is superseded. `scratchpad_get` answers the
 if a person or another seat rewrote the scratchpad since, the rewrite is
 refused, nothing is saved, and the seat reads it again. With no id,
 `scratchpad_get` answers the current one, the newest the seat reaches.
+
+A to-do is something a person must do or decide, or a reminder with a
+time: a seat writes it down with `todo_add`, and a person crosses it off.
+`todo_list` answers `open` (those with a time due first, soonest first,
+then the undated), `done` (the ones crossed off in the last 7 days, newest
+first; all of them with `all`) and `older`, how many crossed off ones were
+left out; `project`, `tag` and `due_within` (minutes from now; 0 for what
+is due or overdue now) narrow it. Each to-do has `overdue`: it is open and
+its time due is past. A time due (`due`) is a date and time as
+`2026-12-31T17:00:00Z`, which is UTC when it names no offset; a date alone
+as `2026-12-31`, which is 09:00 UTC that day, since the cockpit keeps every
+time in UTC and has no time zone of its own; or a number and `m`, `h` or
+`d` for minutes, hours or days from now, as `90m`, `2h`, `3d`. Anything
+else is refused, and nothing is saved. `todo_edit` changes what it is
+given and keeps the rest; an empty `due` clears the time. `todo_done` and
+`todo_reopen` are a manager's, used on the person's word; an agent's seat
+that calls one is told that crossing off is a person's.
 
 Five prompts appear in the desktop app's menu: `standup`, `watch`,
 `triage` and `review` for a manager, and `work_next` for any seat. Each
@@ -920,7 +941,7 @@ the host after `setup` writes it in the container.
   works it. The Drupal cockpit's design upload and intake flow are not
   rebuilt.
 - **Putting back** what was removed, on a page. A removed ticket, spec,
-  scratchpad or project is kept, and whoever runs the cockpit can put it
+  scratchpad, to-do or project is kept, and whoever runs the cockpit can put it
   back in the database; nobody else can yet.
 - **A held plan as a question.** A run of this repository's workflow held
   at plan for a person's yes is listed among the run's events; it does not
@@ -933,6 +954,16 @@ the host after `setup` writes it in the container.
   in the cockpit is not written back to the files: the next `--update` puts
   the file's state and words back. A run given up leaves its ticket in
   progress in the cockpit until then.
+- **Reminders that pop up or are sent by mail.** A to-do that is due is
+  marked on the To-do page, on the dashboard and in `todo_list`'s answer.
+  Nothing is sent to anyone, no event tells an extension that one was
+  written or crossed off, and an open To-do page shows a change when it is
+  loaded again.
+- **To-dos that come round again.** A to-do is due once; one for every
+  week is written down every week.
+- **A to-do for one person, or moved to another project.** It is for
+  everyone who reaches its project, and its project is set when it is
+  written. `knowledge_search` does not find to-dos.
 - **A scratchpad's earlier text.** A rewrite replaces a scratchpad's text
   and counts a revision; the text it had before is not kept, and two
   rewrites are not merged: the second writer is refused and reads it

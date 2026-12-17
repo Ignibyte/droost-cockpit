@@ -19,6 +19,7 @@ use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Domain\Specs;
 use Droost\Cockpit\Domain\Tickets;
+use Droost\Cockpit\Domain\Todos;
 use Droost\Cockpit\Domain\Unit;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Seat;
@@ -51,6 +52,7 @@ final class Cockpit {
     public readonly Removals $removals,
     public readonly Connectors $connectors,
     public readonly Scratchpads $scratchpads,
+    public readonly Todos $todos,
   ) {}
 
   /**

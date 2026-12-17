@@ -1282,6 +1282,12 @@ a.stat:focus-visible { border-radius: var(--ck-radius-l); }
 .nowrap { white-space: nowrap; }
 .truncate { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 :is(td, th).truncate { display: table-cell; max-width: 18rem; vertical-align: middle; }
+.todo__tick { width: 1%; white-space: nowrap; }
+.todo__title { font-weight: 600; }
+.todo__tag { font-weight: 400; }
+.todo__meta { font-size: var(--ck-font-size-xs); }
+.todo__description { margin-block-start: var(--ck-space-xs); font-size: var(--ck-font-size-s); }
+.todo--done .todo__title { color: var(--ck-text-light); font-weight: 400; }
 .stack > * { margin-block: 0; }
 .stack > * + * { margin-block-start: var(--stack-gap, var(--ck-space-m)); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ck-space-xs) var(--ck-space-s); min-width: 0; }

@@ -664,6 +664,75 @@ extension, with nothing in it that belongs to one company or one tracker.
   the cockpit does not have; a preview drawn by the server as the person
   types, which is a request for every pause in typing; writing an editor.
 
+**A to-do list a seat writes and a person crosses off** (2026-12-16). An
+agent that finds something only a person can do (a decision, a sign-in, a
+call to make, a thing to look at on Thursday) had nowhere to leave it that
+the person would see and tick. A question waits on an answer inside a run;
+a ticket is work for an agent; a scratchpad is a document. A to-do is a
+line: a title, a description in Markdown, a time it is due, tags, for one
+project or for all. The owner asked for it in the cockpit itself, with
+nothing in it that belongs to one company or one tracker.
+
+- *Crossing off is a person's.* A to-do says what a person has yet to do,
+  and it says so only while nobody else can tick it. An agent that could
+  cross off what it wrote would cross off what it believed was done, and
+  the list would become the agent's account of the person's day.
+  `Todos::done()` and `reopen()` take a person, on the page, or a
+  manager's seat, which is a person's desktop app and asks them before a
+  tool that writes; an agent's seat is refused with a 403 that says so and
+  tells it what it may do instead: leave it open and say what it did in the
+  description. `todo_done` and `todo_reopen` are manager's tools, so an
+  agent's seat is not shown them. Turned down: letting the seat that wrote
+  a to-do cross it off; a third state, "the agent says it is done", for a
+  person to confirm (a description says that already).
+- *A manager's tool may say its own refusal.* An agent's seat that called
+  a manager's tool was told one line, about tickets and runs. `Tool` takes
+  an optional `refusal`; the two to-do tools give the rule's words, and
+  every other tool is refused as it was.
+- *Crossed off once.* Crossing off one that is crossed off changes
+  nothing and keeps the first time and name, so a click sent twice, or a
+  desktop app that repeats a call, does not rewrite when it was done.
+  Putting back empties both. Neither counts as an edit: `updated_at` is
+  for the words, the time due and the tags.
+- *Every time is UTC, and a date alone is 09:00 UTC.* The cockpit sets UTC
+  at its kernel, writes and shows every time in UTC, and has no time zone
+  to configure. A time due that names an offset is that moment, kept as
+  UTC; one that names none is UTC. A date alone has to mean some hour, and
+  midnight would mark a to-do overdue through the whole day it is due, so
+  it is 09:00, the morning of that day. A number and `m`, `h`
+  or `d` counts from now. Anything else ("tomorrow", `31/12/2026`, a date
+  that does not exist) is refused with the three forms named: a guessed
+  date is worse than none. Turned down: a time zone for the cockpit or for
+  each person, which is its own piece of work and would change every time
+  on every page; reading free words.
+- *The list keeps seven days of what was crossed off.* The open ones come
+  with those that have a time first, soonest first, then the undated; the
+  crossed off ones newest first, the last seven days' unless all are asked
+  for, with a count of the rest, so the page and a tool's answer stay short
+  and nothing is hidden without a word. "Overdue" is open and past its
+  time, and is worked out when it is asked, not kept.
+- *Tags are a list on the row.* At most ten, each one line of at most 40
+  characters, kept as JSON text; the same tag twice, whatever its case, is
+  one. A tag holds no comma, because the form takes tags as words between
+  commas and would split it at the next edit. Turned down: a table of
+  tags, for a filter over a list this short.
+- *Lengths are refused, not cut*, as a scratchpad's are: a title over 200
+  characters, a description over 20,000, and anything that is not valid
+  UTF-8. Each refusal says nothing was saved.
+- *Reach, removing and the pages follow the scratchpads.* The service
+  takes the actor; another project's to-do is one that is not there. A
+  person removes one from a page that asks once more, the row is kept, and
+  the Removed log has a line of kind `todo`. The pages are under `/todo`,
+  with the link after Scratchpad. Crossing off is a form with a token of
+  its own on each row, never a link.
+- *The dashboard shows what is due soon, or nothing.* A panel lists the
+  open to-dos that are overdue or due within 24 hours and links to the
+  page; with none it is not there, so a cockpit that uses no to-dos looks
+  as it did. It has no button: the dashboard refreshes itself, and a form
+  in it would be replaced under the pointer.
+- Not built: reminders that pop up or are mailed, to-dos that come round
+  again, a to-do for one person. The README says so.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

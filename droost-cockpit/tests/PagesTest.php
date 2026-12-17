@@ -89,6 +89,7 @@ final class PagesTest extends CockpitTestCase {
       'Agents',
       'Activity',
       'Scratchpad',
+      'To-do',
       'Projects',
       'People',
       'Extensions',
@@ -171,6 +172,11 @@ final class PagesTest extends CockpitTestCase {
       '/scratchpad/1' => 'One check of the pager is still failing.',
       '/scratchpad/1/edit' => 'The run of TICKET-1, attempt 2',
       '/scratchpad/1/remove' => 'Its text as it stands, and who wrote it, are kept.',
+      '/todo' => 'Choose the crop for the news images',
+      '/todo?all=1' => 'as the listing has it',
+      '/todo/new' => 'Write it down',
+      '/todo/1/edit' => 'The client sent two crops.',
+      '/todo/1/remove' => 'Removing it does not cross it off',
       '/p/harbour/documents/AGENTS.md' => 'Custom code is in',
       '/p/harbour/documents/droost/droost.yml' => 'droost_cockpit',
     ];
@@ -185,6 +191,8 @@ final class PagesTest extends CockpitTestCase {
     $this->browser->request('GET', '/p/nowhere/tickets');
     self::assertResponseStatusCodeSame(404);
     $this->browser->request('GET', '/scratchpad/99');
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('GET', '/todo/99/edit');
     self::assertResponseStatusCodeSame(404);
   }
 

@@ -9,7 +9,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Droost\Cockpit\Support\Time;
 
 /**
- * One thing a person removed: a ticket, spec, scratchpad, seat or project.
+ * One thing a person removed: a ticket, spec, scratchpad, to-do, seat, project.
  *
  * Never rewritten. It keeps the thing's name and its project's slug as
  * text, so a line still reads when another thing has taken the name.
@@ -24,12 +24,14 @@ class Removal {
   public const SEAT = 'seat';
   public const PROJECT = 'project';
   public const SCRATCHPAD = 'scratchpad';
+  public const TODO = 'todo';
   public const KINDS = [
     self::TICKET,
     self::SPEC,
     self::SEAT,
     self::PROJECT,
     self::SCRATCHPAD,
+    self::TODO,
   ];
 
   /**
@@ -70,7 +72,7 @@ class Removal {
     #[ORM\Column(length: 16)]
     public string $kind,
     /**
-     * Which one: a ticket's id, a short name, a slug, a scratchpad's number.
+     * Which one: a ticket's id, a short name, a slug, a number.
      */
     #[ORM\Column(length: 190)]
     public string $name,
