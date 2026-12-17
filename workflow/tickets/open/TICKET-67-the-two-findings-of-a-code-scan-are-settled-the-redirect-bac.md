@@ -22,3 +22,7 @@ A finding that is only believed false is still open. A test that holds the rule 
 - It is settled what the scan follows in the ticket form to an outgoing request; if there is one, the address is one the cockpit made and never one a form gave, and a test holds it; if there is none, the reason is written down.
 - Whatever turns out real is fixed, with its test.
 - The scan is run again over `src` and what it still names is written in the ticket with the reason.
+
+## Read on 2026-12-16, changing nothing
+
+- The only place under `src` that makes an outgoing request is `Domain/Connectors.php` (Symfony's HTTP client). Every `file_get_contents` under `src` reads a local file in a command (`Cli/`). The run starts from there: can anything the ticket form takes reach `Connectors`?

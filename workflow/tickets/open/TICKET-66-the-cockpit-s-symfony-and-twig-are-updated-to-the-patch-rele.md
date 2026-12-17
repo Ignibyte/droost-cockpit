@@ -23,3 +23,10 @@ The cockpit is public and holds sign-ins, seats' tokens and now a Vault. The ver
 - `composer audit --locked` names no advisory, and the same scan names none of the eleven.
 - Every gate of the workflow passes: phpcs, phpstan and the whole PHPUnit suite.
 - The change log says which versions moved and which advisories each closed.
+
+## Read on 2026-12-16, changing nothing
+
+- `composer audit --locked` names more than the scan did: 62 advisories over 16 packages. High: `symfony/http-foundation` (3), `symfony/http-kernel` (2), `symfony/cache` (2), `symfony/security-bundle` (1), `symfony/security-http` (1), `symfony/browser-kit` (1, tests only). The rest medium or low, in `symfony/http-client` (7), `symfony/routing` (5), `symfony/framework-bundle` (4), `symfony/security-core` (3), `twig/twig` (9), `league/commonmark` (3) and four more.
+- A dry run of `composer update "symfony/*" twig/twig --with-dependencies` moves 45 packages and installs or removes none: Symfony 7.4.8–7.4.26 to 7.4.25–7.4.27, `twig/twig` 3.30.0 to 3.31.1, and with them `doctrine/collections`, `masterminds/html5`, `monolog/monolog` by a patch or minor.
+- `league/commonmark` is not moved by that command. Its three advisories need it named in the update too, and "Done when" holds either way: the audit must name nothing.
+- Not known until the run: whether 7.4.27 and 3.31.1 close every advisory, and whether the suite passes on them.
