@@ -26,3 +26,13 @@ A finding that is only believed false is still open. A test that holds the rule 
 ## Read on 2026-12-16, changing nothing
 
 - The only place under `src` that makes an outgoing request is `Domain/Connectors.php` (Symfony's HTTP client). Every `file_get_contents` under `src` reads a local file in a command (`Cli/`). The run starts from there: can anything the ticket form takes reach `Connectors`?
+
+## The scan run again, 2026-12-17, at 16a5a19
+
+Snyk Code over `droost-cockpit/src` names three things:
+
+- **Open redirect, `WebController::back()` (medium): still named, answered.** The scanner follows `_back` to the redirect and does not read the two patterns in front of it. `tests/BackTest.php` holds that 29 bad forms go to the named route.
+- **Request forgery, `TicketController` (high): still named, a false alarm.** What it follows ends at `WebController::field()`, at `$request->request->get($name)`: it takes reading a posted form's field for an HTTP GET. No request is made. `tests/BackTest.php` holds that the ticket form asks nothing of the HTTP client.
+- **New, `Domain/Vaults.php` line 130 (low): "non-post-quantum cryptography".** libsodium's `crypto_box_seal` is X25519. Not a fault today and not part of this ticket; left as it is.
+
+`composer audit --locked` at the same commit: no advisory.
