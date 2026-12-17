@@ -1,6 +1,6 @@
 ---
 title: A Scratchpad is a working document in Markdown that a seat writes and a person edits, on its own pages and through MCP tools
-status: review
+status: done
 ticket_number: 63
 type: feature
 created: 2026-12-17

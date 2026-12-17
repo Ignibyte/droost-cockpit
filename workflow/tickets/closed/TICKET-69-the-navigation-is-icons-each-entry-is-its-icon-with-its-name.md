@@ -1,6 +1,6 @@
 ---
 title: The navigation is icons: each entry is its icon, with its name on hover and for a screen reader
-status: review
+status: done
 ticket_number: 69
 type: feature
 created: 2026-12-17

@@ -1,6 +1,6 @@
 ---
 title: Vault: a place where a person keeps passwords and other secrets sealed, each person's own and no one else's
-status: review
+status: done
 ticket_number: 65
 type: feature
 created: 2026-12-17

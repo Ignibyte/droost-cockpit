@@ -1,6 +1,6 @@
 ---
 title: The two findings of a code scan are settled: the redirect back to a page and the ticket form are each shown safe by a test, or fixed
-status: review
+status: done
 ticket_number: 67
 type: bug
 created: 2026-12-17

@@ -1,6 +1,6 @@
 ---
 title: To-do is a list a seat keeps for the people: things a person must do or decide, and reminders with a time, that a seat writes and a person crosses off
-status: review
+status: done
 ticket_number: 64
 type: feature
 created: 2026-12-17
