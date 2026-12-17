@@ -52,7 +52,8 @@ final class PagesTest extends CockpitTestCase {
     self::assertStringContainsString("frame-ancestors 'none'", $policy);
     self::assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
     preg_match_all('#<script>(.*?)</script>#s', (string) $response->getContent(), $inline);
-    self::assertCount(1, $inline[1]);
+    // Two: the theme's, and the one for the links' names.
+    self::assertCount(2, $inline[1]);
     foreach ($inline[1] as $script) {
       self::assertStringContainsString("'sha256-" . base64_encode(hash('sha256', $script, TRUE)) . "'", $policy);
     }

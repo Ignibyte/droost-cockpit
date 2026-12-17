@@ -207,7 +207,36 @@ there, so the tool and the rule say one thing.
 | `TicketPanelInterface` | a panel beside a ticket: `weight()`, `render(Ticket)`; `NULL` to show nothing for that ticket |
 | `HealthCheckInterface` | one more thing looked at to say how an agent is: `check(Seat)` answers a `HealthFinding` (ok, warn or danger, and a line), or `NULL` |
 | `ReadinessCheckInterface` | one more thing looked at before a ticket starts: `check(Ticket)` answers a `ReadinessFinding` (`pass`, `fail` with what a person does about it, or `wait` for what will pass by itself and needs nobody), or `NULL` |
-| `NavProviderInterface` | links in the bars across the top: `items(?Project)` yields `NavItem`s; one whose section is the project's name goes in the project's bar, any other in the cockpit's |
+| `NavProviderInterface` | links in the bars across the top: `items(?Project)` yields `NavItem`s; one whose section is the project's name goes in the project's bar, any other in the cockpit's. A link is drawn as its icon (below) |
+
+**An entry's icon is what a person sees first.** On a screen wider than
+1100 pixels the links of both bars are their icons alone. An entry's label
+is still its link's text, so it is its name for a screen reader, and it is
+shown in a small label under the icon on hover and on keyboard focus; a
+count is a badge on the icon's corner. A person can turn the names back on
+with the button in the cockpit's bar, and their browser keeps the choice.
+At 1100 pixels and under, the links are their names with no icon, as
+before. So give each entry an icon that tells it from its neighbours, and
+keep its label short: it is read in a tooltip.
+
+A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
+`tickets`, `queue`, `up`, `down`, `top`, `board`, `runs`, `questions`,
+`agents`, `specs`, `knowledge`, `scratchpad`, `todo`, `vault`, `projects`,
+`activity`, `extensions`, `settings`, `user`, `logout`, `plus`, `check`,
+`x`, `clock`, `alert`, `diff`, `link`, `search`, `chevron-right`,
+`chevron-down`, `sun`, `moon`, `menu`, `external`, `edit`, `play`,
+`pause`, `refresh`, `copy`, `contrast`, `names`, `default`. The cockpit's
+own entries use `dashboard`, `questions`, `agents`, `activity`,
+`scratchpad`, `todo`, `vault`, `projects`, `user`, `extensions`, `tickets`,
+`queue`, `runs`, `specs`, `knowledge` and `settings`, each once: two
+entries with one icon are hard to tell apart.
+A `NavItem` that names none gets `link`. A name the template does not have
+draws `default`, a rounded square with a dot, and is never left blank. An
+extension cannot add an icon of its own yet.
+
+An entry whose section has a name is in a group of its own in the
+cockpit's bar, after a thin rule that carries the name (shown on hover);
+the group's list has the name for a screen reader.
 
 A panel's `render()` answers HTML. Use Twig for it (ask for
 `Twig\Environment` in the constructor), and the classes in

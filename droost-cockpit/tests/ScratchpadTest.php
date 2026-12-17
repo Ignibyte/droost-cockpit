@@ -589,7 +589,7 @@ final class ScratchpadTest extends CockpitTestCase {
       // The policy is the one every page is sent: nothing was loosened.
       self::assertSame(PageHeaders::policy(), $response->headers->get('Content-Security-Policy'), $path);
       preg_match_all('#<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>#s', $html, $inline);
-      self::assertSame([PageHeaders::INLINE['theme']], $inline[1], 'no inline script but the theme\'s');
+      self::assertSame([PageHeaders::INLINE['theme'], PageHeaders::INLINE['links']], $inline[1], 'no inline script but the theme\'s and the links\'');
       self::assertDoesNotMatchRegularExpression('/\son[a-z]+=/', $html, 'no handler written into the page');
     }
     self::assertStringContainsString("script-src 'self' 'sha256-", PageHeaders::policy());

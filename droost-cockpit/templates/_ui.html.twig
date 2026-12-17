@@ -7,6 +7,8 @@
 {# One group of navigation links; a group with a name says it to a screen reader. #}
 {% macro nav_list(links, section = '') %}
   {% import '_icons.html.twig' as icons %}
+  {# A named section is told apart by a rule that carries its name. The list's own name is for a screen reader. #}
+  {% if section %}<span class="nav__divider" aria-hidden="true" title="{{ section }}"></span>{% endif %}
   <ul class="nav__list"{% if section %} aria-label="{{ section }}"{% endif %}>
     {% for link in links %}
       <li class="nav__item">

@@ -10,6 +10,9 @@
  *                              than its place: the current link is brought into view,
  *                              and .is-cut-start / .is-cut-end say which edge has
  *                              more links past it (cockpit.css fades that edge).
+ *   [data-links-toggle]        the bars' links are icons; this turns their names on
+ *                              and off, remembered in "cockpit.links", applied as
+ *                              data-links="names" on <html>.
  *   [data-theme-toggle]        cycle auto -> light -> dark (or set the theme named in
  *                              the attribute's value), remembered in "cockpit.theme",
  *                              applied as data-theme on <html>.
@@ -42,9 +45,13 @@
  * stylesheet link:
  *     <script>try{var t=localStorage.getItem('cockpit.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
  *
- * It is optional: without it this file applies the same state when it runs.
- * The app prints that string under its content security policy, so it and
- * the localStorage key must stay exactly as they are.
+ * A second one does the same for the links' names, which would otherwise be
+ * drawn after the icons alone:
+ *     <script>try{if(localStorage.getItem('cockpit.links')==='names')document.documentElement.setAttribute('data-links','names')}catch(e){}</script>
+ *
+ * They are optional: without them this file applies the same state when it
+ * runs. The app prints those strings under its content security policy, so
+ * they and the localStorage keys must stay exactly as they are.
  *
  * Content security policy: this file uses no inline event handler, no eval or
  * new Function, and adds no <script> element. Markup it fetches for a refresh
@@ -60,6 +67,7 @@
   var root = doc.documentElement;
   var THEME_KEY = 'cockpit.theme';
   var THEMES = ['auto', 'light', 'dark'];
+  var LINKS_KEY = 'cockpit.links';
 
   var store = {
     get: function (key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
@@ -117,6 +125,29 @@
   }
 
   /* Bars of links ---------------------------------------------------------- */
+
+  // The links are icons, with their names on hover, unless names are on.
+  function namesOn() {
+    return root.getAttribute('data-links') === 'names';
+  }
+
+  function labelLinksToggles() {
+    var on = namesOn();
+    var label = on ? 'The links\' names are shown. Show their icons only.' : 'Show the links\' names beside their icons.';
+    all('[data-links-toggle]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(on));
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+    });
+  }
+
+  function setNames(on, remember) {
+    if (on) { root.setAttribute('data-links', 'names'); } else { root.removeAttribute('data-links'); }
+    if (remember) { store.set(LINKS_KEY, on ? 'names' : 'icons'); }
+    labelLinksToggles();
+    // A bar with names may be wider than the pane, and one of icons is not.
+    all('[data-nav]').forEach(function (nav) { showCurrent(nav); markCut(nav); });
+  }
 
   // Says which edges of a bar have links past them.
   function markCut(nav) {
@@ -231,6 +262,11 @@
         return;
       }
       if (asks.form) { asks.form.__cockpitConfirmed = true; }
+    }
+
+    if (closest(target, '[data-links-toggle]')) {
+      setNames(!namesOn(), true);
+      return;
     }
 
     var themeButton = closest(target, '[data-theme-toggle]');
@@ -514,6 +550,9 @@
     var storedTheme = store.get(THEME_KEY);
     if (THEMES.indexOf(storedTheme) > -1 && storedTheme !== theme()) { setTheme(storedTheme, false); }
     labelThemeToggles();
+
+    if ((store.get(LINKS_KEY) === 'names') !== namesOn()) { setNames(!namesOn(), false); }
+    labelLinksToggles();
 
     startNavs();
 

@@ -41,6 +41,8 @@ final class PageHeaders {
    */
   public const INLINE = [
     'theme' => "try{var t=localStorage.getItem('cockpit.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}",
+    // The bars of links are icons, unless the person turned the names on.
+    'links' => "try{if(localStorage.getItem('cockpit.links')==='names')document.documentElement.setAttribute('data-links','names')}catch(e){}",
   ];
 
   /**

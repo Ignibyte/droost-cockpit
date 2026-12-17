@@ -155,8 +155,41 @@ Projects, Extensions, and People for an admin: a link that answers 403 is not sh
 and under it the current project's (Tickets, Queue, Runs,
 Specs, Knowledge, About), with the project's name or the switch at its
 start. A bar wider than the pane scrolls sideways and fades at the edge
-that has more; nothing opens or collapses, and nothing about it is kept in
-the browser. Where a page is (its breadcrumb) is a line above its title.
+that has more; nothing opens or collapses. Where a page is (its
+breadcrumb) is a line above its title.
+
+**The links are icons on a wide screen** (2026-12-17). With Scratchpad,
+To-do, Vault and an extension's pages, the cockpit's bar of names was
+longer than most panes and scrolled. The owner asked for icons only, if
+possible. The bars stay across the top: the decision above stands, and a
+rail down the side would take from a narrow pane what the icons give back.
+
+- *Each link is its icon in a square, above 1100 pixels.* Its name is
+  still its text, hidden from sight only, so a screen reader is told what
+  it was told before; no `title` names a link, since a title is not shown
+  to a keyboard. On hover and on focus the name is a label under the icon,
+  drawn by the stylesheet alone.
+- *A bar of icons does not scroll.* A scrolling bar would cut the labels
+  off at its edge. Icons take a fraction of the width their names did; a
+  bar with more icons than fit takes a second row.
+- *A section keeps its rule, which now carries its name.* The rule is an
+  element of its own with the name as its `title`, hidden from a screen
+  reader, which has the list's `aria-label`.
+- *One thing is now kept in the browser:* whether the names are on
+  (`cockpit.links` in `localStorage`, as the theme is kept). A button
+  beside the theme's turns them on, and the bars are then as they were. A
+  second inline script, allowed by its hash, applies it before the first
+  paint. It is not on the account: it is about a screen, not a person.
+- *A narrow pane is as it was:* names, no icons, scrolling. Icons with no
+  hover are a guess, and a pane beside a conversation is where the cockpit
+  is mostly read.
+- *An unknown icon name draws a default icon.* It drew a dot, which beside
+  a name was enough and alone is not.
+- Turned down: a rail down the side; a label drawn by the script (the
+  stylesheet does it, so it works before the script loads); the names
+  growing out of the icon in the bar (the links after it move under the
+  pointer); `aria-label` on each link in place of its text (the count is
+  then not part of the name); the choice kept on the account.
 
 **A third log, for people** (2026-12-14). A password changed on a page had
 to be logged, and neither log could hold it: a ticket-log row must have a
