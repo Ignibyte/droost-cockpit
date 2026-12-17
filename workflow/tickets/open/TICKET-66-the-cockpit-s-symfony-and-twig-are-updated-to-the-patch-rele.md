@@ -1,6 +1,6 @@
 ---
 title: The cockpit's Symfony and Twig are updated to the patch releases that close the eleven advisories a dependency scan names
-status: backlog
+status: review
 ticket_number: 66
 type: bug
 priority: 1

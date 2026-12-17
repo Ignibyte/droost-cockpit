@@ -918,6 +918,95 @@ thing here.
 - Not built: a link a person asks for on a page or is mailed, a second
   factor. The README says so.
 
+**The patch releases that close what a dependency audit named**
+(2026-12-17). A dependency scan named eleven advisories in the lock file,
+and `composer audit --locked` named more: 62 advisories over 16 packages,
+ten of them high. One command moved the lock file,
+`composer update "symfony/*" twig/twig league/commonmark --with-dependencies`,
+and after it the audit names none. 46 packages moved; none was added or
+removed.
+
+- *Nothing that is required changed.* Every Symfony component stays in
+  `7.4.*`, Twig in 3 and commonmark in `^2.10`. The project's Composer
+  setting `bump-after-update` wrote `^2.10.14` for commonmark after the
+  update; that line was put back and the lock file's hash with it, so
+  `composer.json` is what it was and `composer validate` still finds the
+  lock file its own. Raising a floor is a choice about what is required,
+  and this was a patch update.
+- *`league/commonmark` is named in the command.* It is required by name,
+  so an update of `symfony/*` and Twig with their dependencies does not
+  reach it, and its three advisories would have stayed.
+- *The sixteen packages the audit named*, with what each left, what it
+  reached, and what that closed. An advisory is named by its CVE, or by
+  Packagist's own number where it has none; one CVE can be named under two
+  packages, and the audit counts it under each.
+
+| Package | From | To | Advisories closed |
+|---|---|---|---|
+| `league/commonmark` | 2.10.7 | 2.10.14 | 3 (2 medium, 1 low): PKSA-2bmm-q557-5vc9, PKSA-m1cp-gj4q-vmzp, PKSA-r8hh-2rbv-9n38 |
+| `symfony/browser-kit` | 7.4.23 | 7.4.27 | 2 (1 high, 1 medium): CVE-2026-149651, CVE-2026-151723 |
+| `symfony/cache` | 7.4.23 | 7.4.27 | 2 (2 high): CVE-2026-149635, CVE-2026-149637 |
+| `symfony/doctrine-bridge` | 7.4.22 | 7.4.26 | 1 (1 medium): CVE-2026-133759 |
+| `symfony/dom-crawler` | 7.4.22 | 7.4.27 | 1 (1 low): CVE-2026-151724 |
+| `symfony/error-handler` | 7.4.22 | 7.4.27 | 1 (1 medium): CVE-2026-149630 |
+| `symfony/framework-bundle` | 7.4.23 | 7.4.27 | 4 (3 medium, 1 low): CVE-2026-133745, CVE-2026-133747, CVE-2026-133762, CVE-2026-149621 |
+| `symfony/http-client` | 7.4.26 | 7.4.27 | 7 (6 medium, 1 low): CVE-2026-149624, CVE-2026-149625, CVE-2026-149626, CVE-2026-149634, CVE-2026-149651, CVE-2026-149652, CVE-2026-151737 |
+| `symfony/http-foundation` | 7.4.23 | 7.4.27 | 8 (3 high, 4 medium, 1 low): CVE-2026-149601, CVE-2026-149602, CVE-2026-149603, CVE-2026-149622, CVE-2026-149628, CVE-2026-150267, CVE-2026-151222, CVE-2026-151726 |
+| `symfony/http-kernel` | 7.4.23 | 7.4.27 | 7 (2 high, 5 medium): CVE-2026-133743, CVE-2026-149617, CVE-2026-149618, CVE-2026-149623, CVE-2026-149630, CVE-2026-149636, CVE-2026-149646 |
+| `symfony/monolog-bridge` | 7.4.22 | 7.4.27 | 1 (1 medium): CVE-2026-149630 |
+| `symfony/routing` | 7.4.23 | 7.4.27 | 5 (4 medium, 1 low): CVE-2026-133746, CVE-2026-133754, CVE-2026-149619, CVE-2026-149620, CVE-2026-149621 |
+| `symfony/security-bundle` | 7.4.23 | 7.4.27 | 4 (1 high, 3 medium): CVE-2026-149612, CVE-2026-149632, CVE-2026-149649, CVE-2026-149650 |
+| `symfony/security-core` | 7.4.23 | 7.4.27 | 3 (2 medium, 1 low): CVE-2026-133753, CVE-2026-149612, CVE-2026-149627 |
+| `symfony/security-http` | 7.4.23 | 7.4.27 | 4 (1 high, 3 medium): CVE-2026-134790, CVE-2026-149629, CVE-2026-149632, CVE-2026-151728 |
+| `twig/twig` | 3.30.0 | 3.31.1 | 9 (4 medium, 5 low): CVE-2026-133763, CVE-2026-133764, CVE-2026-133765, CVE-2026-133766, CVE-2026-133767, CVE-2026-133768, CVE-2026-133770, CVE-2026-133771, CVE-2026-133772 |
+
+- *The other thirty moved with them*, as dependencies or as `symfony/*`,
+  and closed nothing the audit named:
+
+  - `doctrine/collections` 3.1.0 to 3.1.1
+  - `masterminds/html5` 2.12.0 to 2.13.0
+  - `monolog/monolog` 3.13.0 to 3.14.0
+  - `symfony/asset` 7.4.8 to 7.4.27
+  - `symfony/config` 7.4.23 to 7.4.27
+  - `symfony/console` 7.4.23 to 7.4.27
+  - `symfony/css-selector` 7.4.22 to 7.4.26
+  - `symfony/dependency-injection` 7.4.23 to 7.4.27
+  - `symfony/dotenv` 7.4.18 to 7.4.27
+  - `symfony/filesystem` 7.4.23 to 7.4.27
+  - `symfony/finder` 7.4.23 to 7.4.27
+  - `symfony/password-hasher` 7.4.8 to 7.4.25
+  - `symfony/polyfill-intl-grapheme` 1.43.3 to 1.44.1
+  - `symfony/polyfill-mbstring` 1.43.3 to 1.44.1
+  - `symfony/polyfill-php83` 1.43.0 to 1.44.1
+  - `symfony/polyfill-php86` 1.43.0 to 1.44.1
+  - `symfony/process` 7.4.22 to 7.4.27
+  - `symfony/property-access` 7.4.23 to 7.4.27
+  - `symfony/property-info` 7.4.23 to 7.4.27
+  - `symfony/rate-limiter` 7.4.23 to 7.4.26
+  - `symfony/runtime` 7.4.23 to 7.4.26
+  - `symfony/security-csrf` 7.4.8 to 7.4.25
+  - `symfony/stopwatch` 7.4.8 to 7.4.25
+  - `symfony/string` 7.4.22 to 7.4.27
+  - `symfony/twig-bridge` 7.4.22 to 7.4.26
+  - `symfony/twig-bundle` 7.4.21 to 7.4.26
+  - `symfony/type-info` 7.4.23 to 7.4.26
+  - `symfony/var-dumper` 7.4.22 to 7.4.26
+  - `symfony/var-exporter` 7.4.22 to 7.4.27
+  - `symfony/yaml` 7.4.23 to 7.4.27
+
+- *`config/reference.php` changed with them.* Symfony writes that file
+  itself when the cache is warmed, from the configuration its bundles
+  declare; the new releases declare some arrays' keys less exactly. It is
+  kept as they write it, since the next warm-up would write it again.
+- *A test holds the floor* (`DependenciesTest`): each of the sixteen is
+  locked at or above the first release its advisories do not name, the
+  families stay in their branches, and the lock file is the lock of this
+  `composer.json`. The audit itself asks Packagist for today's advisories
+  and is run by hand: `ddev exec -d /var/www/html/droost-cockpit composer audit --locked`.
+- *Which eleven the scan meant is not known here.* The scan's own numbers
+  were not at hand; it named packages the audit names too, and it is the
+  scan run again that says none of the eleven is left.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
