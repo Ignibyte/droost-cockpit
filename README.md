@@ -28,10 +28,10 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              40 tools, 5 prompts, the projects' documents         │
+   │  /mcp              44 tools, 5 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
-   │                    questions, specs, knowledge, documents, diffs        │
+   │                    questions, specs, knowledge, scratchpads, diffs      │
    └───────────────────────────────▲────────────────────────────────────────┘
                                    │ HTTP, a seat's bearer token
                       droost in the project (work_item.provider: droost_cockpit)
@@ -109,7 +109,8 @@ files out and keeps the database volume.
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent and removes a seat on its page |
-| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, seat and project removed, in which project, by whom, when and why |
+| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, seat and project removed, in which project, by whom, when and why |
+| **Scratchpad** | reads the current scratchpad: the newest working document a seat or a person wrote, for one of their projects or for every project (a status write-up, a comparison, a plan to read), as Markdown, with its summary, where its content came from, who wrote it and who rewrote it; lists all of them, newest first; writes a new one; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one |
 | **Tickets** | the board or the list; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history; removes it |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
@@ -252,7 +253,7 @@ reach. For a local cockpit use the stdio lines above, or open a tunnel
 | **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each |
 | **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
 | **A person's seat** | an app a person let in, such as Claude's custom connector | what a manager's seat may, in the projects its person is in, asked again at each request; it adds a project only when its person is an admin. It has no token of its own: the app signs in as the person. What it does is recorded as the seat's, not as the person's click |
-| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs and entries, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question or approve a spec |
+| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs, entries and scratchpads, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question or approve a spec |
 
 A ticket moves on its run's events or on a manager's word. That is the rule
 that keeps an agent in line here, and it costs the person nothing: they
@@ -271,7 +272,8 @@ let go of, and its name is free for a new seat. Neither removes a seat while
 a session of it is open or a ticket it holds is in progress.
 
 Removing is a person's, and never a seat's. Anyone in a project removes its
-tickets and specs; an admin removes a seat and a project. Each is removed on
+tickets, specs and scratchpads, and anyone a scratchpad of every project;
+an admin removes a seat and a project. Each is removed on
 its own page, from a second page that asks once more; no MCP tool removes
 anything, and a seat that reaches the rule another way is refused. What is
 removed is hidden and kept: it leaves every page, list, search and answer,
@@ -365,8 +367,16 @@ is.
 | Answers on record | `record_list` | `record_save`\* |
 | Specs | `spec_list`, `spec_get` | `spec_save`, `spec_mark`\* |
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
+| Scratchpads | `scratchpad_list`, `scratchpad_get` | `scratchpad_write`, `scratchpad_rewrite` |
 
 \* a manager's.
+
+A scratchpad is a long working document that is rewritten in place, where
+a knowledge entry is short and is superseded. `scratchpad_get` answers the
+`revision` a scratchpad is at, and `scratchpad_rewrite` must be given it:
+if a person or another seat rewrote the scratchpad since, the rewrite is
+refused, nothing is saved, and the seat reads it again. With no id,
+`scratchpad_get` answers the current one, the newest the seat reaches.
 
 Five prompts appear in the desktop app's menu: `standup`, `watch`,
 `triage` and `review` for a manager, and `work_next` for any seat. Each
@@ -909,9 +919,9 @@ the host after `setup` writes it in the container.
 - **Files on a ticket**: a design a person attaches, given to the agent that
   works it. The Drupal cockpit's design upload and intake flow are not
   rebuilt.
-- **Putting back** what was removed, on a page. A removed ticket, spec or
-  project is kept, and whoever runs the cockpit can put it back in the
-  database; nobody else can yet.
+- **Putting back** what was removed, on a page. A removed ticket, spec,
+  scratchpad or project is kept, and whoever runs the cockpit can put it
+  back in the database; nobody else can yet.
 - **A held plan as a question.** A run of this repository's workflow held
   at plan for a person's yes is listed among the run's events; it does not
   show as waiting on the Questions page, and a yes is given with
@@ -923,6 +933,16 @@ the host after `setup` writes it in the container.
   in the cockpit is not written back to the files: the next `--update` puts
   the file's state and words back. A run given up leaves its ticket in
   progress in the cockpit until then.
+- **A scratchpad's earlier text.** A rewrite replaces a scratchpad's text
+  and counts a revision; the text it had before is not kept, and two
+  rewrites are not merged: the second writer is refused and reads it
+  again. What must keep its revisions is a spec.
+- **Scratchpads in a search.** `knowledge_search` and the Knowledge page
+  find entries, specs and documents, and no scratchpad. No event tells an
+  extension that one was written, and the pages' stream does not either:
+  an open Scratchpad page shows a rewrite when it is loaded again.
+- **Images in a scratchpad's editor.** Its toolbar has no image button,
+  and the pages' policy shows an image only from the cockpit itself.
 - **Erasing for good.** Nothing is deleted through a page, a tool or the
   command, apart from documents a project no longer has: a removed thing's
   rows, a project's run events among them, stay in the database.

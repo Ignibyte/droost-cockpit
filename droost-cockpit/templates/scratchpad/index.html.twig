@@ -1,0 +1,29 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}All scratchpads{% endblock %}
+{% block subtitle %}Those of your projects and of every project, the newest first. The first is the current one.{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_scratchpad') }}">Scratchpad</a><span>All</span>{% endblock %}
+{% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_scratchpad_new') }}">{{ icons.icon('plus') }} New</a>{% endblock %}
+{% block body %}
+  <div class="card card--flush" id="scratchpads">
+    {% if pads %}
+      <table class="table">
+        <thead><tr><th>Scratchpad</th><th>About</th><th>By</th><th class="table__num">Written</th><th class="table__num">Rewritten</th></tr></thead>
+        <tbody>
+        {% for pad in pads %}
+          <tr>
+            <td><a href="{{ path('cockpit_scratchpad_show', {id: pad.id}) }}">{{ pad.title }}</a>{% if loop.first %} <span class="badge badge--info">current</span>{% endif %}{% if pad.summary %}<div class="muted">{{ pad.summary }}</div>{% endif %}</td>
+            <td>{{ pad.project ?? 'every project' }}</td>
+            <td>{{ pad.author }}</td>
+            <td class="table__num muted nowrap">{{ pad.created_at|ago }}</td>
+            <td class="table__num muted nowrap">{% if pad.revision > 1 %}{{ pad.updated_at|ago }} by {{ pad.updated_by }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="card__body">{{ ui.empty('No scratchpad yet.', 'A seat writes one with scratchpad_write, or you write one here.') }}</div>
+    {% endif %}
+  </div>
+{% endblock %}

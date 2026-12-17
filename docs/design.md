@@ -150,8 +150,8 @@ this markup. Gin is GPL-2.0-or-later, as this is.
 **Links across the top, not down the side.** The cockpit is mostly read in
 a pane beside a conversation in a desktop app, where a column of links
 would take a quarter of the width. So the links are two bars: the
-cockpit's own (Dashboard, Questions, Agents, Activity, Projects,
-Extensions, and People for an admin: a link that answers 403 is not shown),
+cockpit's own (Dashboard, Questions, Agents, Activity, Scratchpad,
+Projects, Extensions, and People for an admin: a link that answers 403 is not shown),
 and under it the current project's (Tickets, Queue, Runs,
 Specs, Knowledge, About), with the project's name or the switch at its
 start. A bar wider than the pane scrolls sideways and fades at the edge
@@ -590,6 +590,79 @@ failing where two could not run, one passed and six were off.
   replaced at its next attempt, and the pages and the seat's health show
   them only for a run under way. Turned down: a migration re-reading each
   run's last attempt, for the few runs under way at the upgrade.
+
+**A Scratchpad beside Knowledge, and its editor kept in the cockpit**
+(2026-12-16). A seat that writes up where a piece of work stands, or lays
+out a comparison for a person to read and correct, had nowhere to put it.
+A knowledge entry is short and is never rewritten; a spec is what gets
+built, and a change to it wants a person's approval; a comment is a line in
+a ticket's log. A scratchpad is the fourth thing: long (up to 500,000
+characters), for one project or for all, rewritten in place by a seat or a
+person, and the newest one is the current scratchpad, which the Scratchpad
+link opens. The owner asked for it in the cockpit itself and not in an
+extension, with nothing in it that belongs to one company or one tracker.
+
+- *One table, `scratchpads`, and one service, `Domain\Scratchpads`.* Who
+  first wrote it (`author`), who last did (`updated_by`) and whether that
+  was a person (`by_person`) are kept as a spec's revision keeps them.
+  Reach is the cockpit's: the service takes the actor, a person or a seat,
+  and another project's scratchpad is answered as one that is not there, in
+  the same words. The pages are under `/scratchpad` and not under a
+  project, since the current one may be about every project; the link is
+  in the cockpit's bar, after Activity.
+- *A rewrite names the revision that was read.* A seat and a person edit
+  the same text, and the second to save would replace the first's words
+  unseen. `revision` counts the writes; `scratchpad_get` and the Edit form
+  carry it, and a rewrite that names another is refused with a 409 that
+  says which revision it is at and by whom, and that nothing was saved.
+  The row is read `FOR UPDATE` inside the unit, so of two rewrites that
+  arrive together one waits and is then refused. The Edit form shown again
+  after a refusal keeps what was typed and the revision it was opened at,
+  so sending it again is refused again. Turned down: a hash of the text as
+  the token (a longer value to carry, and it says nothing a person can
+  read); the time of the last change (two writes in one second); keeping
+  every revision as a spec does (a 500,000-character document rewritten
+  through a working day is not what a history is for); merging two
+  rewrites.
+- *Newest written, not newest changed.* The current scratchpad is the one
+  with the highest id. Rewriting an older one does not bring it to the
+  front: correcting last week's comparison should not replace today's
+  status on the page a person opens.
+- *Removing is as for a spec.* A person's, from a page that asks once
+  more; the row is kept and marked, and the Removed log has a line of kind
+  `scratchpad` with its number. No tool removes one. A removal of a
+  scratchpad of no project is read on the log by an admin, as a seat's of
+  no project is.
+- *Lengths are refused, not cut.* A title over 120 characters, a summary
+  over 400, a source line over 255, a body over 500,000 and anything that
+  is not valid UTF-8 are refused with nothing saved, where `Knowledge` cuts
+  a title at 255: a document cut short without a word is worse than one
+  sent again. Characters are counted, and a form's two-character line end
+  counts, and is kept, as one.
+- *The editor is TOAST UI Editor 3.2.2 (MIT), kept under
+  `public/toastui-editor/`.* A long document in a bare box is hard to
+  write; the editor gives a toolbar and a preview beside the Markdown. Its
+  script, its two stylesheets and a note of where each came from, with its
+  sha256 and the licence, are in the repository and served by the cockpit:
+  the pages' Content-Security-Policy allows scripts and styles from the
+  cockpit alone, and was not changed for it. `public/scratchpad-editor.js`
+  starts it, since the policy allows no inline script but the theme's, and
+  starts it with `usageStatistics: false`: by default the editor reports
+  its use to Google Analytics, and the policy would stop that request even
+  if the option were dropped. The folder is not `public/vendor/` because
+  the repository ignores every folder of that name.
+- *The form is the textarea.* The editor takes the box's place when its
+  script runs and copies its Markdown back into the box on every change
+  and on submit, so what is posted is the box, with scripts on or off, and
+  the rule and its refusals are one. It opens as Markdown, so opening a
+  scratchpad does not rewrite its text. The editor's own preview shows
+  HTML in the text as markup, after its sanitiser; the saved page shows it
+  as text, as every page does.
+- Turned down: loading the editor from its maker's CDN (another site in
+  the policy, and a page that works only with the network); the npm
+  package, which needs eight ProseMirror packages beside it and a build
+  the cockpit does not have; a preview drawn by the server as the person
+  types, which is a request for every pause in typing; writing an editor.
 
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.

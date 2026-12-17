@@ -88,6 +88,7 @@ final class PagesTest extends CockpitTestCase {
       'Questions',
       'Agents',
       'Activity',
+      'Scratchpad',
       'Projects',
       'People',
       'Extensions',
@@ -164,6 +165,12 @@ final class PagesTest extends CockpitTestCase {
       '/p/harbour/knowledge?q=theme' => 'Rebuild the theme',
       '/p/harbour/knowledge/new' => 'Write it down',
       '/p/harbour/knowledge/1' => 'cropped to 16:9',
+      '/scratchpad' => 'The last link of the pager cannot be reached with the keyboard',
+      '/scratchpad/all' => 'Where the news listing stands',
+      '/scratchpad/new' => 'Never a secret or a token.',
+      '/scratchpad/1' => 'One check of the pager is still failing.',
+      '/scratchpad/1/edit' => 'The run of TICKET-1, attempt 2',
+      '/scratchpad/1/remove' => 'Its text as it stands, and who wrote it, are kept.',
       '/p/harbour/documents/AGENTS.md' => 'Custom code is in',
       '/p/harbour/documents/droost/droost.yml' => 'droost_cockpit',
     ];
@@ -176,6 +183,8 @@ final class PagesTest extends CockpitTestCase {
     $this->browser->request('GET', '/p/harbour/tickets/TICKET-99');
     self::assertResponseStatusCodeSame(404);
     $this->browser->request('GET', '/p/nowhere/tickets');
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('GET', '/scratchpad/99');
     self::assertResponseStatusCodeSame(404);
   }
 

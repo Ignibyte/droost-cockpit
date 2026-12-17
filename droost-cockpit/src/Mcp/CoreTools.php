@@ -493,6 +493,90 @@ final class CoreTools implements ToolProviderInterface {
       },
     ];
 
+    $pad = static fn (Args $a): string => $a->has('body') ? ($a->optionalString('body') ?? '') : $a->string('body');
+
+    $tools['scratchpad_list'] = [
+      'title' => 'List scratchpads',
+      'description' => 'The scratchpads you reach, the newest written first, without their text: working documents in Markdown that a seat writes for the people and a person can edit (a status write-up, a comparison, a plan to read). Each has its title, summary, source, who wrote it and its revision. `current` is the id of the newest, the one the Scratchpad page opens. Read one with scratchpad_get.',
+      'properties' => [
+        'project' => array_merge($project, ['description' => 'One project\'s scratchpads and those of every project. Leave it out for all you reach.']),
+        'limit' => ['type' => 'integer', 'description' => 'Default 20.'],
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid): array {
+        $slug = $a->optionalString('project');
+        $pads = $c->scratchpads->latest($s, $slug === NULL || trim($slug) === '' ? NULL : $pid($a, $s), $a->optionalInt('limit') ?? 20);
+        return ['current' => $pads[0]['id'] ?? NULL, 'scratchpads' => $pads];
+      },
+    ];
+
+    $tools['scratchpad_get'] = [
+      'title' => 'Read a scratchpad',
+      'description' => 'One scratchpad, whole: its text in Markdown, and its `revision`, which scratchpad_rewrite must be given. With no id, the current scratchpad: the newest you reach. A person may have edited it since a seat wrote it, so read it again before rewriting it.',
+      'properties' => [
+        'id' => [
+          'type' => 'integer',
+          'description' => 'The scratchpad\'s id (scratchpad_list). Leave it out for the current one.',
+        ],
+      ],
+      'required' => [],
+      'reads' => TRUE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c): array {
+        $current = $c->scratchpads->current($s);
+        $id = $a->optionalInt('id') ?? $current?->id;
+        if ($id === NULL) {
+          throw CockpitError::notFound('there is no scratchpad yet: scratchpad_write writes one.');
+        }
+        return $c->scratchpads->get($id, $s) + ['current' => $id === $current?->id];
+      },
+    ];
+
+    $tools['scratchpad_write'] = [
+      'title' => 'Write a new scratchpad',
+      'description' => 'Writes a new scratchpad, which becomes the current one: a working document for the people to read and edit on the Scratchpad page. Use it for something long that will be read as a whole and revised: where a piece of work stands, a comparison, a plan. A short fact, decision or runbook goes in knowledge_add, and what is to be built in spec_save. To change one that is there, use scratchpad_rewrite. Never put a secret or a token in one.',
+      'properties' => [
+        'title' => ['type' => 'string', 'description' => 'One line, at most 120 characters.'],
+        'body' => ['type' => 'string', 'description' => 'The document, Markdown. At most 500,000 characters.'],
+        'summary' => [
+          'type' => 'string',
+          'description' => 'What it holds, in a sentence or two. At most 400 characters.',
+        ],
+        'source' => [
+          'type' => 'string',
+          'description' => 'One line: where its content came from and how old that is. At most 255 characters.',
+        ],
+        'project' => array_merge($project, ['description' => 'The project it is about. A manager bound to no project leaves it out for a scratchpad about every project.']),
+      ],
+      'required' => ['title', 'body'],
+      'reads' => FALSE,
+      'manager' => FALSE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid, $pad): array {
+        $slug = $a->optionalString('project');
+        $id = ($slug === NULL || trim($slug) === '') && $s->project === NULL ? NULL : $pid($a, $s);
+        return $c->scratchpads->write($id, $a->string('title'), $a->optionalString('summary') ?? '', $a->optionalString('source') ?? '', $pad($a), $s);
+      },
+    ];
+
+    $tools['scratchpad_rewrite'] = [
+      'title' => 'Rewrite a scratchpad',
+      'description' => 'Replaces a scratchpad\'s text in place (give the whole new text). Give the `revision` scratchpad_get answered when you read it: if a person or another seat rewrote it since, this is refused and nothing is saved, so read it again and make your change to what it says now. A title, summary or source left out stays as it was. The text it had before is not kept.',
+      'properties' => [
+        'id' => ['type' => 'integer', 'description' => 'The scratchpad\'s id.'],
+        'revision' => ['type' => 'integer', 'description' => 'The revision you read, from scratchpad_get.'],
+        'body' => ['type' => 'string', 'description' => 'The whole new text, Markdown. At most 500,000 characters.'],
+        'title' => ['type' => 'string', 'description' => 'A new title. One line, at most 120 characters.'],
+        'summary' => ['type' => 'string', 'description' => 'A new summary. At most 400 characters.'],
+        'source' => ['type' => 'string', 'description' => 'A new source line. At most 255 characters.'],
+      ],
+      'required' => ['id', 'revision', 'body'],
+      'reads' => FALSE,
+      'manager' => FALSE,
+      'run' => static fn (Args $a, Seat $s): array => $c->scratchpads->rewrite($a->int('id'), $a->int('revision'), $a->optionalString('title'), $a->optionalString('summary'), $a->optionalString('source'), $pad($a), $s),
+    ];
+
     $tools['document_read'] = [
       'title' => 'Read a project document',
       'description' => 'The text of a document a project sent, by its path (project_get lists them): AGENTS.md, droost/wiki/site.md, droost/droost.yml and the like. It is the project\'s own account of itself, as of when it was last sent.',

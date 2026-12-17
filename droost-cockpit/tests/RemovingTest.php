@@ -453,6 +453,7 @@ final class RemovingTest extends CockpitTestCase {
     $things = [
       '/p/harbour/tickets/TICKET-3' => '/p/harbour/tickets/TICKET-3/remove',
       '/p/harbour/specs/news-listing' => '/p/harbour/specs/news-listing/remove',
+      '/scratchpad/1' => '/scratchpad/1/remove',
       '/agents/desk' => '/agents/desk/remove',
       '/p/harbour' => '/projects/harbour/remove',
     ];
@@ -527,6 +528,7 @@ final class RemovingTest extends CockpitTestCase {
       $asks = [
         'a ticket' => fn () => $this->cockpit->tickets->remove($project, 'TICKET-3', $seat),
         'a spec' => fn () => $this->cockpit->specs->remove($project, 'news-listing', $seat),
+        'a scratchpad' => fn () => $this->cockpit->scratchpads->remove(1, $seat),
         'a seat' => fn () => $this->cockpit->seats->revoke('laptop-runner', $seat),
         'a project' => fn () => $this->cockpit->projects->remove('harbour', $seat),
       ];

@@ -144,6 +144,7 @@ final class Demo {
     $cockpit->knowledge->add($project, 'decision', 'News images are 16:9', "Decided with the client: every news image is cropped to 16:9.\n\nWhy: the cards in the listing stay even.", 'news, images', 'Chad');
     $cockpit->knowledge->add($project, 'runbook', 'Rebuild the theme', "```\nddev exec npm run build --prefix web/themes/custom/harbour_theme\n```\nRun after any template or component change.", 'theme, build', 'site-agent');
     $cockpit->knowledge->add(NULL, 'fact', 'Tickets move on run events', 'An agent never moves a ticket: droost\'s run does, or a person.', 'cockpit', 'desk');
+    $cockpit->scratchpads->write($project, 'Where the news listing stands', 'The listing is built. One check of the pager is still failing.', 'The run of TICKET-1, attempt 2', "## Built\n\n- `/news` lists published articles, **twelve** to a page\n- Each shows its title, date, summary and image\n\n## Open\n\n- The last link of the pager cannot be reached with the keyboard", $agent);
     $cockpit->knowledge->putDocument($project, 'AGENTS.md', "# Harbour Lights\n\nA Drupal 11 site. Custom code is in `web/modules/custom`.\n\n## Rules\n\n- New markup lives in an SDC component.\n");
     $cockpit->knowledge->putDocument($project, 'droost/droost.yml', "preset: feature\nwork_item:\n  provider: droost_cockpit\n");
     $cockpit->tickets->putDiff($project, 'TICKET-1', implode("\n", [
@@ -221,11 +222,11 @@ final class Demo {
    * @param \Droost\Cockpit\Entity\User $by
    *   An admin, who files and answers in it.
    *
-   * @return array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, document: string, question: int, session: int, request: int, answered: int, answer: int}
+   * @return array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, document: string, question: int, session: int, request: int, answered: int, answer: int}
    *   The project and one of each thing in it: its agent's seat and token,
-   *   a ticket, a run, a spec, an entry, a document, a run's open question,
-   *   a session, its open request, a request answered from the record, and
-   *   the answer on record.
+   *   a ticket, a run, a spec, an entry, a scratchpad, a document, a run's
+   *   open question, a session, its open request, a request answered from
+   *   the record, and the answer on record.
    */
   public static function second(Cockpit $cockpit, User $by): array {
     $cockpit->projects->create('quayside', 'Quayside Kiosk', 'Sells the mooring passes by the slipway.', 'git@example.test:quayside/kiosk.git', 'MOOR');
@@ -302,6 +303,7 @@ final class Demo {
     $cockpit->seats->report($seat, 'working', 'MOOR-1, at the laminator', ['host' => 'kiosk.local']);
 
     $entry = $cockpit->knowledge->add($project, 'decision', 'Passes are waterproof', 'Decided with the harbourmaster: all passes survive a dunking.', 'passes', 'Chad');
+    $pad = $cockpit->scratchpads->write($project, 'Stock at the slipway', 'The thermal rolls run out before the regatta.', 'Counted at the kiosk at first light', "Two thermal rolls are left.\n\n- Restock before the regatta\n- The laminator is fine", $seat);
     $cockpit->knowledge->putDocument($project, 'KIOSK.md', "# Quayside Kiosk\n\nThe kiosk opens at first light and sells passes.\n");
     $cockpit->tickets->putDiff($project, 'MOOR-1', implode("\n", [
       'diff --git a/kiosk_passes.module b/kiosk_passes.module',
@@ -324,6 +326,7 @@ final class Demo {
       'run' => 'run-5d1e8a7c3b90',
       'spec' => 'mooring-pass-layout',
       'entry' => is_int($entry['id']) ? $entry['id'] : 0,
+      'scratchpad' => is_int($pad['id']) ? $pad['id'] : 0,
       'document' => 'KIOSK.md',
       'question' => $question,
       'session' => $session,

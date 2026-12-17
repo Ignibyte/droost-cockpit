@@ -58,7 +58,7 @@ something that was then undone.
 | `SessionRequestAnswered` | that was answered | `request`, `actor` (`Droost\Cockpit\Domain\TheRecord` when the cockpit answered from what a person put on record) |
 | `SessionStuck` | the cockpit noticed a session is stuck; sent once | `session`, `kind` (`silent`, `quiet`, `repeating`), `detail`, `paused` |
 | `SessionChanged` | an agent's session opened, changed state, ended, or got steps or journal lines (a sync that brings nothing new sends none; one that changes the state and brings lines sends one of each) | `session`, `what` (`opened`, `state`, `ended`, `lines`) |
-| `Removed` | a person removed a ticket, a spec, a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
+| `Removed` | a person removed a ticket, a spec, a scratchpad, a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
 
 `actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
 signed in, or the operator at the cockpit's own command. `isPerson()` tells
@@ -239,7 +239,7 @@ whoever is signed in: a page or a panel that reads that way narrows it to
 `Workbench::ids()` itself. A `TicketPanelInterface` panel is shown on a
 ticket's page, which only someone in its project opens. A Doctrine query of its
 own also finds what was removed, which the services leave out: it asks for
-`removedAt IS NULL` on a ticket, a spec and a project, and for `live = 1`
+`removedAt IS NULL` on a ticket, a spec, a scratchpad and a project, and for `live = 1`
 on a seat.
 
 ## Read and change things
@@ -252,6 +252,7 @@ Ask for the cockpit's services in a constructor, by class:
 | `Runs` | runs, their events, questions and answers |
 | `Specs` | specs and their revisions |
 | `Knowledge` | entries and the projects' documents |
+| `Scratchpads` | the working documents: `latest($actor)` and `current($actor)` for what an actor reaches, `get()`, `write()`, and `rewrite()`, which must be given the revision that was read and refuses when the scratchpad is no longer at it. Each takes the actor and answers another project's scratchpad as one that is not there |
 | `Seats`, `Projects` | the seats and the projects; `Seats::revoke()` and `Projects::remove()` remove one, a person's only |
 | `Members` | who is in a project: `of()`, `add()` and `remove()` (an admin's or the operator's, each an entry in the People log), `projects($actor)` and `ids($actor)` for what an actor may use, `sees()` and `seats()` for the seats they are shown |
 | `People` | the people who sign in, their passwords, and the People log |
@@ -260,13 +261,13 @@ Ask for the cockpit's services in a constructor, by class:
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |
 | `Answers` | the answers on record |
-| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
+| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Scratchpads::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
 
 Change things through these services and not by writing to the entities:
 the rules (who may move a ticket, that a ticket's log is never rewritten,
 that a move is one of the table's) are in the services, and so are the
-events. `Tickets` and `Specs` refuse an actor who may not use the project,
-as if the project were not there; hand them the person signed in
+events. `Tickets`, `Specs` and `Scratchpads` refuse an actor who may not
+use the project, as if the project were not there; hand them the person signed in
 (`WebController::person()`) and the rule holds for your page too. Reading through Doctrine (`EntityManagerInterface`, the entities in
 `Droost\Cockpit\Entity`) is fine.
 

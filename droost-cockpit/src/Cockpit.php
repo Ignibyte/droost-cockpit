@@ -14,6 +14,7 @@ use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Domain\Removals;
 use Droost\Cockpit\Domain\Runs;
+use Droost\Cockpit\Domain\Scratchpads;
 use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Domain\Specs;
@@ -49,6 +50,7 @@ final class Cockpit {
     public readonly Members $members,
     public readonly Removals $removals,
     public readonly Connectors $connectors,
+    public readonly Scratchpads $scratchpads,
   ) {}
 
   /**

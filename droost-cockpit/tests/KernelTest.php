@@ -54,8 +54,8 @@ final class KernelTest extends CockpitTestCase {
     $notified = $this->request('POST', '/mcp', $token, ['jsonrpc' => '2.0', 'method' => 'notifications/initialized']);
 
     self::assertSame([200, 'application/json'], [$listed->status, $listed->headers['Content-Type'] ?? NULL]);
-    // The cockpit's 40, and the one the stand-in extension adds.
-    self::assertCount(41, (array) self::dig(self::body($listed), 'result', 'tools'));
+    // The cockpit's 44, and the one the stand-in extension adds.
+    self::assertCount(45, (array) self::dig(self::body($listed), 'result', 'tools'));
     self::assertStringContainsString('TICKET-1', (string) json_encode(self::body($called)));
     self::assertSame([202, ''], [$notified->status, $notified->body], 'a notification is accepted and gets no body');
   }

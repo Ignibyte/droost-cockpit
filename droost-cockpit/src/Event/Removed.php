@@ -8,7 +8,7 @@ use Droost\Cockpit\Domain\ActorInterface;
 use Droost\Cockpit\Entity\Removal;
 
 /**
- * A person removed a ticket, a spec, a seat or a project.
+ * A person removed a ticket, a spec, a scratchpad, a seat or a project.
  *
  * `removal` is the line in the removals log: its `kind`, its `name`, its
  * `title`, the `projectSlug` it was in, and the `reason`. Sent once the
