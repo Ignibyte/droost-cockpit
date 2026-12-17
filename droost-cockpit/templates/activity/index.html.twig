@@ -70,6 +70,10 @@
                     let an app in: {{ entry.body }}
                   {% elseif entry.kind == 'disconnected' %}
                     ended a connection: {{ entry.body }}
+                  {% elseif entry.kind == 'link_made' %}
+                    made a one-time sign-in link for <span class="mono">{{ entry.aboutName }}</span> at the command line
+                  {% elseif entry.kind == 'link_used' %}
+                    signed in with a one-time sign-in link <span class="muted">· signs in as <span class="mono">{{ entry.aboutName }}</span></span>
                   {% else %}
                     {{ entry.kind }} <span class="mono">{{ entry.aboutName }}</span>{% if entry.body %}: {{ entry.body }}{% endif %}
                   {% endif %}

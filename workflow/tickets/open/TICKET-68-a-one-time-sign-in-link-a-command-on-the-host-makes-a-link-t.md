@@ -1,6 +1,6 @@
 ---
 title: A one-time sign-in link: a command on the host makes a link that signs one person in once, for a few minutes
-status: backlog
+status: review
 ticket_number: 68
 type: feature
 priority: 1

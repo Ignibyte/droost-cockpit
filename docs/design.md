@@ -826,6 +826,65 @@ function; nothing in it is new, and all of it is libsodium.
 - Not built: recovery, sharing, export and import, a second factor,
   editing in place. The README says so.
 
+**A one-time sign-in link, made on the host and nowhere else**
+(2026-12-17). The owner works with an agent that drives the browser for
+them. A build of the cockpit signs everyone out, and the agent must not be
+given the person's password to sign them back in. Drupal has had the
+answer for years: `drush uli`. `cockpit user:login <name>` is the same
+thing here.
+
+- *It is the host's alone.* Whoever runs a command on the host can set
+  anyone's password already (`cockpit user:password`), so a link gives the
+  host nothing it lacked. Anywhere else it would be a new way in: a page
+  that makes one lets an admin be anyone without a trace in that person's
+  password, and a tool that makes one lets a seat become a person, which
+  is the line the cockpit draws everywhere. So the rule
+  (`Domain\LoginLinks`) is not on `Cockpit`, takes the operator and
+  refuses every other actor, and a test reads the source for who names it.
+- *How it is kept and used up.* The token is 32 random bytes. The table
+  `login_links` holds its SHA-256, whose it is, and three times: made,
+  runs out (five minutes after), used. A fast hash is right here: the
+  token is random and whole, not a password a person chose. A link is
+  taken by one `UPDATE` that sets `used_at` where it is empty and the link
+  has not run out, and the count of rows it changed says who won: two
+  requests at once cannot both sign in. Making a link deletes the
+  person's earlier ones.
+- *It signs in as the form does.* The route hands the person to Symfony's
+  own sign-in (`Security::login()`) on the form's firewall, so the
+  session's id is renewed and every listener of a sign-in hears it, the
+  one that notes the time among them. Nothing about a session opened by a
+  link differs from one opened by a password, and a changed password ends
+  it as it ends the others.
+- *One sentence for three failures.* Used, run out and never made are not
+  told apart, so the answer says nothing about which tokens exist. The
+  tries are counted by the sign-in form's own limiter, by address: a link
+  names nobody until it works.
+- *The token is the address, so the address is kept out of what the
+  cockpit writes.* Symfony's router logs each request's address and
+  parameters. A processor on every logger cuts the address after
+  `/login/once/` and takes the token of the link being asked out of
+  whatever else holds it, an error's words among them. The answers say
+  `no-store` and `no-referrer`. The people's log says a link was made and
+  used, and holds neither the token nor its hash. What the cockpit cannot
+  reach, it says: a web server's access log and the browser's history keep
+  the address, of a link that is by then used up or five minutes from
+  running out.
+- *`--open` opens where the browser is.* The command gives the link to
+  `open`, `xdg-open` or the program `COCKPIT_BROWSER` names, and prints no
+  token. Under the ddev add-on it runs in a container, which has none, so
+  the add-on's host command takes the link from the container and opens it
+  on the host.
+- Turned down: Symfony's own login links (`login_link`), which sign the
+  person's name and a time into the address and keep nothing, so a link
+  cannot be ended by a newer one or be seen to have been used, and works
+  until it runs out unless every use is counted in a cache; a link in a
+  POST's body (it must open from a terminal and a browser's address bar);
+  a link that lasts as long as a person chooses, or lands on a page they
+  name (an address to send someone to is one more thing to get wrong);
+  keeping the token to print it again.
+- Not built: a link a person asks for on a page or is mailed, a second
+  factor. The README says so.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

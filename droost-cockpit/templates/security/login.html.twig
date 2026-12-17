@@ -19,6 +19,7 @@
   <form class="card form" method="post" action="{{ path('cockpit_login') }}">
     <div class="card__body stack">
       <h1 class="page-title">Sign in</h1>
+      {% for message in app.flashes('once') %}<div class="flash flash--error" role="alert">{{ message }}</div>{% endfor %}
       {% if error %}<div class="flash flash--error" role="alert">That name and password do not match.</div>{% endif %}
       {% if nobody %}<div class="flash flash--notice">No one can sign in yet. On the cockpit's host, run <code>cockpit user:add &lt;name&gt; --admin</code>.</div>{% endif %}
       <div class="field">

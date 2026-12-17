@@ -178,6 +178,32 @@ changed password signs the person out of every other browser; the one they
 changed it in stays signed in. A person whose password an admin reset is
 asked by the admin to change it; the cockpit does not make them.
 
+**A one-time sign-in link**, from the host:
+`ddev cockpit user:login <name>` prints a link, `/login/once/<token>`,
+that signs that person in once, within five minutes, the way `drush uli`
+does for Drupal. It is for the person who would rather not type a password,
+and for an agent that drives a browser for a person: the agent opens the
+cockpit as them and never holds their password. `--open` gives the link to
+the host's browser instead and prints no token; `--url=<origin>` says the
+address the browser reaches the cockpit at, which the add-on fills in.
+
+The link is as strong as access to the host, and no stronger: whoever can
+run the command there can set anyone's password already. So only the
+command makes one. No page, MCP tool or API route does, for oneself or for
+anyone, and a seat is refused. The token is 32 random bytes, and the
+cockpit keeps only its SHA-256. Making a new link for a person ends their
+earlier ones. A link that was used, has run out or was never made goes to
+the sign-in form, which says one sentence for all three; five of those
+from one address and the next waits a quarter of an hour, as five wrong
+passwords do. A good link signs the person in exactly as the form does and
+goes to the dashboard. It does not open their Vault: the vault password is
+asked as before. The Activity page's People log says a link was made, for
+whom, and that it was used, never the token, and the cockpit's own logs
+are written with the token taken out. Two places are outside the cockpit
+and keep the address: the access log of a web server in front of it, and
+the browser's history. By then the link is used up, or runs out within
+five minutes.
+
 ## Connect a desktop app
 
 `ddev cockpit connect` prints the lines for each host, filled in for the
@@ -920,7 +946,9 @@ the host after `setup` writes it in the container.
   no cockpit served under a path. `/work-items/v1` takes seats' tokens only.
 - **More than a name and a password** for people: no single sign-on, no
   password reset by mail (the cockpit sends no mail: an admin resets one on
-  the People page). A person is added, removed or made an admin only on the
+  the People page), and no sign-in link a person asks for on a page or is
+  sent: the one-time link is made on the cockpit's host only, lasts five
+  minutes and lands on the dashboard, and neither can be chosen. A person is added, removed or made an admin only on the
   cockpit's host.
 - **More than in or not in** a project: no roles inside one. Whoever is in
   a project does there all a person does, and only an admin says who is in.
