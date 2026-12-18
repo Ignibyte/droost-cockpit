@@ -146,16 +146,18 @@ of what is seen of it, at once when the system asks for reduced motion.
 The arrows are buttons, reached with Tab and worked with Enter or Space;
 every link is reached with Tab without them, since a link that takes the
 focus is scrolled into view. On a screen with no hover the arrows are not
-drawn: a finger scrolls the row. At 640 pixels and under, the cockpit's
-icons and their arrows are a row of their own under the brand and the
-tools, and the bars scroll away with the page instead of staying at its
-top.
+drawn: a finger scrolls the row. At 640 pixels and under, with the names
+on or off, the cockpit's links and their arrows are a row of their own
+under the brand and the tools, and the bars scroll away with the page
+instead of staying at its top.
 
 The button beside the theme's turns the names back on, and the browser
 keeps that choice: it is not a setting of the account, and another browser
 starts with icons. With the names on, the row scrolls between its arrows
 in the same way; a link is its icon and its name on a screen wider than
-1100 pixels, and its name alone at 1100 pixels and under.
+1100 pixels, and its name alone at 1100 pixels and under. In a pane 375
+pixels wide the row of names shows two whole names at a time, and most of
+a third.
 
 The mark in the cockpit's bar, on the sign-in page and on the browser's
 tab is the Droost symbol (`public/droost-symbol.png`): the Droost

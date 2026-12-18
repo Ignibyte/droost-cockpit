@@ -274,8 +274,9 @@ longer holds; the rest of them does.
   188 and 278.
 - *With the names on in so narrow a pane the row has little room:* at 375
   pixels with a mouse, 55 pixels between its arrows, where it had 107
-  before the arrows. The names stay beside the brand and the tools there,
-  as decided above; TICKET-78 asks what should become of it.
+  before the arrows. The names stayed beside the brand and the tools there,
+  as decided above, until TICKET-78 gave them the row the icons have
+  (below).
 - *The mark is the Droost symbol.* `public/droost-symbol.png` is the
   Droost project's logo, a drop with a rocket in it: `logo.png` in the
   project's repository on drupal.org, taken from the copy with the white
@@ -291,6 +292,43 @@ longer holds; the rest of them does.
   row is at its start, which shifts the links as the row begins to move;
   a label drawn by the script; a new icon for "<" (it is `chevron-right`,
   turned round).
+
+**With the names on, the narrowest pane gives them the row the icons
+have** (2026-12-18, TICKET-78). Found while building the arrows and left
+for a decision of its own: with the names on, at 640 pixels and under and
+with a mouse, the cockpit's row of names stood beside the brand and the
+tools with an arrow at each end. At 375 pixels that left it 55 pixels,
+one name or part of one, and a person pressed through the bar a name at a
+time.
+
+- *The names get a row of their own there, as the icons have.* At 640
+  pixels and under, names on or off, the cockpit's bar breaks once after
+  the brand and the tools, and the links and their two arrows are the row
+  under it, the pane wide. At 375 pixels with a mouse the row of names is
+  about 279 pixels between its arrows: two whole names and most of a
+  third. The project's bar has nothing beside its row and is as it was.
+- *The same five rules, said again.* The icons' rules in that block are
+  left word for word and the names' stand beside them, each under the
+  names on. So with the names off nothing changes at any width or height,
+  and above 640 pixels nothing changes with them on: a test holds the two
+  sets to each other, and fails for a rule in the block that places a bar
+  and has no twin.
+- *The bars scroll away with the page there, names on too.* They are
+  three rows again, and a pane that narrow does not give that much of
+  itself to links: the answer the icons already had.
+- *Nothing but the row's place changes.* The arrows, the fade at the edge
+  with more, the script, the markup and each link's name are untouched,
+  and on a screen with no hover, where no arrow is drawn, the row simply
+  has the pane's width.
+- *Turned down: drawing no arrows at 640 pixels and under.* It gives the
+  row back the 107 pixels it had before the arrows, which is one name and
+  part of another at 375 pixels, and the owner asked for the arrows.
+- *Turned down: arrows that lie over the row's ends.* They cover a link,
+  which is why TICKET-77 turned them down, and leave the same 107 pixels.
+- *Turned down: taking the brand or the tools away.* The tools hold the
+  button that turns the names off again.
+- *Turned down: names on a second row.* A bar's links are one row at
+  every width (TICKET-77).
 
 **The Tickets page opens on the list** (2026-12-17, TICKET-79). The owner:
 "lets default tickets to the list format btw." The address that names no

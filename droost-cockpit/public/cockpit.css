@@ -589,6 +589,15 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   :root:not([data-links="names"]) .topbar::after { content: ""; order: 1; flex-basis: 100%; }
   :root:not([data-links="names"]) .topbar > .nav { order: 2; flex-basis: 0; }
   :root:not([data-links="names"]) .topbar > .nav__arrow { order: 2; }
+  /* With the names on the row is the same row of its own, between the same
+     arrows: beside the brand and the tools it showed one name, or part of
+     one. The icons' rules above are said again for the names and left as
+     they are, so with the names off nothing here reaches a bar. */
+  :root[data-links="names"] .masthead { position: relative; }
+  :root[data-links="names"] .topbar { flex-wrap: wrap; row-gap: 0; }
+  :root[data-links="names"] .topbar::after { content: ""; order: 1; flex-basis: 100%; }
+  :root[data-links="names"] .topbar > .nav { order: 2; flex-basis: 0; }
+  :root[data-links="names"] .topbar > .nav__arrow { order: 2; }
 }
 /* A pane too short to give a fifth of itself to links: they scroll away with the page. */
 @media (max-height: 480px) {
