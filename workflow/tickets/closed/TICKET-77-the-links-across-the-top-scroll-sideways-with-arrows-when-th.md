@@ -1,6 +1,6 @@
 ---
 title: The links across the top scroll sideways with arrows when they do not fit, and the cockpit's mark is the Droost symbol
-status: review
+status: done
 ticket_number: 77
 type: feature
 created: 2026-12-17
