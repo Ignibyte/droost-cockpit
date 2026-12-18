@@ -10,8 +10,8 @@ use Droost\Cockpit\Entity\Removal;
 /**
  * A person removed something.
  *
- * A ticket, a spec, a scratchpad, a piece of research, a to-do, a seat or a
- * project. `removal` is the line in the removals log: its `kind`, its
+ * A ticket, a spec, a scratchpad, a piece of research, a page, a to-do, a
+ * seat or a project. `removal` is the line in the removals log: its `kind`, its
  * `name`, its `title`, the `projectSlug` it was in, and the `reason`. Sent
  * once the removal is kept, and never for one that was refused.
  */

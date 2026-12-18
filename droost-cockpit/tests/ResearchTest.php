@@ -344,7 +344,7 @@ final class ResearchTest extends CockpitTestCase {
 
     $crawler = $this->browser->request('GET', '/');
     $links = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn ($label): string => $label->text());
-    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'Research', 'To-do'], array_slice($links, 0, 7));
+    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'Research', 'Pages', 'To-do'], array_slice($links, 0, 8));
     $link = $crawler->filter('.topbar .nav__link')->eq(5);
     self::assertSame('/research', $link->attr('href'));
     self::assertCount(1, $link->filter('svg.icon--research'), 'its icon is its own');
@@ -761,7 +761,7 @@ final class ResearchTest extends CockpitTestCase {
       $crawler = $browser->request('GET', '/');
       self::assertSame(200, $browser->getResponse()->getStatusCode());
       $links = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn ($label): string => $label->text());
-      self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'To-do'], array_slice($links, 0, 6), 'the bar has no Research link');
+      self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'Pages', 'To-do'], array_slice($links, 0, 7), 'the bar has no Research link');
       self::assertCount(0, $crawler->filter('a[href^="/research"]'));
       foreach ([$desk, $agent] as $seat) {
         $names = array_keys($this->tools($seat));

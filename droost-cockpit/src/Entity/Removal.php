@@ -11,8 +11,8 @@ use Droost\Cockpit\Support\Time;
 /**
  * One thing a person removed.
  *
- * A ticket, a spec, a scratchpad, a piece of research, a to-do, a seat or a
- * project.
+ * A ticket, a spec, a scratchpad, a piece of research, a page, a to-do, a
+ * seat or a project.
  *
  * Never rewritten. It keeps the thing's name and its project's slug as
  * text, so a line still reads when another thing has taken the name.
@@ -29,6 +29,7 @@ class Removal {
   public const SCRATCHPAD = 'scratchpad';
   public const TODO = 'todo';
   public const RESEARCH = 'research';
+  public const PAGE = 'page';
   public const KINDS = [
     self::TICKET,
     self::SPEC,
@@ -37,6 +38,7 @@ class Removal {
     self::SCRATCHPAD,
     self::TODO,
     self::RESEARCH,
+    self::PAGE,
   ];
 
   /**

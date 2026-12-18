@@ -92,6 +92,7 @@ final class PagesTest extends CockpitTestCase {
       'Activity',
       'Scratchpad',
       'Research',
+      'Pages',
       'To-do',
       'Vault',
       'Projects',
@@ -182,6 +183,10 @@ final class PagesTest extends CockpitTestCase {
       '/research/1' => 'Decisions left open',
       '/research/1/edit' => 'Read today; the archive is from March',
       '/research/1/remove' => 'Every part of it as it stands, and who wrote it, are kept.',
+      '/pages' => 'News published each week',
+      '/pages/1' => 'The figures, in articles',
+      '/pages/1/versions/1' => 'Read the current one',
+      '/pages/1/remove' => 'every earlier version of it',
       '/todo' => 'Choose the crop for the news images',
       '/todo?all=1' => 'as the listing has it',
       '/todo/new' => 'Write it down',
@@ -204,6 +209,10 @@ final class PagesTest extends CockpitTestCase {
     $this->browser->request('GET', '/scratchpad/99');
     self::assertResponseStatusCodeSame(404);
     $this->browser->request('GET', '/research/99');
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('GET', '/pages/99');
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('GET', '/pages/1/versions/9');
     self::assertResponseStatusCodeSame(404);
     $this->browser->request('GET', '/todo/99/edit');
     self::assertResponseStatusCodeSame(404);

@@ -132,7 +132,7 @@ final class NavTest extends CockpitTestCase {
   public function testEveryLinkKeepsItsNameForScreenReader(): void {
     $crawler = $this->page();
     $links = $crawler->filter('.masthead .nav__link');
-    self::assertCount(18, $links);
+    self::assertCount(19, $links);
     $names = $links->each(function (Crawler $link): string {
       $label = $link->filter('.nav__label');
       self::assertCount(1, $label);
@@ -157,6 +157,7 @@ final class NavTest extends CockpitTestCase {
       'Activity',
       'Scratchpad',
       'Research',
+      'Pages',
       'To-do',
       'Vault',
       'Projects',
@@ -332,7 +333,7 @@ final class NavTest extends CockpitTestCase {
         $icons[trim($link->filter('.nav__label')->text())] = $found[1];
       });
     });
-    self::assertCount(17, $icons, 'eight of the cockpit, three of its second group, six of the project');
+    self::assertCount(18, $icons, 'nine of the cockpit, three of its second group, six of the project');
     self::assertSame(array_values($icons), array_values(array_unique($icons)), 'no two entries name the same icon');
     $drawn = [];
     foreach ($icons as $entry => $icon) {

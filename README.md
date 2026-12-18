@@ -28,7 +28,7 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              53 tools, 5 prompts, the projects' documents         │
+   │  /mcp              57 tools, 5 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
    │                    questions, specs, knowledge, scratchpads, to-dos,    │
@@ -110,9 +110,10 @@ files out and keeps the database volume.
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the open to-dos that are overdue or due within 24 hours when there are any, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. Each one says what it is about and what there is to read before answering, in links that say what they open: the ticket by its key and title, *Read the spec* with the spec's title when the ticket builds a spec the cockpit holds, *The run: its phases and gates*, and the seat's *session: what the agent did*. A key the cockpit holds no ticket for is words, not a link. A run's question says so when the agent's session on the same ticket waits on a question too, and links to that one: its answer is the one that reaches the agent. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent and removes a seat on its page |
-| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, piece of research, to-do, seat and project removed, in which project, by whom, when and why |
+| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, piece of research, page, to-do, seat and project removed, in which project, by whom, when and why |
 | **Scratchpad** | reads the current scratchpad: the newest working document a seat or a person wrote, for one of their projects or for every project (a status write-up, a comparison, a plan to read), as Markdown, with its summary, where its content came from, who wrote it and who rewrote it; lists all of them, newest first; writes a new one; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one |
 | **Research** | reads what was found when someone asked for something to be looked into. The page lists the pieces of research of their projects and of every project, the newest written first, each with its question and how old its data is. A piece's page shows it under seven headings, always the same and in the same order: the question asked, the sources checked, what is verified, what is only inferred, how old the data is, the decisions left open, and the findings; a part nobody wrote keeps its heading and says it is missing. Writes a new piece; edits one in place, the findings in the Scratchpad's editor and the other parts in plain boxes of Markdown, and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one. With `COCKPIT_RESEARCH=0` the cockpit has no such page |
+| **Pages** | reads what a seat wrote for them through a tool: a report, a summary, a table of figures, a chart. The link opens the list of the pages of their projects and of every project, the newest written first, each with its project, who wrote it and its revision. A page has an address of its own, `/pages/<id>`, which can be linked to, and shows its content as it was written: text, lists, links and tables, and each chart as a drawing with its figures in a table under it. Under the content it lists every version the page had, and each opens as it stood, marked as an earlier one. A person writes and edits no page here: a seat does, with `page_write` and `page_rewrite`. Removes one. With `COCKPIT_PAGES=0` the cockpit has no such pages |
 | **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
 | **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
 | **Tickets** | the list, which the page opens on, or the board, a tab away at `?view=board`; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history, and under the comments the questions open on it, from its sessions and its runs: each one's first words, who asked and how long ago, and a link that lands on its answer form on the Questions page, or one line that none is open; removes it |
@@ -313,7 +314,7 @@ reach. For a local cockpit use the stdio lines above, or open a tunnel
 | **A person** | someone signed in to the pages | everything a manager may, as themselves, in the projects they are in. An admin is in every project, and also makes seats, adds projects and says who is in each. Their vault is theirs only: no admin, and no seat of any kind, their own app's among them, reaches it |
 | **A manager's seat** | a person's desktop app | file, edit and order tickets, move them, hand them to seats, answer questions, approve specs, add projects, cross a to-do off and put one back. Bound to a project, it reaches that one. Bound to no project, it reaches every project |
 | **A person's seat** | an app a person let in, such as Claude's custom connector | what a manager's seat may, in the projects its person is in, asked again at each request; it adds a project only when its person is an admin. It has no token of its own: the app signs in as the person. What it does is recorded as the seat's, not as the person's click |
-| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs, entries, scratchpads and research, write a to-do down and edit one, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question, approve a spec or cross a to-do off |
+| **An agent's seat** | an agent or a runner in one project | read everything in its project, file tickets and edit them while they are in the backlog, comment, take a ready ticket and let go of it, write specs, entries, scratchpads, research and pages, write a to-do down and edit one, say what it is doing, send diffs. It does not move a ticket, edit one a person has moved to ready, set a priority, answer a question, approve a spec or cross a to-do off |
 
 A ticket moves on its run's events or on a manager's word. That is the rule
 that keeps an agent in line here, and it costs the person nothing: they
@@ -332,8 +333,8 @@ let go of, and its name is free for a new seat. Neither removes a seat while
 a session of it is open or a ticket it holds is in progress.
 
 Removing is a person's, and never a seat's. Anyone in a project removes its
-tickets, specs, scratchpads, research and to-dos, and anyone a scratchpad,
-a piece of research or a to-do of every project;
+tickets, specs, scratchpads, research, pages and to-dos, and anyone a
+scratchpad, a piece of research, a page or a to-do of every project;
 an admin removes a seat and a project. Each is removed on
 its own page, from a second page that asks once more; no MCP tool removes
 anything, and a seat that reaches the rule another way is refused. What is
@@ -432,6 +433,7 @@ is.
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
 | Scratchpads | `scratchpad_list`, `scratchpad_get` | `scratchpad_write`, `scratchpad_rewrite` |
 | Research | `research_list`, `research_get` | `research_write`, `research_rewrite` |
+| Pages | `page_list`, `page_get` | `page_write`, `page_rewrite` |
 | To-dos | `todo_list` | `todo_add`, `todo_edit`, `todo_done`\*, `todo_reopen`\* |
 
 \* a manager's.
@@ -463,6 +465,57 @@ Research can be turned off for the whole cockpit: with `COCKPIT_RESEARCH=0`
 in its environment there is no Research page, no link in the bar and no
 `research_` tool for any seat, and a call to one is answered as a call to
 a tool that is not there. What was written is kept, and is there again
+when the variable is 1 or is not set.
+
+A page is something a person asked to see and will come back to: a
+report, a summary, a table of figures, a chart. A seat writes it with
+`page_write`, from a `title` and its `content`, and the cockpit shows it
+at an address of its own (`path` in the answer, `/pages/<id>`) from the
+next request on: nothing is rebuilt, deployed or restarted, and nobody
+edits the cockpit's code. `page_list` lists the pages a seat reaches
+without their content, and `page_get` answers one whole. `page_rewrite`
+must be given the `revision` that `page_get` answered, and the `title`,
+the `content` or both: what is left out stays, and a rewrite of a page
+that another seat rewrote since is refused with nothing saved. Every
+version is kept: `page_get` lists them in `versions` and reads an earlier
+one by its `revision`, and the page shows each at
+`/pages/<id>/versions/<n>`. No tool removes a page.
+
+A page's content is Markdown: headings, text, lists, links and tables. A
+chart is a fenced block marked `chart` that holds its figures as JSON:
+
+````markdown
+```chart
+{"type": "bar", "title": "Tickets closed each week", "unit": "tickets",
+ "labels": ["Week 1", "Week 2", "Week 3"],
+ "series": [{"name": "Bugs", "values": [3, 5, 2]},
+            {"name": "Features", "values": [1, 4, 6]}]}
+```
+````
+
+`type` is `bar` or `line`; there are 1 to 60 `labels` and 1 to 6
+`series`, each a `name` and one number for each label; `unit` may be left
+out; a page has at most 20 charts. The cockpit draws the chart itself, as
+SVG, in the design system's colours for the light and the dark theme, and
+puts the same figures under it as a table, a row for each label and a
+column for each series, so a reader who cannot see the drawing has every
+figure.
+
+A page is drawn, and nothing in it runs. When a page is written or
+rewritten, the cockpit refuses content that holds HTML of any kind (a
+`<script>`, a tag with an `on…=` attribute, any other tag, a comment), an
+image, a link to anything but an `http`, an `https` or a `mailto` address
+or one with no scheme, and a chart it cannot draw (figures that are not
+JSON, another `type`, numbers that are not one for each label). The
+refusal names what was found and says that a page which needs more is an
+extension (`docs/extending.md`). What stands inside a code span or a
+fenced block of code is text, and is kept. A page holds no secret and no
+token, as no ticket, spec or entry does.
+
+Pages can be turned off for the whole cockpit: with `COCKPIT_PAGES=0` in
+its environment there is no address under `/pages`, no link in the bar
+and no `page_` tool for any seat, and a call to one is answered as a call
+to a tool that is not there. What was written is kept, and is there again
 when the variable is 1 or is not set.
 
 A to-do is something a person must do or decide, or a reminder with a
@@ -1026,7 +1079,7 @@ the host after `setup` writes it in the container.
   works it. The Drupal cockpit's design upload and intake flow are not
   rebuilt.
 - **Putting back** what was removed, on a page. A removed ticket, spec,
-  scratchpad, piece of research, to-do or project is kept, and whoever runs the cockpit can put it
+  scratchpad, piece of research, page, to-do or project is kept, and whoever runs the cockpit can put it
   back in the database; nobody else can yet.
 - **A held plan as a question.** A run of this repository's workflow held
   at plan for a person's yes is listed among the run's events; it does not
@@ -1066,6 +1119,17 @@ the host after `setup` writes it in the container.
   `COCKPIT_RESEARCH` in its environment: not on a page, and not for one
   person or one project. Only the findings have the editor; the other
   parts are plain boxes of Markdown. A piece is not tied to a ticket.
+- **A page a person writes, a page with an image, and any chart but a
+  bar or a line chart.** A page is written and rewritten by a seat,
+  through `page_write` and `page_rewrite`: there is no form for a person,
+  who reads one and removes one. A page shows no image, and the cockpit
+  draws two kinds of chart. Two versions of a page are not compared, and
+  an earlier one is not put back with one click: a seat reads it and
+  rewrites the page. `knowledge_search` does not find a page, no event
+  tells an extension that one was written, and an open page shows a
+  rewrite when it is loaded again. A page is not a panel of the dashboard
+  and not tied to a ticket. Pages are turned off for the whole cockpit,
+  by `COCKPIT_PAGES`: not on a page, and not for one person or project.
 - **Images in the editor.** A scratchpad's and a piece of research's
   editor has no image button in its toolbar,
   and the pages' policy shows an image only from the cockpit itself.

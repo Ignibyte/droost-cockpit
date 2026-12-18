@@ -762,8 +762,9 @@ final class VaultTest extends CockpitTestCase {
 
     $crawler = $this->browser->request('GET', '/');
     $links = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn ($label): string => $label->text());
-    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'Research', 'To-do', 'Vault'], array_slice($links, 0, 8));
-    self::assertSame('/vault', $crawler->filter('.topbar .nav__link')->eq(7)->attr('href'));
+    $bar = ['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'Research', 'Pages', 'To-do', 'Vault'];
+    self::assertSame($bar, array_slice($links, 0, 9));
+    self::assertSame('/vault', $crawler->filter('.topbar .nav__link')->eq(8)->attr('href'));
     self::assertSame(['Dashboard'], $crawler->filter('.masthead [aria-current="page"]')->each(static fn ($link): string => trim($link->text())));
 
     $crawler = $this->browser->request('GET', '/vault');

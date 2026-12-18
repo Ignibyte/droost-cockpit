@@ -8,6 +8,7 @@ use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\Domain\Changes;
 use Droost\Cockpit\Domain\Diff;
 use Droost\Cockpit\Domain\Health;
+use Droost\Cockpit\Domain\PageContent;
 use Droost\Cockpit\Domain\Reading;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Seat;
@@ -56,6 +57,8 @@ final class CockpitExtension extends AbstractExtension {
    *   Whoever gives the navigation its links.
    * @param \Droost\Cockpit\Domain\Reading $reading
    *   What a question is about.
+   * @param \Droost\Cockpit\Domain\PageContent $pageContent
+   *   What draws a page a seat wrote.
    */
   public function __construct(
     private readonly Cockpit $cockpit,
@@ -67,6 +70,7 @@ final class CockpitExtension extends AbstractExtension {
     #[AutowireIterator('cockpit.nav_provider')]
     private readonly iterable $nav,
     private readonly Reading $reading,
+    private readonly PageContent $pageContent,
   ) {}
 
   /**
@@ -100,6 +104,8 @@ final class CockpitExtension extends AbstractExtension {
   public function getFilters(): array {
     return [
       new TwigFilter('md', $this->md(...), ['is_safe' => ['html']]),
+      // A page a seat wrote: Markdown as `md` draws it, and its charts.
+      new TwigFilter('page_content', $this->pageContent->html(...), ['is_safe' => ['html']]),
       new TwigFilter('ago', self::ago(...)),
       new TwigFilter('when', self::when(...)),
       new TwigFilter('pretty_json', static fn (mixed $value): string => Json::pretty($value === [] ? new \stdClass() : $value)),

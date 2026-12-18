@@ -154,6 +154,9 @@ final class Demo {
       'age' => 'Read today; the archive is from March',
       'body' => "## What was found\n\nThe old site cropped to 4:3.",
     ], $agent);
+    $weeks = '{"type": "bar", "title": "News published each week", "unit": "articles", "labels": ["Week 1", "Week 2", "Week 3"], "series": [{"name": "Published", "values": [4, 7, 5]}, {"name": "Held back", "values": [1, 0, 2]}]}';
+    $report = $cockpit->pages->write($project, 'News this month', "## Summary\n\nSixteen articles went out.\n\n```chart\n" . $weeks . "\n```", $agent);
+    $cockpit->pages->rewrite(is_int($report['id']) ? $report['id'] : 0, 1, 'News published each week', NULL, $agent);
     $crops = "The client sent two crops.\n\n- **16:9**, as the listing has it\n- 4:3, as the old site had";
     $cockpit->todos->add($project, 'Choose the crop for the news images', $crops, '', ['news', 'client'], $agent);
     $cockpit->knowledge->putDocument($project, 'AGENTS.md', "# Harbour Lights\n\nA Drupal 11 site. Custom code is in `web/modules/custom`.\n\n## Rules\n\n- New markup lives in an SDC component.\n");
@@ -233,10 +236,10 @@ final class Demo {
    * @param \Droost\Cockpit\Entity\User $by
    *   An admin, who files and answers in it.
    *
-   * @return array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, research: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}
+   * @return array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}
    *   The project and one of each thing in it: its agent's seat and token,
    *   a ticket, a run, a spec, an entry, a scratchpad, a piece of research,
-   *   a to-do, a document, a run's open question, a session, its open
+   *   a page, a to-do, a document, a run's open question, a session, its open
    *   request, a request answered from the record, and the answer on record.
    */
   public static function second(Cockpit $cockpit, User $by): array {
@@ -320,6 +323,7 @@ final class Demo {
       'question' => 'How many thermal rolls does the kiosk use over a regatta?',
       'verified' => 'Last year it used nine.',
     ], $seat);
+    $page = $cockpit->pages->write($project, 'Passes sold by day', "| Day | Passes |\n|---|---|\n| Saturday | 41 |\n| Sunday | 38 |", $seat);
     $todo = $cockpit->todos->add($project, 'Order thermal rolls', 'Before the regatta: the kiosk is down to two.', '', ['stock'], $seat);
     $cockpit->knowledge->putDocument($project, 'KIOSK.md', "# Quayside Kiosk\n\nThe kiosk opens at first light and sells passes.\n");
     $cockpit->tickets->putDiff($project, 'MOOR-1', implode("\n", [
@@ -345,6 +349,7 @@ final class Demo {
       'entry' => is_int($entry['id']) ? $entry['id'] : 0,
       'scratchpad' => is_int($pad['id']) ? $pad['id'] : 0,
       'research' => is_int($piece['id']) ? $piece['id'] : 0,
+      'page' => is_int($page['id']) ? $page['id'] : 0,
       'todo' => is_int($todo['id']) ? $todo['id'] : 0,
       'document' => 'KIOSK.md',
       'question' => $question,

@@ -8,6 +8,7 @@ parameters:
     env(COCKPIT_QUIET_MINUTES): '20'
     env(COCKPIT_LIVE_STREAMS): '4'
     env(COCKPIT_RESEARCH): '1'
+    env(COCKPIT_PAGES): '1'
     # A project's checkout, when the cockpit can read one; '' for none.
     cockpit.project_dir: '%env(COCKPIT_PROJECT_DIR)%'
     # How long the pages' stream is held before the browser opens it again,
@@ -41,6 +42,10 @@ services:
             # Research: its pages, its link in the bar and its tools. Off (0),
             # the cockpit has none of them, and what was written is kept.
             bool $researchOn: '%env(bool:COCKPIT_RESEARCH)%'
+            # Pages a seat writes through a tool: their addresses, their link
+            # in the bar and their tools. Off (0), the cockpit has none of
+            # them, and what was written is kept.
+            bool $pagesOn: '%env(bool:COCKPIT_PAGES)%'
 
     Droost\Cockpit\:
         resource: '../src/'

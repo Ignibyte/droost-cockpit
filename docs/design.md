@@ -885,6 +885,96 @@ came from, how sure it is and how old it is, in the same place every time.
   for one that was written, the text a part had before a rewrite. A piece
   is not tied to a ticket.
 
+**A page is content a seat writes, and never code** (2026-12-17,
+TICKET-73). The owner: "We need a page functionality in which you can
+create pages in code using whatever the user needs. Reports etc". Until
+now a new page was code: a controller and a template in the application,
+or an extension that is built and installed. That is right for a page
+with behaviour and far too much for a report asked for this afternoon,
+which landed in the Scratchpad: one stream of working notes, with no
+address a person would keep and no chart.
+
+- *Content, drawn by the cockpit.* A page is a row: a title and its
+  content, written through `page_write` and shown at `/pages/<id>` on the
+  next request. There is nothing to build because nothing of the page is
+  code: the cockpit's own template draws every one. Turned down: a page
+  as a Twig template or a file a seat writes into the application. A
+  template is code that runs in the cockpit with the cockpit's reach, a
+  file needs a deploy or a shared disk, and neither is listed, revised at
+  a revision or removed as everything else a seat writes is.
+- *Markdown and chart blocks, and not a list of typed blocks.* The
+  content is one Markdown text, as a scratchpad's is: a table of figures
+  is a Markdown table, and a chart is a fenced block marked `chart`. A
+  seat already writes Markdown, a person can read the source, and one
+  text is one thing to revise at a revision. Turned down: content as a
+  JSON list of blocks (text, table, chart), which makes every paragraph a
+  structure and gives a seat a format to get wrong.
+- *What a page may hold is refused when it is written, and not only made
+  safe when it is drawn.* A page is written by an agent and shown to a
+  person signed in, on the cockpit's own origin, so script in one would
+  act as that person. Three layers keep it out, and each is enough for
+  script by itself. `Domain\PageContent::check()` parses the content with
+  the parser it is drawn with and refuses HTML of any kind, an image, and
+  a link to anything but an http, an https or a mailto address or one
+  with no scheme; it reads the parser's own nodes, so what stands inside
+  code is text and is kept, and a tag spelt in a way a pattern would miss
+  is still the parser's HTML node. `PageContent::html()` draws with the
+  settings the `md` filter has, HTML shown as text and an unsafe link
+  given no address, so a row written past the rules draws nothing live.
+  And every page is sent with the policy that runs only the cockpit's own
+  scripts. The ticket asks that a page which asks for more is refused and
+  told that an extension is the way, which the second and third layers
+  alone would not do: they would show the markup as text and say nothing.
+  All HTML is refused, a `<br>` included, and not a list of dangerous
+  tags: a list is what an attacker reads for the tag it left out, and a
+  seat that is refused a `<br>` is told so and writes a line break.
+- *Images are refused.* The ticket names text, tables and charts. An
+  image is a request the reader's browser makes to an address a seat
+  chose: from elsewhere the policy would not show it, and from the
+  cockpit itself it is a request made as the person. A row that holds one
+  all the same is drawn as the words that describe it.
+- *A chart is figures, and the cockpit draws it.* A seat gives
+  `{"type", "title", "labels", "series", "unit"}` and never a drawing.
+  `Domain\Chart` checks the figures (a bar or a line chart, 1 to 60
+  labels, 1 to 6 series, one number for each label, nothing else in it)
+  and writes the SVG: every element is the cockpit's and every word is
+  escaped. The drawing names no colour. Each series has a class,
+  `chart__s1` to `chart__s6`, and `cockpit.css` gives each one of the
+  design system's variables, which are `light-dark()` values, so the
+  chart follows the theme with nothing drawn twice. Under the drawing is
+  a table of the same figures, always shown: a reader who cannot see the
+  drawing, or who wants the number, has every figure, and the drawing's
+  label says where they are. Turned down: a charting library in the
+  browser (a script, and a second copy of the colours); an SVG a seat
+  writes (markup from an agent, which is what is refused); a chart drawn
+  from a Markdown table above it (which table, and which column, is a
+  convention a seat has to keep to); more kinds of chart before anybody
+  has asked for one. A chart the cockpit cannot draw is refused when the
+  page is written, by its number on the page, with the reason; another
+  kind is told that an extension is the way.
+- *Every version is kept, whole.* The ticket asks that earlier versions
+  are kept, which a scratchpad and a piece of research do not do. Each
+  write and each rewrite adds a row to `page_versions`, never rewritten,
+  as `spec_revisions` is; the `pages` row holds the page as it stands, so
+  the list and a read need no join. An earlier version is read through
+  `page_get` with its `revision` and at `/pages/<id>/versions/<n>`.
+  Turned down: keeping the difference between two versions (a version
+  could then be read only through every one before it).
+- *A person reads and removes; a seat writes.* The ticket asks for a tool
+  that writes and a tool that revises, so there is no form: a person who
+  wants a page changed says so to the seat that wrote it. Removing is a
+  person's, from a page that asks once more, with a line of kind `page`
+  in the Removed log, and by no tool, as for everything else.
+- *The rest is research's, word for word:* for one project or for every
+  project, reached by whoever may use its project and answered to anyone
+  else as one that is not there, a `revision` that a rewrite must name,
+  lengths refused and not cut, a link in the bar that opens the list, and
+  a lever in the environment, `COCKPIT_PAGES`, that turns the addresses,
+  the link and the tools off and leaves the rows.
+- Left out: a form for a person, images, a third kind of chart, two
+  versions compared, pages in `knowledge_search`, an event for one that
+  was written, a page as a dashboard panel.
+
 **A to-do list a seat writes and a person crosses off** (2026-12-16). An
 agent that finds something only a person can do (a decision, a sign-in, a
 call to make, a thing to look at on Thursday) had nowhere to leave it that

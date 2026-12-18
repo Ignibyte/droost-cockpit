@@ -1237,6 +1237,32 @@ a.stat:focus-visible { border-radius: var(--ck-radius-l); }
 .prose th { border-block-end: 2px solid var(--ck-border-table-header); color: var(--ck-title); font-weight: var(--ck-weight-bold); }
 .prose img { height: auto; border-radius: var(--ck-radius-m); }
 
+/* A chart of a page a seat wrote (Domain\Chart): the drawing names no colour.
+   Each series is one of six classes, and each class takes one of the design
+   system's colours, which have a value for the light theme and one for the
+   dark. The figures are in the table under the drawing. */
+.chart { margin-inline: 0; }
+.chart > * + * { margin-block-start: var(--ck-space-s); }
+.chart__title { color: var(--ck-title); font-weight: var(--ck-weight-bold); }
+.chart__drawing { display: block; width: 100%; max-width: 45rem; height: auto; }
+.chart__grid { stroke: var(--ck-border-table); stroke-width: 1; }
+.chart__axis { stroke: var(--ck-border-table-header); stroke-width: 1; }
+.chart__tick, .chart__label { fill: var(--ck-text-light); font-family: var(--ck-font); font-size: 12px; }
+.chart__s1 { --chart-colour: var(--ck-primary); }
+.chart__s2 { --chart-colour: var(--ck-ok); }
+.chart__s3 { --chart-colour: var(--ck-warn); }
+.chart__s4 { --chart-colour: var(--ck-danger); }
+.chart__s5 { --chart-colour: var(--ck-review); }
+.chart__s6 { --chart-colour: var(--ck-neutral); }
+.chart__bar, .chart__dot { fill: var(--chart-colour); }
+.chart__line { fill: none; stroke: var(--chart-colour); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chart__key { display: flex; flex-wrap: wrap; gap: var(--ck-space-xs) var(--ck-space-m); padding: 0; list-style: none; font-size: var(--ck-font-size-s); }
+.prose .chart__key { padding-inline-start: 0; }
+.chart__key li { display: inline-flex; align-items: center; gap: var(--ck-space-xs); margin: 0; }
+.chart__swatch { display: inline-block; width: .75em; height: .75em; border-radius: 2px; background: var(--chart-colour); }
+.chart__figures caption { padding-block-end: var(--ck-space-xxs); color: var(--ck-text-light); text-align: start; }
+.chart__figure { font-variant-numeric: tabular-nums; text-align: end; }
+
 /* Meta: a definition list. --------------------------------------------------------- */
 .meta { margin: 0; }
 .meta__row {
