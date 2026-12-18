@@ -1,6 +1,6 @@
 ---
 title: A Research page: what was asked, the sources checked, what is verified and what is only inferred, written and revised through tools as a scratchpad is
-status: backlog
+status: ready
 ticket_number: 72
 type: feature
 created: 2026-12-17
@@ -11,6 +11,8 @@ created: 2026-12-17
 ## Summary
 
 The owner said on 2026-12-17: "We should have a research area. This is similar to scratchpad but needs to be when asked to research". The cockpit gets a Research page: a place for what an agent found when it was asked to look into something, kept apart from the Scratchpad's working notes.
+
+Made ready on 2026-12-17 on the owner's word: "i would like to finish off the remaining cockpit tickets".
 
 A piece of research is shaped like a scratchpad (Markdown a seat writes and a person may edit on the page, held at a revision, with the same storage shape and the same editor where that fits) and carries what research needs and a scratchpad does not ask for: the question that was asked, the sources that were checked, what is verified and what is only inferred, how old the data is, and the decisions left open. It has its own page and its own list, is written and revised through tools as the Scratchpad is (`scratchpad_write`, `scratchpad_get` and `scratchpad_rewrite` are the model), and is a module that can be on or off.
 
