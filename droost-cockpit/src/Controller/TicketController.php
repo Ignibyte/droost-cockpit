@@ -47,12 +47,12 @@ final class TicketController extends WebController {
   }
 
   /**
-   * The board, or the list.
+   * The list, or the board when the address says so.
    */
   #[Route('', name: 'cockpit_tickets', methods: ['GET'])]
   public function index(Request $request, string $project): Response {
     $in = $this->project($project);
-    $view = $request->query->get('view') === 'list' ? 'list' : 'board';
+    $view = $request->query->get('view') === 'board' ? 'board' : 'list';
     $text = trim((string) $request->query->get('q'));
     $assignee = trim((string) $request->query->get('assignee'));
     $tickets = $this->found(fn () => $this->cockpit->tickets->entities($in->id, NULL, $assignee === '' ? NULL : $assignee, $text === '' ? NULL : $text, 1000));

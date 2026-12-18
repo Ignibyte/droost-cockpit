@@ -1,6 +1,6 @@
 ---
 title: A question says what it is about and gives links to read first, and a ticket's page lists the questions open on it
-status: review
+status: done
 ticket_number: 71
 type: feature
 created: 2026-12-17

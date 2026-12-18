@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Domain\Changes;
 use Droost\Cockpit\Tests\Support\Demo;
+use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * The cockpit's pages, as a person signed in uses them.
@@ -146,6 +147,7 @@ final class PagesTest extends CockpitTestCase {
       '/p/harbour' => 'HR1: New markup lives in an SDC component',
       '/p/harbour/tickets' => 'Footer overlaps content on mobile',
       '/p/harbour/tickets?view=list' => 'Spike: ticket shop embed',
+      '/p/harbour/tickets?view=board' => 'Footer overlaps content on mobile',
       '/p/harbour/tickets?q=footer' => 'Footer overlaps',
       '/p/harbour/tickets/new' => 'File it',
       '/p/harbour/tickets/TICKET-1' => 'harbour_theme',
@@ -200,6 +202,68 @@ final class PagesTest extends CockpitTestCase {
   }
 
   /**
+   * The Tickets page is the list unless the address asks for the board.
+   */
+  public function testTicketsOpenOnTheList(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->browser->loginUser($demo['person']);
+    $active = static fn (Crawler $page): array => $page->filter('.tabs .is-active')->each(static fn (Crawler $tab): string => trim($tab->text()));
+
+    // No view named, the list named, and a view the page does not have.
+    foreach (['/p/harbour/tickets', '/p/harbour/tickets?view=list', '/p/harbour/tickets?view=nothing'] as $path) {
+      $page = $this->browser->request('GET', $path);
+      self::assertResponseIsSuccessful($path);
+      self::assertCount(1, $page->filter('table.table'), $path . ' shows the list');
+      self::assertCount(0, $page->filter('#board'), $path . ' shows no board');
+      self::assertSame(['List'], $active($page), $path);
+      self::assertCount(0, $page->filter('form.form--inline input[name="view"]'), $path . ': the filter stays on the list');
+    }
+
+    // The board, at its own address, with the part that updates itself.
+    $page = $this->browser->request('GET', '/p/harbour/tickets?view=board');
+    self::assertResponseIsSuccessful();
+    self::assertCount(1, $page->filter('#board[data-refresh][data-live="tickets"]'));
+    self::assertCount(0, $page->filter('table.table'));
+    self::assertSame(['Board'], $active($page));
+    self::assertSame('board', $page->filter('form.form--inline input[name="view"]')->attr('value'));
+
+    // The filter sent from the board stays on the board.
+    $this->browser->submit($page->selectButton('Filter')->form(['q' => 'footer']));
+    self::assertResponseIsSuccessful();
+    self::assertStringContainsString('view=board', (string) $this->browser->getRequest()->getQueryString());
+    self::assertCount(1, $this->browser->getCrawler()->filter('#board'));
+
+    // The tabs keep the search and the filter, and each leads to its view.
+    foreach (['/p/harbour/tickets?q=footer&assignee=none', '/p/harbour/tickets?view=board&q=footer&assignee=none'] as $path) {
+      $page = $this->browser->request('GET', $path);
+      $tabs = [];
+      foreach ($page->filter('.tabs a') as $tab) {
+        self::assertInstanceOf(\DOMElement::class, $tab);
+        parse_str((string) parse_url($tab->getAttribute('href'), PHP_URL_QUERY), $query);
+        $tabs[trim($tab->textContent)] = $query;
+      }
+      self::assertSame(['view' => 'board', 'q' => 'footer', 'assignee' => 'none'], $tabs['Board'], $path);
+      self::assertSame(['view' => 'list', 'q' => 'footer', 'assignee' => 'none'], $tabs['List'], $path);
+    }
+    $page = $this->browser->request('GET', '/p/harbour/tickets?q=footer');
+    $this->browser->click($page->filter('.tabs a')->reduce(static fn (Crawler $tab): bool => trim($tab->text()) === 'List')->link());
+    self::assertCount(1, $this->browser->getCrawler()->filter('table.table'));
+    self::assertCount(0, $this->browser->getCrawler()->filter('#board'));
+
+    // The links to a state's tickets, on the Dashboard and on the project.
+    foreach (['/' => '#panel-projects a.stat', '/p/harbour' => 'a.stat'] as $path => $selector) {
+      $links = $this->browser->request('GET', $path)->filter($selector)->reduce(static fn (Crawler $link): bool => str_contains((string) $link->attr('href'), '/p/harbour/tickets'));
+      self::assertGreaterThan(0, $links->count(), $path . ' links to the tickets of a state');
+      foreach ($links->each(static fn (Crawler $link): string => (string) $link->attr('href')) as $href) {
+        self::assertStringContainsString('#', $href, $path);
+        $page = $this->browser->request('GET', $href);
+        self::assertCount(1, $page->filter('table.table'), $href . ' lands on the list');
+        self::assertCount(0, $page->filter('#board'), $href);
+      }
+    }
+  }
+
+  /**
    * Each part that refreshes names the topics it shows, for the stream.
    *
    * It keeps its own seconds, which the page asks on when it has no stream.
@@ -213,7 +277,7 @@ final class PagesTest extends CockpitTestCase {
     $session = $second['session'];
     $parts = [
       '/' => ['dashboard' => ['15', 'tickets runs questions agents sessions']],
-      '/p/harbour/tickets' => ['board' => ['20', 'tickets']],
+      '/p/harbour/tickets?view=board' => ['board' => ['20', 'tickets']],
       '/p/harbour/queue' => ['queue-now' => ['15', 'tickets sessions'], 'queue-list' => ['15', 'tickets sessions']],
       '/p/harbour/runs' => ['runs' => ['15', 'runs']],
       '/p/harbour/runs/run-7f3a9c21d4e8' => ['run' => ['10', 'runs questions']],
