@@ -116,12 +116,12 @@ files out and keeps the database volume.
 | **Pages** | reads what a seat wrote for them through a tool: a report, a summary, a table of figures, a chart. The link opens the list of the pages of their projects and of every project, the newest written first, each with its project, who wrote it and its revision. A page has an address of its own, `/pages/<id>`, which can be linked to, and shows its content as it was written: text, lists, links and tables, and each chart as a drawing with its figures in a table under it. Under the content it lists every version the page had, and each opens as it stood, marked as an earlier one. A person writes and edits no page here: a seat does, with `page_write` and `page_rewrite`. Removes one. With `COCKPIT_PAGES=0` the cockpit has no such pages |
 | **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
 | **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
-| **Tickets** | the list, which the page opens on, or the board, a tab away at `?view=board`; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history, and under the comments the questions open on it, from its sessions and its runs: each one's first words, who asked and how long ago, and a link that lands on its answer form on the Questions page, or one line that none is open; removes it |
+| **Tickets** | the list, which the page opens on, or the board, a tab away at `?view=board`; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history, and under the comments the questions open on it, from its sessions and its runs: each one's first words, who asked and how long ago, and a link that lands on its answer form on the Questions page, or one line that none is open; removes it. In a project that reads Jira ([Tickets from Jira](#tickets-from-jira)) the page says which Jira project is read and when it last was, has *Read from Jira now* where *New ticket* was, and a ticket has *Open in Jira* where *Edit* was |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
 | **Specs** | writes and edits specs; every change is a revision; compares revisions; approves; retires one, or removes one made by mistake |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
-| **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project |
+| **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project. When the cockpit's environment names a Jira account, an admin sets there that the project's tickets are read from Jira, or stops it |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
 | **Extensions** | what is plugged in to this cockpit |
 | **Your account** | reached from your name in the top bar: the apps you let in (each connection's app, its seat, when it was let in and last used), and ends one; changes your own password, after giving the one you have |
@@ -381,6 +381,127 @@ backlog ──► ready ──► in_progress ──► review ──► done
 
 Everything that happens to a ticket is in its log with who did it.
 
+## Tickets from Jira
+
+A project can take its tickets from Jira instead of holding them itself.
+The cockpit reads Jira itself, with an account of its own, and only reads:
+it sends `GET` and nothing else, so nothing done in the cockpit changes
+anything in Jira. A project that does not read Jira is exactly as it was,
+and a cockpit whose environment names no Jira account shows no setting,
+tool or line of Jira at all.
+
+**The account is the environment's.** Whoever runs the cockpit writes three
+lines that share a name, in the real environment or in the uncommitted
+`.env.local` beside `.env`:
+
+| Line | What it holds |
+|---|---|
+| `COCKPIT_JIRA_<NAME>_SITE` | the site's address: `https://` and a host, as `https://example.atlassian.net` is, and nothing more |
+| `COCKPIT_JIRA_<NAME>_USER` | the Jira account that reads, by its e-mail address |
+| `COCKPIT_JIRA_<NAME>_TOKEN` | that account's API token |
+
+`<NAME>` is a letter, then letters and digits, in capitals: `MAIN` makes
+the account `main`. There can be several. The three lines are read each
+time Jira is asked, and the user and the token are never stored: not in
+the database, not in the repository, not in a log, and no page, tool,
+command or error says them. No form, tool or command takes a token. Give
+the account read access to the Jira projects it is to read and to nothing
+more: the cockpit never needs to write.
+
+The site is part of the account so that a token is only ever sent to the
+host written beside it. No page, tool or command names a site, so nobody
+who uses the cockpit can point it at another host. An address that is not
+`https`, or that has a user, a path, a query or a fragment, is refused; a
+redirect is not followed; and an address on a private network (a host that
+resolves to a loopback, link-local or private address) is not asked.
+
+**A project turns it on.** An admin, on the project's About page (the card
+*Tickets from Jira*: the account by name, and the Jira project's key), or
+whoever runs the cockpit:
+
+```bash
+cockpit project:jira <slug> --account=<name> --project=<KEY>
+cockpit project:jira <slug> --off
+cockpit project:jira <slug>          # says what holds
+```
+
+A ticket read from Jira keeps its own key, so the Jira project's key has
+to be the project's ticket prefix: add the project with that prefix
+(`cockpit project:add <slug> --prefix=<KEY>`). A manager who is no admin,
+and a seat, cannot set it. One cockpit project reads one Jira project.
+
+**Reading.** There is no daemon. Three things read, and each does the same:
+
+| | Who | What it reads |
+|---|---|---|
+| `cockpit jira:read` | whoever runs the cockpit, or a timer | every project that reads Jira |
+| `cockpit jira:read <slug> [<KEY-n> …] [--all]` | the same | one project; the tickets named, at most 20; or every ticket again with `--all` |
+| the tool `jira_read` | a manager's seat | one project, or the tickets named |
+| the button *Read from Jira now* on the project's tickets page | a manager | one project |
+
+The first read of a project asks for every ticket of the Jira project
+(`/rest/api/3/search/jql`, a hundred at a time); a later one asks for
+those Jira updated since the last read, with ten minutes to spare. A
+ticket named by key is asked for by itself (`/rest/api/3/issue/<KEY-n>`).
+To keep a project current, run the command on a timer; every ten minutes
+is a reasonable default, and no page, tool or run waits on it:
+
+```
+*/10 * * * *  cd /path/to/droost-cockpit && php bin/cockpit jira:read
+```
+
+The command ends with 1 when a project could not be read.
+
+**What a read brings.** A ticket's title (Jira's summary), its type
+(Jira's issue type, as one word), its text (the description, turned from
+Jira's document format into Markdown) and its state. Jira has many
+statuses and three kinds of them; the kind sets the state:
+
+| Jira's kind of status | State here |
+|---|---|
+| to do | `backlog` |
+| in progress | `in_progress` |
+| done | `done` |
+
+The state is set when a ticket is new here and when Jira's kind of status
+has changed since the last read. In between it is the cockpit's: a manager
+moves a ticket to `ready`, a run moves it to `in_progress` and to
+`review`, and those stand until Jira moves the ticket to another kind. A
+ticket the cockpit already had under the same key is taken over: it gets
+Jira's words, keeps its comments, log, runs and diff, and changes state
+only when Jira is further on. A ticket a person removed here is not
+brought back. Comments, attachments, links, the assignee and every other
+field of Jira are not read.
+
+**Jira is the truth.** A ticket read from Jira says so on its page and in
+`ticket_get` and `ticket_list` (`source`: where from, its status in Jira by
+name, its address there, when it was last read), and the tickets page says
+which Jira project is read and when it last was. Here such a ticket is not
+edited: `ticket_update` refuses a title, type, text, priority, extra
+fields and what it waits on, the page has *Open in Jira* where *Edit*
+was, and each refusal says to change it in Jira. No ticket is filed in a project that reads Jira (`ticket_create`,
+the page and `/work-items/v1` refuse, and so does `ticket:import`): file
+it in Jira and read. What the cockpit adds stays the cockpit's: a comment,
+the seat that holds it, its place in the queue and the spec it builds.
+
+`ticket_move` still moves such a ticket between `backlog`, `ready`,
+`in_progress` and `review`, so a person's word starts the work and a run
+reports it. It does not move one into `done` or out of `done`: Jira says
+when a ticket is done, and when it is open again. A run's own moves are
+unchanged, and its events attach to the ticket by its key as for any
+other.
+
+**When Jira cannot be read** (it does not answer, refuses the account,
+answers what is not its list), nothing is changed: every ticket stays as
+it was last read. The read answers one line in the cockpit's own words
+(the host and what happened, never what the HTTP client said, which could
+carry the request), the project keeps that line, and the tickets page
+shows it with when it failed and when Jira was last read, until a read
+succeeds. The line is also written to the cockpit's log as a warning.
+
+**Turned off again**, the project's tickets stay and are ordinary tickets
+from then on: edited, filed and moved here.
+
 ## Agents and their health
 
 Every seat is on the **Agents** page, wherever its program runs. A seat's
@@ -437,8 +558,13 @@ is.
 | Research | `research_list`, `research_get` | `research_write`, `research_rewrite` |
 | Pages | `page_list`, `page_get` | `page_write`, `page_rewrite` |
 | To-dos | `todo_list` | `todo_add`, `todo_edit`, `todo_done`\*, `todo_reopen`\* |
+| Jira | | `jira_read`\* |
 
 \* a manager's.
+
+`jira_read` is there only when the cockpit's environment names a Jira
+account ([Tickets from Jira](#tickets-from-jira)); it reads Jira and writes
+the cockpit's tickets.
 
 A scratchpad is a long working document that is rewritten in place, where
 a knowledge entry is short and is superseded. `scratchpad_get` answers the
@@ -594,7 +720,8 @@ own command line, and by no tool: making a seat (`seat:add`), giving one a
 new token (`seat:token`), choosing the agent its supervisor starts
 (`seat:agent`), setting what one session of it may cost (`seat:limit`),
 removing one (`seat:revoke`), letting a person into a
-project and taking one out (`member:add`, `member:remove`), and giving a
+project and taking one out (`member:add`, `member:remove`), saying that a
+project's tickets are read from Jira (`project:jira`), and giving a
 person a new password (`user:password`). A token and a password are shown
 once, where they are made, and never in a tool's answer. Two tools do what
 only a page did before: `request_overrule` says, on the person's word, that
@@ -1166,6 +1293,19 @@ the host after `setup` writes it in the container.
   at plan for a person's yes is listed among the run's events; it does not
   show as waiting on the Questions page, and a yes is given with
   `workflow approve`, not there.
+- **Writing to Jira.** The cockpit reads Jira and never writes it: a move,
+  a comment, a seat or a run here changes nothing there, and a ticket is
+  closed in Jira by a person. Not read: comments, attachments, links,
+  the assignee, sprints, versions and custom fields. One cockpit project
+  reads one Jira project, by its key; a filter or a board cannot be named.
+  A ticket that Jira deleted or moved to another project stays here as it
+  was last read. Jira Cloud's REST API, version 3, is what is asked: a
+  Jira Data Center site is not supported, and a site on a private network
+  is refused. Nothing reads by itself: a timer runs `cockpit jira:read`.
+  The framework's own developer commands that print the environment
+  (`debug:dotenv`, `debug:container --env-vars`) print what the
+  environment holds, an account's lines among them: they are for a
+  developer's machine, not for a cockpit that holds a real token.
 - **A mirror that keeps itself up to date.** What a run does to a ticket
   reaches the cockpit with the run's events. What a person does in the
   files (ready, done, a new ticket, new words) reaches it only when

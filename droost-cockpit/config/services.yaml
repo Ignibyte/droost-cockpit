@@ -85,6 +85,13 @@ services:
         class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
         arguments: ['@http_client']
 
+    # What asks Jira, for a project that reads its tickets from it. The
+    # same guard: a site whose name leads to a private or loopback address
+    # is not asked, whatever the environment says.
+    cockpit.jira_http:
+        class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
+        arguments: ['@http_client']
+
 when@test:
     parameters:
         # A stream looks once and ends, so a test reads all of it.
@@ -107,3 +114,20 @@ when@test:
             public: true
 
         cockpit.connector_http: '@http_client'
+
+        # Jira, from a stand-in: no test asks a Jira site.
+        Droost\Cockpit\Tests\Support\JiraSite:
+            public: true
+
+        cockpit.jira_http:
+            class: Symfony\Component\HttpClient\MockHttpClient
+            arguments: ['@Droost\Cockpit\Tests\Support\JiraSite']
+            public: true
+
+        # What the cockpit logs of a read of Jira, kept for a test to read.
+        Droost\Cockpit\Tests\Support\Lines:
+            public: true
+
+        Droost\Cockpit\Domain\Jira:
+            arguments:
+                $logger: '@Droost\Cockpit\Tests\Support\Lines'

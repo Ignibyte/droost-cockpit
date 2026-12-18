@@ -109,7 +109,38 @@ final class ProjectController extends WebController {
       'seats' => array_values(array_filter($this->cockpit->seats->all($in->id), static fn ($seat): bool => $seat->project !== NULL)),
       'first' => $this->cockpit->queue->firstPrompt($in),
       'first_most' => Queue::FIRST_PROMPT_MOST,
+      // Where its tickets are read from, once it reads Jira; and, for an
+      // admin, the accounts the environment names to choose from.
+      'jira' => $in->readsJira() ? $this->cockpit->jira->about($in) : NULL,
+      'jira_accounts' => $this->isGranted('ROLE_ADMIN') ? $this->cockpit->jira->accounts() : [],
     ]);
+  }
+
+  /**
+   * Says where a project's tickets are read from: Jira, or nowhere.
+   *
+   * An admin's. The form names an account of the cockpit's environment and
+   * the Jira project; it has no field for a site, a user or a token.
+   */
+  #[Route('/p/{project}/jira', name: 'cockpit_project_jira', methods: ['POST'])]
+  #[Does(command: 'project:jira')]
+  public function jira(Request $request, string $project): Response {
+    $in = $this->project($project);
+    $this->denyAccessUnlessGranted('ROLE_ADMIN');
+    $this->fromOurForm($request, 'project-jira');
+    if (self::field($request, 'off') === '1') {
+      $this->attempt(
+        fn () => $this->cockpit->jira->off($in->slug, $this->person()),
+        sprintf('%s no longer reads its tickets from Jira. They stay, as ordinary tickets.', $in->name),
+      );
+    }
+    else {
+      $this->attempt(
+        fn () => $this->cockpit->jira->set($in->slug, self::field($request, 'account'), self::field($request, 'jira_project'), $this->person()),
+        sprintf('%s reads its tickets from Jira. Read them now on its Tickets page, or: cockpit jira:read %s.', $in->name, $in->slug),
+      );
+    }
+    return $this->redirectToRoute('cockpit_project', ['project' => $in->slug, '_fragment' => 'jira'], Response::HTTP_SEE_OTHER);
   }
 
   /**

@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Controller;
 use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Checkout;
+use Droost\Cockpit\Domain\Jira;
 use Droost\Cockpit\Domain\Reading;
 use Droost\Cockpit\Domain\Tickets;
 use Droost\Cockpit\Extension\Does;
@@ -14,6 +15,7 @@ use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -69,7 +71,30 @@ final class TicketController extends WebController {
       'tickets' => $tickets,
       'columns' => $columns,
       'seats' => $this->cockpit->seats->all($in->id),
+      'jira' => $in->readsJira() ? $this->cockpit->jira->about($in) : NULL,
     ]);
+  }
+
+  /**
+   * Reads the project's tickets from Jira, now.
+   *
+   * Not found for a project that does not read Jira: it has no such page.
+   */
+  #[Route('/jira-read', name: 'cockpit_tickets_jira_read', methods: ['POST'], priority: 10)]
+  #[Does(tool: 'jira_read', command: 'jira:read')]
+  public function jiraRead(Request $request, string $project): Response {
+    $in = $this->project($project);
+    if (!$in->readsJira()) {
+      throw new NotFoundHttpException(sprintf('%s does not read its tickets from Jira.', $in->name));
+    }
+    $this->fromOurForm($request, 'jira-read');
+    $read = NULL;
+    if ($this->attempt(function () use ($in, &$read): void {
+      $read = $this->cockpit->jira->read($in, [], FALSE, $this->person());
+    })) {
+      $this->addFlash('success', Jira::line($read ?? []));
+    }
+    return $this->redirectToRoute('cockpit_tickets', ['project' => $in->slug], Response::HTTP_SEE_OTHER);
   }
 
   /**
@@ -79,6 +104,11 @@ final class TicketController extends WebController {
   #[Does(tool: 'ticket_create')]
   public function new(Request $request, string $project): Response {
     $in = $this->project($project);
+    if ($in->readsJira()) {
+      // A ticket is filed in Jira: the page says the rule's own line.
+      $this->addFlash('error', ucfirst(Tickets::filedInJira($in)));
+      return $this->redirectToRoute('cockpit_tickets', ['project' => $in->slug], Response::HTTP_SEE_OTHER);
+    }
     $values = [
       'title' => '',
       'type' => 'feature',
@@ -141,7 +171,7 @@ final class TicketController extends WebController {
       'project' => $in,
       'ticket' => $ticket,
       'tab' => in_array($tab, ['diff', 'history'], TRUE) ? $tab : 'ticket',
-      'moves' => Tickets::MOVES[$ticket->status] ?? [],
+      'moves' => Tickets::movesOf($ticket),
       'log' => $this->cockpit->tickets->logs($ticket),
       'diff' => $this->cockpit->tickets->diff($ticket),
       'seats' => array_values(array_filter($this->cockpit->seats->all($in->id), static fn ($seat): bool => $seat->project !== NULL)),
@@ -162,6 +192,11 @@ final class TicketController extends WebController {
   public function edit(Request $request, string $project, string $key): Response {
     $in = $this->project($project);
     $ticket = $this->found(fn () => $this->cockpit->tickets->entity($in->id, $key));
+    if ($ticket->fromJira()) {
+      // Its words are Jira's: the page says the rule's own line.
+      $this->addFlash('error', ucfirst(Tickets::editedInJira($ticket)));
+      return $this->redirectToRoute('cockpit_ticket', ['project' => $in->slug, 'key' => $ticket->key], Response::HTTP_SEE_OTHER);
+    }
     $values = [
       'title' => $ticket->title,
       'type' => $ticket->type,

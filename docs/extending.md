@@ -377,6 +377,7 @@ Ask for the cockpit's services in a constructor, by class:
 | `People` | the people who sign in, their passwords, and the People log |
 | `Connectors` | the apps a person lets in to `/mcp` over OAuth: `of($person)` their connections, `end()` one; the rest is the sign-in itself, which no extension needs to call |
 | `Health` | how a seat is |
+| `Jira` | Jira as where a project's tickets come from, read and never written: `available()` (whether the environment names an account), `about($project)` (the account's name, the site's host, the Jira project, the last read and why one failed; never the user or the token), `read($project, $keys, $all, $actor)`, a manager's; `set()` and `off()`, an admin's. `Ticket::fromJira()` says whether a ticket is read from Jira; a read raises `TicketChanged` and `TicketMoved`, with no actor, for a ticket Jira changed, and no `TicketCreated` for one it brings in |
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |
 | `Reading` | what a question is about: `about($questionOrRequest)` answers its ticket's key, the ticket and the spec it builds when the cockpit holds them, the run, the session, and for a run's question the session's question that waits beside it (`cockpit_about()` in Twig); `requests($ticket)` and `questions($ticket)` are the questions open on a ticket. It does not ask who is looking: narrow to `Workbench::ids()` first, as with any reading across projects |

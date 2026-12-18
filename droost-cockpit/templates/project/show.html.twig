@@ -111,6 +111,44 @@
           {% endif %}
         </div>
       </div>
+      {% if jira or jira_accounts %}
+        <div class="card" id="jira">
+          <div class="card__header"><div class="card__title">Tickets from Jira</div></div>
+          <div class="card__body stack">
+            {% if jira %}
+              <p>Its tickets are read from the Jira project <span class="mono">{{ jira.project }}</span>{% if jira.site %} at <span class="mono">{{ jira.site }}</span>{% endif %}, with the account <span class="mono">{{ jira.account }}</span>{% if jira.set_by %}, set by {{ jira.set_by }}{% endif %}. {% if jira.read_at %}Last read <span title="{{ jira.read_at|when }}">{{ jira.read_at|ago }}</span>.{% else %}Not read yet.{% endif %}</p>
+              {% if jira.error %}<p class="muted">The last read failed, <span title="{{ jira.failed_at|when }}">{{ jira.failed_at|ago }}</span>: {{ jira.error }}</p>{% endif %}
+            {% endif %}
+            {% if is_granted('ROLE_ADMIN') %}
+              {% if jira_accounts %}
+                <form class="form" method="post" action="{{ path('cockpit_project_jira', {project: project.slug}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('project-jira') }}">
+                  <div class="field">
+                    <label class="field__label" for="jira-account">Account</label>
+                    <select class="select" id="jira-account" name="account">
+                      {% for name in jira_accounts %}<option value="{{ name }}"{{ jira and jira.account == name ? ' selected' }}>{{ name }}</option>{% endfor %}
+                    </select>
+                    <div class="field__help">An account is three lines of the cockpit's environment, by its name. Its site, user and token are set there and are not shown here.</div>
+                  </div>
+                  <div class="field">
+                    <label class="field__label" for="jira-project">Jira project's key</label>
+                    <input class="input mono" id="jira-project" name="jira_project" value="{{ jira ? jira.project : project.ticketPrefix }}" required>
+                    <div class="field__help">A ticket keeps its own key, so this is the project's ticket prefix, {{ project.ticketPrefix }}.</div>
+                  </div>
+                  <div class="form__actions"><button class="btn" type="submit">{{ jira ? 'Save' : 'Read its tickets from Jira' }}</button></div>
+                </form>
+              {% endif %}
+              {% if jira %}
+                <form method="post" action="{{ path('cockpit_project_jira', {project: project.slug}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('project-jira') }}">
+                  <input type="hidden" name="off" value="1">
+                  <button class="btn btn--ghost" type="submit" data-confirm="Stop reading {{ project.name }}'s tickets from Jira? They stay, as ordinary tickets.">Stop reading Jira</button>
+                </form>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
       <div class="card">
         <div class="card__header"><div class="card__title">Its seats</div></div>
         <div class="card__body stack">

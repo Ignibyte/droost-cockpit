@@ -83,10 +83,13 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_project', 'GET', $in);
     $ask('cockpit_project_edit', 'POST', $in, ['name' => 'Renamed', 'repo' => '', 'description' => '']);
     $ask('cockpit_project_first_prompt', 'POST', $in, ['first_prompt' => 'Do {ticket} now.']);
+    $ask('cockpit_project_jira', 'POST', $in, ['account' => 'main', 'jira_project' => 'SLIPPED']);
     $ask('cockpit_project_member_add', 'POST', $in, ['person' => 'rae']);
     $ask('cockpit_project_member_remove', 'POST', $in, ['person' => 'kit']);
     $ask('cockpit_tickets', 'GET', $in);
     $ask('cockpit_tickets', 'GET', $in + ['view' => 'list']);
+    // No project here reads Jira, so an admin is told there is no such page.
+    $ask('cockpit_tickets_jira_read', 'POST', $in, [], 404, 404);
     $ask('cockpit_ticket_new', 'GET', $in);
     $ask('cockpit_ticket_new', 'POST', $in, ['title' => 'Slipped in', 'type' => 'bug', 'body' => '', 'priority' => '0']);
     $ask('cockpit_ticket', 'GET', $ticket);

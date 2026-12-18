@@ -56,6 +56,7 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_project_add' => 'project_create|project:add||',
     'cockpit_project_edit' => 'project_update|||',
     'cockpit_project_first_prompt' => 'queue_limits|||',
+    'cockpit_project_jira' => '|project:jira||',
     'cockpit_project_member_add' => '|member:add||',
     'cockpit_project_member_remove' => '|member:remove||',
     'cockpit_project_remove' => '||removing|',
@@ -85,6 +86,7 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_ticket_move' => 'ticket_move||deciding|',
     'cockpit_ticket_new' => 'ticket_create|||',
     'cockpit_ticket_remove' => '||removing|',
+    'cockpit_tickets_jira_read' => 'jira_read|jira:read||',
     'cockpit_todo_done' => 'todo_done|||',
     'cockpit_todo_edit' => 'todo_edit|||',
     'cockpit_todo_new' => 'todo_add|||',
@@ -119,9 +121,11 @@ final class ActionsTest extends CockpitTestCase {
     self::assertNotNull($kernel);
     $commands = array_keys(new Application($kernel)->all('cockpit'));
     $tools = array_keys(self::service(Tools::class)->catalog());
+    // No test's environment names a Jira account, so the one tool that
+    // needs one is not there: it is said to be off, as the cockpit says it.
     $look = $exceptions === NULL
-      ? Actions::check($routes, $tools, $commands)
-      : Actions::check($routes, $tools, $commands, [], $exceptions);
+      ? Actions::check($routes, $tools, $commands, Actions::NEEDS_JIRA)
+      : Actions::check($routes, $tools, $commands, Actions::NEEDS_JIRA, $exceptions);
     return ['actions' => array_column($look['actions'], NULL, 'route'), 'problems' => $look['problems']];
   }
 
@@ -739,7 +743,7 @@ final class ActionsTest extends CockpitTestCase {
     $tools = array_values(array_diff(array_keys(self::service(Tools::class)->catalog()), ['research_write']));
     $kernel = self::$kernel;
     self::assertNotNull($kernel);
-    $gone = Actions::check($routes, $tools, array_keys(new Application($kernel)->all('cockpit')));
+    $gone = Actions::check($routes, $tools, array_keys(new Application($kernel)->all('cockpit')), Actions::NEEDS_JIRA);
     self::assertCount(1, $gone['problems']);
     self::assertStringEndsWith('names the tool research_write, and the cockpit has no such tool.', $gone['problems'][0]);
   }

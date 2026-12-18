@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Web;
 
 use Droost\Cockpit\Controller\VaultController;
+use Droost\Cockpit\Domain\Jira;
 use Droost\Cockpit\Domain\Research;
 use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Mcp\Tools;
@@ -68,12 +69,23 @@ final class Actions {
     'research_rewrite' => 'COCKPIT_RESEARCH=0',
   ];
 
+  /**
+   * The tools there are only when the environment names a Jira account.
+   *
+   * With none, no project reads Jira, and the action that names one of
+   * these answers "not found" for every project.
+   */
+  public const NEEDS_JIRA = [
+    'jira_read' => 'no COCKPIT_JIRA_<NAME>_SITE, _USER and _TOKEN',
+  ];
+
   public function __construct(
     private readonly RouterInterface $router,
     private readonly Tools $tools,
     #[Autowire(service: 'console.command_loader')]
     private readonly CommandLoaderInterface $commands,
     private readonly Research $research,
+    private readonly Jira $jira,
   ) {}
 
   /**
@@ -87,7 +99,7 @@ final class Actions {
       $this->router->getRouteCollection(),
       array_keys($this->tools->catalog()),
       array_values($this->commands->getNames()),
-      $this->research->on() ? [] : self::SWITCHED,
+      ($this->research->on() ? [] : self::SWITCHED) + ($this->jira->available() ? [] : self::NEEDS_JIRA),
     );
   }
 

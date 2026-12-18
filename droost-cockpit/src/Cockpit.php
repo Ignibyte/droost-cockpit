@@ -6,6 +6,7 @@ namespace Droost\Cockpit;
 
 use Droost\Cockpit\Domain\Answers;
 use Droost\Cockpit\Domain\Connectors;
+use Droost\Cockpit\Domain\Jira;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Lookout;
 use Droost\Cockpit\Domain\Members;
@@ -57,6 +58,7 @@ final class Cockpit {
     public readonly Todos $todos,
     public readonly Research $research,
     public readonly Pages $pages,
+    public readonly Jira $jira,
   ) {}
 
   /**

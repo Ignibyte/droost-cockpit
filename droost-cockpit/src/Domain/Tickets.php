@@ -55,10 +55,55 @@ final class Tickets {
     'done' => ['ready'],
   ];
 
+  /**
+   * Jira's kind of status that each state is of.
+   *
+   * Ready and review are the cockpit's own: Jira has no word for "a person
+   * said build it" nor for "the run's gates passed".
+   */
+  public const JIRA_KIND = [
+    'backlog' => 'new',
+    'ready' => 'new',
+    'in_progress' => 'indeterminate',
+    'review' => 'indeterminate',
+    'done' => 'done',
+  ];
+
   public function __construct(
     private readonly Unit $unit,
     private readonly Removals $removals,
   ) {}
+
+  /**
+   * What is said to whoever would file a ticket in a project that reads Jira.
+   */
+  public static function filedInJira(Project $project): string {
+    return sprintf('the tickets of %s are read from Jira, and Jira is the truth: file it there, in the Jira project %s, and the next read brings it here.', $project->slug, $project->jiraProject);
+  }
+
+  /**
+   * What is said to whoever would edit a ticket read from Jira.
+   */
+  public static function editedInJira(Ticket $ticket): string {
+    return sprintf('%s is read from Jira, and Jira is the truth: edit it there (%s), and the next read brings it here. A comment, the seat that holds it, its place in the queue and its spec are the cockpit\'s own.', $ticket->key, $ticket->sourceUrl);
+  }
+
+  /**
+   * The moves a manager may make of a ticket, from the state it is in.
+   *
+   * For a ticket read from Jira, none into done and none out of it: Jira
+   * says when a ticket is done and when it is open again.
+   *
+   * @return list<string>
+   *   The states it may go to.
+   */
+  public static function movesOf(Ticket $ticket): array {
+    $moves = self::MOVES[$ticket->status] ?? [];
+    if (!$ticket->fromJira()) {
+      return $moves;
+    }
+    return $ticket->status === 'done' ? [] : array_values(array_diff($moves, ['done']));
+  }
 
   /**
    * Files a ticket, in backlog.
@@ -101,6 +146,10 @@ final class Tickets {
       $project = $this->unit->em->find(Project::class, $projectId, LockMode::PESSIMISTIC_WRITE);
       if ($project === NULL || $project->removedAt !== NULL) {
         throw CockpitError::notFound('no such project.');
+      }
+      // A ticket filed here would take a number Jira may give out later.
+      if ($project->readsJira()) {
+        throw CockpitError::forbidden(self::filedInJira($project));
       }
       $number = $project->nextNumber;
       $project->nextNumber = $number + 1;
@@ -271,6 +320,125 @@ final class Tickets {
   }
 
   /**
+   * Brings a ticket in from Jira, or up to what Jira now says.
+   *
+   * Jira is the truth of its words: its title, type and text are set as
+   * read. Its state is Jira's when the ticket is new here and when Jira's
+   * kind of status has changed since it was last read; otherwise the state
+   * is left, so a manager's ready and a run's in progress and review stand
+   * until Jira moves. A ticket the cockpit had before it read Jira is taken
+   * over, and its state set only when Jira is further on. A ticket a
+   * person removed here is not brought back. The log says each change as
+   * `jira`; its comments, log, runs and diff are kept.
+   *
+   * @param int $projectId
+   *   The project.
+   * @param int $number
+   *   The ticket's number in Jira.
+   * @param array{title: string, type: string, body: string, state: string, status: string, category: string, url: string} $read
+   *   What Jira said: its summary, its issue type as one word, its
+   *   description as Markdown, the state its kind of status is, its
+   *   status by name, that kind (new, indeterminate or done), and its
+   *   address in Jira.
+   * @param \DateTimeImmutable $at
+   *   When it was read.
+   *
+   * @return string
+   *   One of new, changed, unchanged, removed.
+   */
+  public function readFromJira(int $projectId, int $number, array $read, \DateTimeImmutable $at): string {
+    if (!in_array($read['state'], self::STATES, TRUE) || !in_array($read['category'], self::JIRA_KIND, TRUE)) {
+      throw CockpitError::invalid(sprintf('unknown state "%s": a ticket is %s.', $read['state'], implode(', ', self::STATES)));
+    }
+    return $this->unit->atomic(function () use ($projectId, $number, $read, $at): string {
+      $project = $this->unit->em->find(Project::class, $projectId, LockMode::PESSIMISTIC_WRITE);
+      if ($project === NULL || $project->removedAt !== NULL) {
+        throw CockpitError::notFound('no such project.');
+      }
+      $key = $project->ticketPrefix . '-' . $number;
+      $title = mb_substr(trim($read['title']), 0, 255);
+      $type = preg_match('/^[a-z0-9][a-z0-9_-]{0,31}$/', $read['type']) === 1 ? $read['type'] : 'feature';
+      $status = mb_substr($read['status'], 0, 190);
+      $url = mb_substr($read['url'], 0, 255);
+      $had = $this->unit->em->getRepository(Ticket::class)->findOneBy(['project' => $projectId, 'key' => $key]);
+      if ($had !== NULL && $had->removedAt !== NULL) {
+        return 'removed';
+      }
+      if ($had === NULL) {
+        $ticket = new Ticket($project, $number, $key, $title === '' ? $key : $title, $type);
+        $ticket->status = $read['state'];
+        $ticket->body = $read['body'];
+        $ticket->createdBy = 'jira';
+        $ticket->source = 'jira';
+        $ticket->sourceReadAt = $at;
+        $ticket->sourceStatus = $status;
+        $ticket->sourceCategory = $read['category'];
+        $ticket->sourceUrl = $url;
+        $project->nextNumber = max($project->nextNumber, $number + 1);
+        $this->unit->em->persist($ticket);
+        $this->log($ticket, NULL, 'created', NULL, $read['state'], 'read from Jira', 'jira');
+        return 'new';
+      }
+      $ticket = $this->locked('t.project = :project AND t.number = :number', [
+        'project' => $projectId,
+        'number' => $number,
+      ]);
+      if ($ticket === NULL) {
+        return 'removed';
+      }
+      $changed = [];
+      if ($title !== '' && $title !== $ticket->title) {
+        $ticket->title = $title;
+        $changed[] = 'title';
+      }
+      if ($type !== $ticket->type) {
+        $ticket->type = $type;
+        $changed[] = 'type';
+      }
+      if ($read['body'] !== $ticket->body) {
+        $ticket->body = $read['body'];
+        $changed[] = 'body';
+      }
+      $mine = self::JIRA_KIND[$ticket->status];
+      $order = ['new' => 0, 'indeterminate' => 1, 'done' => 2];
+      $taken = $ticket->source !== 'jira';
+      $moves = $taken
+        ? $order[$read['category']] > $order[$mine]
+        : $read['category'] !== $ticket->sourceCategory && $read['category'] !== $mine;
+      $told = $status !== $ticket->sourceStatus || $url !== $ticket->sourceUrl;
+      $ticket->source = 'jira';
+      $ticket->sourceReadAt = $at;
+      $ticket->sourceStatus = $status;
+      $ticket->sourceCategory = $read['category'];
+      $ticket->sourceUrl = $url;
+      if ($taken) {
+        $this->log($ticket, NULL, 'note', NULL, NULL, 'read from Jira from now on', 'jira');
+      }
+      if ($changed === [] && !$moves) {
+        return $taken || $told ? 'changed' : 'unchanged';
+      }
+      $ticket->updatedAt = Time::now();
+      if ($changed !== []) {
+        $this->log($ticket, NULL, 'edited', NULL, NULL, implode(', ', $changed), 'jira');
+        $this->unit->raise(new TicketChanged($ticket, NULL, 'edited', implode(', ', $changed)));
+      }
+      if ($moves) {
+        $from = $ticket->status;
+        $ticket->status = $read['state'];
+        if ($read['state'] === 'done' || $read['state'] === 'backlog') {
+          $ticket->assignee = NULL;
+          $ticket->claimedAt = NULL;
+          $ticket->queueRank = 0;
+        }
+        $why = sprintf('as Jira says: %s', $status);
+        $this->log($ticket, NULL, 'moved', $from, $read['state'], $why, 'jira');
+        $this->unit->raise(new TicketMoved($ticket, NULL, $from, $read['state'], $why, FALSE));
+      }
+      return 'changed';
+    });
+  }
+
+  /**
    * One ticket.
    *
    * @return array<string, mixed>
@@ -386,6 +554,10 @@ final class Tickets {
     if (!$by->isManager()) {
       throw CockpitError::forbidden('a ticket moves on its run\'s events or on a manager\'s word: an agent\'s seat does not move one. Run it (droost run --ticket=<id>) and the cockpit moves it.');
     }
+    $ticket = $this->lookup($projectId, $key);
+    if ($ticket !== NULL && $ticket->fromJira() && $ticket->status !== $to && ($to === 'done' || $ticket->status === 'done')) {
+      throw CockpitError::forbidden(sprintf('%s is read from Jira, and Jira is the truth: Jira says when a ticket is done and when it is open again. Close or reopen it there (%s), and the next read brings it here.', $ticket->key, $ticket->sourceUrl));
+    }
     return $this->shape($this->transition($projectId, $key, $to, $by, $by->actorName(), trim($reason), FALSE));
   }
 
@@ -443,6 +615,9 @@ final class Tickets {
   public function update(int $projectId, string $key, array $changes, ActorInterface $by): array {
     Members::within($projectId, $by);
     $ticket = $this->entity($projectId, $key);
+    if ($ticket->fromJira()) {
+      throw CockpitError::forbidden(self::editedInJira($ticket));
+    }
     // Ready is the person's word to build it as it reads: from then on its
     // text is a manager's to change, so what starts is what they approved.
     if (!$by->isManager() && $ticket->status !== 'backlog') {
@@ -974,7 +1149,15 @@ final class Tickets {
       'waits_on' => $ticket->waitsOn,
       'created_at' => Time::text($ticket->createdAt),
       'updated_at' => Time::text($ticket->updatedAt),
-    ];
+    ] + ($ticket->fromJira() ? [
+      'source' => [
+        'from' => 'jira',
+        'status' => $ticket->sourceStatus,
+        'url' => $ticket->sourceUrl,
+        'read_at' => Time::text($ticket->readAt()),
+        'note' => 'Read from Jira, which is the truth: it is not edited here.',
+      ],
+    ] : []);
   }
 
   /**

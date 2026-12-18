@@ -1466,6 +1466,89 @@ and empty is no limit.
 - What a day may cost, per project and over all projects, is untouched:
   those stop new work from starting and pause nothing.
 
+**Jira as a ticket source the cockpit reads itself** (TICKET-74,
+2026-12-17). A project may take its tickets from Jira. The cockpit asks
+Jira itself, and only reads.
+
+- *The account is the environment's, the project holds a name.* An
+  account is three lines, `COCKPIT_JIRA_<NAME>_SITE`, `_USER` and
+  `_TOKEN`, in the real environment or the uncommitted `.env.local`. They
+  are read each time Jira is asked and kept nowhere. A project's row holds
+  the account's name and the Jira project's key, and who set them. So a
+  copy of the database, a page, a tool's answer and a log hold no secret,
+  and no form, tool or command has a field a token could be typed into.
+  *Turned down:* the token in the database, sealed or not (the key to
+  unseal it would sit beside it); a file path in the environment (one more
+  thing to keep readable by the right user, for nothing the lines do not
+  do); the person's vault, which no seat, tool or command reads, on
+  purpose.
+- *The site is part of the account.* A token is sent only to the host the
+  operator wrote beside it. No page, tool or command names a site, so a
+  seat, a manager or an admin on a page cannot point the cockpit at a host
+  and have it send a token there, or use the cockpit to ask an address of
+  its own choosing. An admin chooses among the names the environment
+  gives. The site must be `https://` and a host and nothing more; a
+  redirect is not followed, since it would carry the Authorization header
+  to wherever Jira's answer names; and the client that asks is Symfony's
+  `NoPrivateNetworkHttpClient`, which resolves the host and refuses a
+  loopback, link-local or private address, so a mistaken or a rebound
+  name does not reach the cockpit's own network. A Jira on a private
+  network is therefore not read: that is said under What is not built.
+- *There is no cockpit-wide switch.* Research and Pages have a line that
+  turns them off; this has no cockpit-wide line, because the account's
+  lines are already one: with none, no project can read Jira, and no
+  setting, tool or line of Jira is shown. With one, each project is off
+  until an admin turns it on. One fewer line that can disagree with the
+  others.
+- *Only an admin turns it on.* Where a project's tickets come from decides
+  what every seat in it works on and which account's reach is used. A
+  manager reads; an agent's seat does neither.
+- *The Jira project's key is the ticket prefix.* A ticket keeps its own
+  key, which is what a run names, what a branch and a worktree are called
+  after and what a person says. A mapping from one key to another would
+  be one more thing to get wrong, so the keys must agree, and a project is
+  added with that prefix.
+- *Only GET.* The search (`/rest/api/3/search/jql`, by page token) and the
+  issue endpoint. The cockpit has no code that sends Jira anything else,
+  and a test holds every request a read makes to that. The account needs
+  read access only.
+- *A command, a tool and a button; no daemon.* The cockpit has no process
+  that runs by itself, and this does not add one: whoever runs it puts
+  `cockpit jira:read` on a timer. A later read asks for what Jira updated
+  since the last one, as a length of time (`updated >= -Nm`) and not a
+  date, because Jira reads a date in the asking account's time zone; ten
+  minutes are added for two clocks that disagree. `--all` asks for
+  everything again.
+- *Jira's words, the cockpit's work.* Title, type and text are Jira's and
+  are set at each read; editing them here would be undone by the next
+  read, so it is refused and the refusal says where to edit. Filing is
+  refused too: a number given out here could be given out by Jira later.
+  The state is Jira's at the two ends and the cockpit's in the middle.
+  Jira's kind of status (to do, in progress, done) sets the state when the
+  ticket is new and when that kind changes; between changes, a manager's
+  `ready` and a run's `in_progress` and `review` stand, because Jira has
+  no word for "a person said build it" or "the gates passed". Done is
+  Jira's alone: a manager's move into or out of `done` is refused, so the
+  cockpit never says done for a ticket Jira holds open, and the other
+  moves are made, so a run on such a ticket works as on any other. *Turned
+  down:* refusing every move (no run could report), and following Jira's
+  status at every read (a run's review would be put back to in progress
+  ten minutes later).
+- *A ticket the cockpit had is taken over, never duplicated.* A project
+  that mirrored its tickets in by hand keeps their comments, log, runs
+  and diff. Its state moves only when Jira is further on. A ticket removed
+  here stays removed.
+- *A failed read changes nothing and says so in the cockpit's words.* What
+  an HTTP client says of a failure can hold the address and the headers,
+  and a server's answer can repeat what it was sent. So neither is ever
+  repeated: the line is "Jira at <host>" and what happened, from the
+  status alone. It is kept on the project, shown on its tickets page until
+  a read succeeds, and logged as a warning.
+- *Turned off, the tickets are ordinary.* The marks of where a ticket came
+  from stay in its row, and count only while its project reads Jira, so
+  turning it on again takes the tickets up where they were. The ticket's
+  log still says `jira` for what a read did.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

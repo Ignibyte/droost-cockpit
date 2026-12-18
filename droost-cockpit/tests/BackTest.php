@@ -193,7 +193,10 @@ final class BackTest extends CockpitTestCase {
   }
 
   /**
-   * Only Connectors can ask the network, and the ticket form is not near it.
+   * Only Connectors and Jira can ask the network; the ticket form cannot.
+   *
+   * Jira asks the site its account names in the cockpit's environment, and
+   * nothing a form, a tool or a command gives it.
    */
   public function testOnlyConnectorsNamesAnHttpClient(): void {
     $src = dirname(__DIR__) . '/src';
@@ -204,7 +207,8 @@ final class BackTest extends CockpitTestCase {
         $names[] = substr($file->getPathname(), strlen($src) + 1);
       }
     }
-    self::assertSame(['Domain/Connectors.php'], $names);
+    sort($names);
+    self::assertSame(['Domain/Connectors.php', 'Domain/Jira.php'], $names);
 
     foreach (['Controller/TicketController.php', 'Domain/Tickets.php', 'Domain/Specs.php'] as $file) {
       self::assertDoesNotMatchRegularExpression('/Connectors|HttpClient/', (string) file_get_contents($src . '/' . $file), $file);

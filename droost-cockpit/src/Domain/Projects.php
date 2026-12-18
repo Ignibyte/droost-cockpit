@@ -287,7 +287,17 @@ final class Projects {
       'facts' => $project->facts === [] ? new \stdClass() : $project->facts,
       'tickets' => $this->counts($project),
       'updated_at' => Time::text($project->updatedAt),
-    ];
+    ] + ($project->readsJira() ? [
+      // Where its tickets are read from. The account is a name: the site,
+      // the user and the token are the cockpit's environment's.
+      'jira' => [
+        'account' => $project->jiraAccount,
+        'project' => $project->jiraProject,
+        'read_at' => Time::text($project->jiraReadAt),
+        'failed_at' => Time::text($project->jiraFailedAt),
+        'error' => $project->jiraError,
+      ],
+    ] : []);
   }
 
 }

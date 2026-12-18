@@ -109,6 +109,45 @@ class Project {
   public ?\DateTimeImmutable $firstPromptAt = NULL;
 
   /**
+   * The Jira account its tickets are read with, by its name; '' for none.
+   *
+   * The name of three lines of the cockpit's environment, and never the
+   * site, the user or the token themselves.
+   */
+  #[ORM\Column(length: 32)]
+  public string $jiraAccount = '';
+
+  /**
+   * The key of the Jira project its tickets are read from; '' for none.
+   */
+  #[ORM\Column(length: 32)]
+  public string $jiraProject = '';
+
+  /**
+   * Who last set those two, by name.
+   */
+  #[ORM\Column(length: 190)]
+  public string $jiraSetBy = '';
+
+  /**
+   * When Jira was last read for it and answered.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $jiraReadAt = NULL;
+
+  /**
+   * When a read of Jira last failed, while none has succeeded since.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $jiraFailedAt = NULL;
+
+  /**
+   * Why that read failed, in the cockpit's own words; '' for none.
+   */
+  #[ORM\Column(length: 255)]
+  public string $jiraError = '';
+
+  /**
    * When it was added.
    */
   #[ORM\Column]
@@ -158,6 +197,13 @@ class Project {
   ) {
     $this->createdAt = Time::now();
     $this->updatedAt = $this->createdAt;
+  }
+
+  /**
+   * Whether its tickets are read from Jira.
+   */
+  public function readsJira(): bool {
+    return $this->jiraAccount !== '' && $this->jiraProject !== '';
   }
 
 }
