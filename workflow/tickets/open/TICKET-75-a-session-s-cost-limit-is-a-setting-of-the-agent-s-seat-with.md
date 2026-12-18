@@ -1,6 +1,6 @@
 ---
 title: A session's cost limit is a setting of the agent's seat, with no limit unless one is set
-status: backlog
+status: ready
 ticket_number: 75
 type: feature
 created: 2026-12-17
@@ -11,6 +11,8 @@ created: 2026-12-17
 ## Summary
 
 The owner said on 2026-12-17: "we shouldnt concern ourselves with amount of tokens a run can use. But we should leave that as an agent settings". A limit on what one session may cost is to be a setting of the agent's seat, and there is none unless someone sets one.
+
+Made ready on 2026-12-17 on the owner's word: "i would like to finish off the remaining cockpit tickets".
 
 Today the supervisor takes `--max-cost`, and a project has a limit on one session's cost on its Queue page. This ticket asks for the limit to be set on the seat, where the other things about that agent are set, and for a seat with no limit set to run with none.
 
