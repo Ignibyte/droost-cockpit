@@ -13,8 +13,12 @@ use Twig\Environment;
 /**
  * The bars of links as icons: each link is its icon, and keeps its name.
  *
+ * A bar's links are one row that scrolls sideways when they do not fit, with
+ * an arrow at each end; and the cockpit's mark is the Droost symbol.
+ *
  * What only eyes can judge (the label under an icon, the badge, the two
- * states at two widths) was looked at in a browser, and the spec says so.
+ * states at two widths, the arrows as the pointer and the focus come and go)
+ * was looked at in a browser, and the specs say so.
  */
 final class NavTest extends CockpitTestCase {
 
@@ -178,6 +182,7 @@ final class NavTest extends CockpitTestCase {
     self::assertGreaterThan(5, count($icons));
     $label = [];
     $shown = [];
+    $ends = [];
     $drawn = [];
     foreach ($icons as [$selectors, $declares]) {
       foreach (explode(',', $selectors) as $selector) {
@@ -188,6 +193,9 @@ final class NavTest extends CockpitTestCase {
         self::assertDoesNotMatchRegularExpression('/display\s*:\s*none|visibility\s*:\s*hidden/', $declares, 'a name hidden so is hidden from a screen reader too');
         if (str_contains($selectors, ':hover') || str_contains($selectors, ':focus-visible')) {
           $shown[] = $selectors . ' ' . $declares;
+        }
+        elseif (str_contains($selectors, ':first-child') || str_contains($selectors, ':last-child')) {
+          $ends[$selectors] = $declares;
         }
         else {
           $label[] = $declares;
@@ -203,15 +211,34 @@ final class NavTest extends CockpitTestCase {
     self::assertStringContainsString('.nav__link:hover .nav__label', $shown[0]);
     self::assertStringContainsString('.nav__link:focus-visible .nav__label', $shown[0]);
     self::assertMatchesRegularExpression('/clip-path\s*:\s*none/', $shown[0]);
-    // The link's square, the count's badge, and the bar that wraps: a list
-    // in it may break, so one with more icons than fit does not run off.
+    // A row that scrolls cuts off what hangs past its two ends, so the label
+    // of its first link begins at its icon and that of its last ends there:
+    // two rules that move a label and do nothing else to it.
+    self::assertSame([
+      $off . '.nav__list:first-of-type > .nav__item:first-child .nav__label' => 'left: 0; transform: none;',
+      $off . '.nav__list:last-of-type > .nav__item:last-child .nav__label' => 'right: 0; left: auto; transform: none;',
+    ], $ends);
+    // The link's square and the count's badge.
     self::assertArrayHasKey($off . '.nav__link', $drawn);
     self::assertArrayHasKey($off . '.nav__count', $drawn);
     self::assertMatchesRegularExpression('/position\s*:\s*absolute/', $drawn[$off . '.nav__count']);
-    self::assertArrayHasKey($off . '.nav', $drawn);
-    self::assertStringContainsString('flex-wrap: wrap;', $drawn[$off . '.nav']);
-    self::assertStringContainsString('overflow: visible;', $drawn[$off . '.nav']);
-    self::assertSame('flex: 0 1 auto; flex-wrap: wrap;', $drawn[$off . '.nav__list'] ?? NULL);
+    // A bar of icons is one row that scrolls, as a bar of names is: the
+    // bar's own rule scrolls sideways at every width, and no rule, with the
+    // names off or on, lets a bar or a list in it take another row or show
+    // what does not fit.
+    self::assertArrayNotHasKey($off . '.nav', $drawn);
+    self::assertArrayNotHasKey($off . '.nav__list', $drawn);
+    self::assertMatchesRegularExpression('/(?<![\w.-])\.nav \{[^}]*overflow: auto hidden;/', self::atEveryWidth($css));
+    $bars = 0;
+    foreach (self::rules($css) as [$selectors, $declares]) {
+      foreach (explode(',', $selectors) as $selector) {
+        if (preg_match('/\.nav(__list)?(\.[\w-]+|::?[\w-]+)*$/', trim($selector)) === 1) {
+          $bars++;
+          self::assertDoesNotMatchRegularExpression('/flex-wrap\s*:\s*wrap|overflow(-[xy])?\s*:\s*visible/', $declares, $selectors);
+        }
+      }
+    }
+    self::assertGreaterThan(5, $bars, 'the rules of a bar and of a list were looked at');
 
     // And no rule anywhere, under a width or not, takes a name away
     // otherwise.
@@ -223,7 +250,7 @@ final class NavTest extends CockpitTestCase {
         self::assertStringStartsWith($off, $selectors);
       }
     }
-    self::assertSame(2, $names, 'the two rules above, and none inside a media block');
+    self::assertSame(4, $names, 'the four rules above, and none inside a media block');
   }
 
   /**
@@ -412,6 +439,8 @@ final class NavTest extends CockpitTestCase {
 
   /**
    * In the narrowest pane the icons get a row, and the bars leave the top.
+   *
+   * The row is the links and their two arrows, and scrolls as any other.
    */
   public function testNarrowestPaneGivesIconsRowOfTheirOwn(): void {
     $css = self::stylesheet();
@@ -422,9 +451,13 @@ final class NavTest extends CockpitTestCase {
     ));
     self::assertCount(1, $small);
     $rules = self::rules($small[0]);
-    self::assertContains([$off . '.topbar', 'flex-wrap: wrap;'], $rules);
-    self::assertContains([$off . '.topbar > .nav', 'order: 1; flex-basis: 100%;'], $rules);
-    self::assertContains([$off . '.masthead', 'position: relative; overflow-x: clip;'], $rules);
+    // The bar wraps once, at a line of no height after the brand and the
+    // tools; the links and their two arrows are the row under it.
+    self::assertContains([$off . '.topbar', 'flex-wrap: wrap; row-gap: 0;'], $rules);
+    self::assertContains([$off . '.topbar::after', 'content: ""; order: 1; flex-basis: 100%;'], $rules);
+    self::assertContains([$off . '.topbar > .nav', 'order: 2; flex-basis: 0;'], $rules);
+    self::assertContains([$off . '.topbar > .nav__arrow', 'order: 2;'], $rules);
+    self::assertContains([$off . '.masthead', 'position: relative;'], $rules);
     // With names on it does neither: the bars are two, and stay.
     foreach ($rules as [$selectors, $declares]) {
       if (preg_match('/(?<![\w-])(position|flex-wrap|flex-basis|order)\s*:/', $declares) === 1) {
@@ -432,6 +465,200 @@ final class NavTest extends CockpitTestCase {
       }
     }
     self::assertMatchesRegularExpression('/\.masthead \{[^}]*position: sticky;/', self::atEveryWidth($css));
+  }
+
+  /**
+   * Each bar has two arrows beside its links: buttons with names, hidden.
+   */
+  public function testEachBarHasTwoArrowsBesideItsLinks(): void {
+    $crawler = $this->page();
+    self::assertCount(4, $crawler->filter('[data-nav-arrow]'));
+    foreach (['.masthead > .topbar', '.masthead > .projectbar'] as $bar) {
+      $parts = $crawler->filter($bar)->children();
+      $order = $parts->each(static fn (Crawler $part): string => $part->nodeName() . ':' . ($part->attr('data-nav-arrow') ?? ''));
+      $nav = array_search('nav:', $order, TRUE);
+      self::assertIsInt($nav, $bar);
+      self::assertSame('button:start', $order[$nav - 1], 'the arrow to the start comes just before the links');
+      self::assertSame('button:end', $order[$nav + 1], 'the arrow to the end comes just after them');
+      self::assertCount(2, $crawler->filter($bar . ' > [data-nav-arrow]'));
+      // Beside the links, never among them.
+      self::assertCount(1, $crawler->filter($bar . ' > nav[data-nav]'));
+      self::assertCount(0, $crawler->filter($bar . ' nav [data-nav-arrow]'));
+    }
+    $says = $crawler->filter('[data-nav-arrow]')->each(static function (Crawler $arrow): string {
+      self::assertSame('button', $arrow->nodeName());
+      self::assertSame('button', $arrow->attr('type'));
+      // Hidden as printed: the script brings it out, so with no script
+      // there is no button that does nothing.
+      self::assertNotNull($arrow->attr('hidden'));
+      self::assertNull($arrow->attr('tabindex'), 'Tab reaches it as it reaches any button');
+      self::assertNull($arrow->attr('aria-hidden'));
+      self::assertSame('', trim($arrow->text()), 'its name is its label');
+      self::assertSame($arrow->attr('aria-label'), $arrow->attr('title'));
+      self::assertCount(1, $arrow->filter('svg.icon--chevron-right[aria-hidden="true"]'));
+      self::assertSame('nav__arrow nav__arrow--' . $arrow->attr('data-nav-arrow'), $arrow->attr('class'));
+      return $arrow->attr('data-nav-arrow') . ': ' . $arrow->attr('aria-label');
+    });
+    self::assertSame([
+      'start: Scroll back to the links before these',
+      'end: Scroll on to the links after these',
+      'start: Scroll back to the links before these',
+      'end: Scroll on to the links after these',
+    ], $says);
+    // The sign-in page has no bars and no arrows.
+    $this->browser->getCookieJar()->clear();
+    self::assertCount(0, $this->browser->request('GET', '/login')->filter('[data-nav-arrow]'));
+  }
+
+  /**
+   * An arrow is seen only under the pointer or the focus, and only with more.
+   */
+  public function testArrowsAreSeenOnlyUnderPointerOrFocus(): void {
+    $css = self::stylesheet();
+    $plain = self::atEveryWidth($css);
+    $arrows = [];
+    foreach (self::rules($plain) as [$selectors, $declares]) {
+      if (str_contains($selectors, '.nav__arrow')) {
+        $arrows[(string) preg_replace('/\s+/', ' ', $selectors)] = $declares;
+      }
+    }
+    // Not seen, and still there for the keyboard: neither display nor
+    // visibility takes it away.
+    self::assertArrayHasKey('.nav__arrow', $arrows);
+    self::assertMatchesRegularExpression('/(?<![\w-])opacity: 0;/', $arrows['.nav__arrow']);
+    self::assertDoesNotMatchRegularExpression('/display\s*:\s*none|visibility\s*:\s*hidden/', $arrows['.nav__arrow']);
+    // Seen while its own bar is under the pointer or holds the focus, and
+    // by no other rule.
+    $seen = '.topbar:hover > .nav__arrow, .topbar:focus-within > .nav__arrow, .projectbar:hover > .nav__arrow, .projectbar:focus-within > .nav__arrow';
+    self::assertSame('opacity: 1;', $arrows[$seen] ?? NULL);
+    foreach ($arrows as $selectors => $declares) {
+      if (preg_match('/(?<![\w-])opacity\s*:\s*+(?!0;)/', $declares) === 1) {
+        self::assertContains($selectors, [$seen, '.nav__arrow[aria-disabled="true"]:focus'], $selectors);
+      }
+    }
+    // One the script has not brought out is not drawn.
+    self::assertSame('display: none;', $arrows['.nav__arrow[hidden]'] ?? NULL);
+    // One with nothing past its edge keeps its place and is not seen, unless
+    // the focus is on it.
+    self::assertSame('visibility: hidden;', $arrows['.nav__arrow[aria-disabled="true"]'] ?? NULL);
+    self::assertStringStartsWith('visibility: visible;', $arrows['.nav__arrow[aria-disabled="true"]:focus'] ?? '');
+    // It is beside the links: it has a width of its own in the bar, and is
+    // not laid over them.
+    self::assertMatchesRegularExpression('/(?<![\w-])width: 1\.5rem;/', $arrows['.nav__arrow']);
+    self::assertMatchesRegularExpression('/(?<![\w-])position: relative;/', $arrows['.nav__arrow']);
+    self::assertDoesNotMatchRegularExpression('/position\s*:\s*(absolute|fixed|sticky)/', implode(' ', $arrows));
+    self::assertMatchesRegularExpression('/(?<![\w-])height: var\(--link-height\);/', $arrows['.nav__arrow']);
+    // A screen with no hover: a finger scrolls the row, and no arrow is drawn.
+    self::assertSame([['.nav__arrow', 'display: none;']], self::rules(self::block($css, '@media (hover: none) {')));
+    // Nothing else takes an arrow away.
+    $gone = array_values(array_filter(
+      self::rules($css),
+      static fn (array $rule): bool => str_contains($rule[0], '.nav__arrow') && preg_match('/display\s*:\s*none|visibility\s*:\s*hidden/', $rule[1]) === 1,
+    ));
+    self::assertSame(['.nav__arrow[hidden]', '.nav__arrow[aria-disabled="true"]', '.nav__arrow'], array_column($gone, 0));
+    // The labels are not cut off by the row that scrolls: its box reaches
+    // under the bar and past its two ends by as much as it gives back, and
+    // takes no click there.
+    self::assertMatchesRegularExpression('/(?<![\w.-])\.nav \{[^}]*margin: 0 calc\(var\(--nav-reach\) \* -1\) calc\(var\(--nav-drop\) \* -1\);\s*padding: 0 var\(--nav-reach\) var\(--nav-drop\);/', $plain);
+    self::assertMatchesRegularExpression('/(?<![\w.-])\.nav \{[^}]*pointer-events: none;/', $plain);
+    self::assertContains(['.nav > *', 'pointer-events: auto;'], self::rules($plain));
+  }
+
+  /**
+   * The script brings the arrows out, marks each edge, and scrolls the bar.
+   */
+  public function testScriptBringsArrowsOutAndScrollsTheBar(): void {
+    $script = (string) file_get_contents(dirname(__DIR__) . '/public/cockpit.js');
+    $function = static function (string $name) use ($script): string {
+      $from = strpos($script, '  function ' . $name . '(');
+      self::assertIsInt($from, $name);
+      $to = strpos($script, "\n  }\n", $from);
+      self::assertIsInt($to, $name);
+      return substr($script, $from, $to - $from);
+    };
+    // Out only while the bar is wider than its place, measured with both
+    // arrows away, since they take room from it.
+    $fit = $function('fitNav');
+    $away = strpos($fit, 'arrows.forEach(function (arrow) { arrow.hidden = true; });');
+    $asked = strpos($fit, 'var scrolls = nav.scrollWidth - nav.clientWidth > 1;');
+    $set = strpos($fit, 'arrows.forEach(function (arrow) { arrow.hidden = !scrolls; });');
+    self::assertIsInt($away);
+    self::assertIsInt($asked);
+    self::assertIsInt($set);
+    self::assertLessThan($asked, $away);
+    self::assertLessThan($set, $asked);
+    self::assertSame(1, substr_count($script, 'arrow.hidden = !scrolls;'), 'nothing else brings an arrow out');
+    self::assertSame(0, substr_count($script, 'arrow.hidden = false'));
+    // Asked on load, when a bar's size changes, and when the names go on
+    // or off.
+    self::assertStringContainsString('new window.ResizeObserver(function () { navs.forEach(fitNav); });', $script);
+    self::assertStringContainsString("all('[data-nav]').forEach(function (nav) { fitNav(nav); showCurrent(nav); markCut(nav); });", $script);
+    self::assertStringContainsString('fitNav(nav);', $function('startNavs'));
+    // Each arrow is told whether links lie past its edge, as the bar scrolls.
+    $cut = $function('markCut');
+    self::assertStringContainsString('var cut = { start: most > 1 && at > 1, end: most > 1 && at < most - 1 };', $cut);
+    self::assertStringContainsString("arrow.setAttribute('aria-disabled', String(!cut[arrow.getAttribute('data-nav-arrow')]));", $cut);
+    self::assertStringContainsString("nav.addEventListener('scroll', function () { markCut(nav); }, { passive: true });", $script);
+    // A click moves the bar toward the arrow's edge; one with nothing past
+    // its edge does nothing; and it does not glide when that is asked.
+    $step = $function('stepNav');
+    self::assertStringStartsWith("if (arrow.getAttribute('aria-disabled') === 'true') { return; }", trim(substr($step, (int) strpos($step, "\n"))));
+    self::assertStringContainsString("window.matchMedia('(prefers-reduced-motion: reduce)').matches", $step);
+    self::assertStringContainsString("behavior: still ? 'auto' : 'smooth'", $step);
+    self::assertStringContainsString("var way = (arrow.getAttribute('data-nav-arrow') === 'start' ? -1 : 1) * turned;", $step);
+    // A press made while the bar still glides goes on from where the last
+    // one was headed.
+    self::assertStringContainsString("var from = typeof nav.__cockpitHeaded === 'number' ? nav.__cockpitHeaded : nav.scrollLeft;", $step);
+    self::assertStringContainsString('to = turned * Math.max(0, Math.min(most, turned * to));', $step);
+    self::assertSame(1, substr_count($script, 'nav.scrollTo('));
+    self::assertSame(0, substr_count($script, 'scrollBy('));
+    self::assertStringContainsString("var arrow = closest(target, '[data-nav-arrow]');\n    if (arrow) { stepNav(arrow); return; }", $script);
+  }
+
+  /**
+   * The cockpit's mark is the Droost symbol, in the bar and as the tab's icon.
+   */
+  public function testMarkIsTheDroostSymbol(): void {
+    $public = dirname(__DIR__) . '/public';
+    $signedIn = $this->page();
+    $this->browser->getCookieJar()->clear();
+    $signIn = $this->browser->request('GET', '/login');
+    self::assertResponseIsSuccessful();
+    foreach ([[$signedIn, '.masthead .brand'], [$signIn, '.login__brand']] as [$crawler, $brand]) {
+      $mark = $crawler->filter($brand . ' .brand__mark');
+      self::assertCount(1, $mark, $brand);
+      self::assertCount(1, $crawler->filter('.brand__mark'));
+      self::assertSame('img', $mark->nodeName());
+      self::assertSame('brand__mark', $mark->attr('class'));
+      self::assertSame('/droost-symbol.png', $mark->attr('src'));
+      // The name stands beside it, so the picture says nothing twice.
+      self::assertSame('', $mark->attr('alt'));
+      self::assertStringContainsString('Droost Cockpit', $crawler->filter($brand)->text());
+      $icon = $crawler->filter('head link[rel="icon"]');
+      self::assertCount(1, $icon);
+      self::assertSame('/droost-symbol.png', $icon->attr('href'));
+      self::assertSame('image/png', $icon->attr('type'));
+    }
+    // The file: a square PNG, large enough for the 40 pixels of the sign-in
+    // page on a dense screen.
+    $size = getimagesize($public . '/droost-symbol.png');
+    self::assertIsArray($size);
+    self::assertSame([96, 96, IMAGETYPE_PNG], [$size[0], $size[1], $size[2]]);
+    // The gauge that was the mark is gone, as a file and as a drawing.
+    self::assertFileDoesNotExist($public . '/favicon.svg');
+    $gauge = 'M8.5 21.5a7.5 7.5 0 0 1 15 0';
+    $files = [
+      '/templates/_icons.html.twig',
+      '/templates/base.html.twig',
+      '/templates/security/login.html.twig',
+      '/public/styleguide.html',
+    ];
+    foreach ($files as $file) {
+      $text = (string) file_get_contents(dirname(__DIR__) . $file);
+      self::assertStringNotContainsString($gauge, $text, $file);
+      self::assertStringNotContainsString('favicon.svg', $text, $file);
+    }
+    self::assertDoesNotMatchRegularExpression('/\.brand__mark (rect|path|circle)/', self::stylesheet());
   }
 
   /**

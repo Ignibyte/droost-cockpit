@@ -218,7 +218,10 @@ the cockpit's bar, and their browser keeps the choice; at 1100 pixels and
 under the names are then shown with no icon. So give each entry an icon
 that tells it from its neighbours, and keep its label short: it is read in
 a tooltip, and on a touch screen, where nothing hovers, the icon is all
-there is until the names are turned on.
+there is until the names are turned on. A bar with more entries than fit
+does not take another row: it scrolls sideways, between two arrows on a
+screen with a pointer and under a finger on one without, so an entry far
+along a long bar is not seen until the bar is scrolled.
 
 A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
 `tickets`, `queue`, `up`, `down`, `top`, `board`, `runs`, `questions`,

@@ -133,17 +133,31 @@ icon when the pointer or the keyboard's focus is on it, and is the link's
 name for a screen reader throughout. A count, such as the open questions,
 is a badge on the icon; the page that is open is marked as before; and a
 group with a name (Cockpit, an extension's) comes after a thin rule that
-carries the name. A bar with more icons than fit in a row takes another
-row. At 640 pixels and under, the cockpit's icons are a row of their own
-under the brand and the tools, and the bars scroll away with the page
-instead of staying at its top.
+carries the name.
+
+A bar's links are one row. When there are more than fit, the row scrolls
+sideways and fades at the edge that has more, and two arrows, "<" and ">",
+stand at its two ends, beside the links and never over one. An arrow is
+seen while the pointer is over its bar or the keyboard's focus is inside
+it, and only when links lie past its edge; a press moves the row by most
+of what is seen of it, at once when the system asks for reduced motion.
+The arrows are buttons, reached with Tab and worked with Enter or Space;
+every link is reached with Tab without them, since a link that takes the
+focus is scrolled into view. On a screen with no hover the arrows are not
+drawn: a finger scrolls the row. At 640 pixels and under, the cockpit's
+icons and their arrows are a row of their own under the brand and the
+tools, and the bars scroll away with the page instead of staying at its
+top.
 
 The button beside the theme's turns the names back on, and the browser
 keeps that choice: it is not a setting of the account, and another browser
-starts with icons. With the names on, a bar wider than the pane scrolls
-sideways and fades at the edge that has more; a link is its icon and its
-name on a screen wider than 1100 pixels, and its name alone at 1100 pixels
-and under.
+starts with icons. With the names on, the row scrolls between its arrows
+in the same way; a link is its icon and its name on a screen wider than
+1100 pixels, and its name alone at 1100 pixels and under.
+
+The mark in the cockpit's bar, on the sign-in page and on the browser's
+tab is the Droost symbol (`public/droost-symbol.png`): the Droost
+project's own logo, GPL-2.0-or-later as the cockpit is.
 
 The parts of a page that change (the board, the queue, the runs, a run,
 the agents, a session, the activity, the questions) are told as things

@@ -22,6 +22,13 @@
   </ul>
 {% endmacro %}
 
+{# One of the two arrows beside a bar's row of links: "start" or "end". It is printed hidden; cockpit.js brings it out while the row is wider than its place. #}
+{% macro nav_arrow(edge) %}
+  {% import '_icons.html.twig' as icons %}
+  {%- set says = edge == 'start' ? 'Scroll back to the links before these' : 'Scroll on to the links after these' -%}
+  <button type="button" class="nav__arrow nav__arrow--{{ edge }}" data-nav-arrow="{{ edge }}" aria-label="{{ says }}" title="{{ says }}" hidden>{{ icons.icon('chevron-right') }}</button>
+{% endmacro %}
+
 {% macro empty(title, text = '') %}
   <div class="empty"><div class="empty__title">{{ title }}</div>{% if text %}<div class="empty__text">{{ text }}</div>{% endif %}</div>
 {% endmacro %}

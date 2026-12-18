@@ -10,6 +10,12 @@
  *                              than its place: the current link is brought into view,
  *                              and .is-cut-start / .is-cut-end say which edge has
  *                              more links past it (cockpit.css fades that edge).
+ *   [data-nav-arrow]           "start" or "end": a button beside a [data-nav], in the
+ *                              same parent, printed with [hidden]. While the bar is
+ *                              wider than its place both lose [hidden]; the one with no
+ *                              link past its edge has aria-disabled="true". A click
+ *                              moves the bar most of its width that way, gliding
+ *                              unless reduced motion is asked for.
  *   [data-links-toggle]        the bars' links are icons; this turns their names on
  *                              and off, remembered in "cockpit.links", applied as
  *                              data-links="names" on <html>.
@@ -146,15 +152,58 @@
     if (remember) { store.set(LINKS_KEY, on ? 'names' : 'icons'); }
     labelLinksToggles();
     // A bar with names may be wider than the pane, and one of icons is not.
-    all('[data-nav]').forEach(function (nav) { showCurrent(nav); markCut(nav); });
+    all('[data-nav]').forEach(function (nav) { fitNav(nav); showCurrent(nav); markCut(nav); });
   }
 
-  // Says which edges of a bar have links past them.
+  // The two arrows that stand beside a bar, in its parent.
+  function arrowsOf(nav) {
+    return all('[data-nav-arrow]', nav.parentNode).filter(function (arrow) { return arrow.parentNode === nav.parentNode; });
+  }
+
+  // Brings a bar's arrows out when it is wider than its place, and puts
+  // them away when it is not. The arrows take room from the bar, so it is
+  // measured with them away: otherwise a bar that only just fits would have
+  // them or not by what it had before.
+  function fitNav(nav) {
+    var arrows = arrowsOf(nav);
+    arrows.forEach(function (arrow) { arrow.hidden = true; });
+    var scrolls = nav.scrollWidth - nav.clientWidth > 1;
+    arrows.forEach(function (arrow) { arrow.hidden = !scrolls; });
+    markCut(nav);
+  }
+
+  // Says which edges of a bar have links past them, to the stylesheet and
+  // to the bar's arrows.
   function markCut(nav) {
     var most = nav.scrollWidth - nav.clientWidth;
     var at = Math.abs(nav.scrollLeft);
-    nav.classList.toggle('is-cut-start', most > 1 && at > 1);
-    nav.classList.toggle('is-cut-end', most > 1 && at < most - 1);
+    var cut = { start: most > 1 && at > 1, end: most > 1 && at < most - 1 };
+    nav.classList.toggle('is-cut-start', cut.start);
+    nav.classList.toggle('is-cut-end', cut.end);
+    arrowsOf(nav).forEach(function (arrow) {
+      arrow.setAttribute('aria-disabled', String(!cut[arrow.getAttribute('data-nav-arrow')]));
+    });
+  }
+
+  // An arrow moves its bar by most of what is seen of it, toward its edge.
+  // A press that comes while the bar still glides from the one before goes
+  // on from where that one was headed, not from where the bar has got to.
+  function stepNav(arrow) {
+    if (arrow.getAttribute('aria-disabled') === 'true') { return; }
+    var nav = arrow.parentNode.querySelector('[data-nav]');
+    if (!nav) { return; }
+    var reach = parseFloat(window.getComputedStyle(nav).paddingLeft) || 0;
+    var turned = window.getComputedStyle(nav).direction === 'rtl' ? -1 : 1;
+    var way = (arrow.getAttribute('data-nav-arrow') === 'start' ? -1 : 1) * turned;
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var most = nav.scrollWidth - nav.clientWidth;
+    var from = typeof nav.__cockpitHeaded === 'number' ? nav.__cockpitHeaded : nav.scrollLeft;
+    var to = from + way * Math.max(48, (nav.clientWidth - 2 * reach) * 0.8);
+    to = turned * Math.max(0, Math.min(most, turned * to));
+    nav.__cockpitHeaded = to;
+    window.clearTimeout(nav.__cockpitGlide);
+    nav.__cockpitGlide = window.setTimeout(function () { nav.__cockpitHeaded = null; }, 600);
+    nav.scrollTo({ left: to, behavior: still ? 'auto' : 'smooth' });
   }
 
   // Brings a bar's current link into view, without moving the page.
@@ -171,16 +220,17 @@
   function startNavs() {
     var navs = all('[data-nav]');
     navs.forEach(function (nav) {
+      fitNav(nav);
       showCurrent(nav);
       markCut(nav);
       nav.addEventListener('scroll', function () { markCut(nav); }, { passive: true });
     });
     if (!navs.length) { return; }
     if (typeof window.ResizeObserver === 'function') {
-      var watcher = new window.ResizeObserver(function () { navs.forEach(markCut); });
+      var watcher = new window.ResizeObserver(function () { navs.forEach(fitNav); });
       navs.forEach(function (nav) { watcher.observe(nav); });
     } else {
-      window.addEventListener('resize', function () { navs.forEach(markCut); });
+      window.addEventListener('resize', function () { navs.forEach(fitNav); });
     }
   }
 
@@ -268,6 +318,9 @@
       setNames(!namesOn(), true);
       return;
     }
+
+    var arrow = closest(target, '[data-nav-arrow]');
+    if (arrow) { stepNav(arrow); return; }
 
     var themeButton = closest(target, '[data-theme-toggle]');
     if (themeButton) {
