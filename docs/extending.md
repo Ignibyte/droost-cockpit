@@ -218,7 +218,10 @@ the cockpit's bar, and their browser keeps the choice; at 1100 pixels and
 under the names are then shown with no icon. So give each entry an icon
 that tells it from its neighbours, and keep its label short: it is read in
 a tooltip, and on a touch screen, where nothing hovers, the icon is all
-there is until the names are turned on.
+there is until the names are turned on. A bar with more entries than fit
+does not take another row: it scrolls sideways, between two arrows on a
+screen with a pointer and under a finger on one without, so an entry far
+along a long bar is not seen until the bar is scrolled.
 
 A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
 `tickets`, `queue`, `up`, `down`, `top`, `board`, `runs`, `questions`,
@@ -298,6 +301,7 @@ Ask for the cockpit's services in a constructor, by class:
 | `Health` | how a seat is |
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |
+| `Reading` | what a question is about: `about($questionOrRequest)` answers its ticket's key, the ticket and the spec it builds when the cockpit holds them, the run, the session, and for a run's question the session's question that waits beside it (`cockpit_about()` in Twig); `requests($ticket)` and `questions($ticket)` are the questions open on a ticket. It does not ask who is looking: narrow to `Workbench::ids()` first, as with any reading across projects |
 | `Answers` | the answers on record |
 | `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Scratchpads::remove()`, `Todos::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
 

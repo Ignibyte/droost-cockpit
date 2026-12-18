@@ -220,6 +220,78 @@ names are turned on.
   icons flow as one run, which saves a row on a phone and risks the
   lists' names for a screen reader in older browsers.
 
+**A bar of links is one row that scrolls, with arrows** (2026-12-17,
+TICKET-77). The two decisions above let a bar with more icons than fit
+take another row. The owner asked instead for "an < and > in the top when
+the icons get small overflow. Have enough padding and the arrows only show
+up during hover maybe? also the icon should be droost symbol". What the
+decisions above say of a bar that wraps and of a list that breaks no
+longer holds; the rest of them does.
+
+- *One row, at every width, names on or off.* The rules that let a bar
+  wrap and a list break are gone, and the bar's own rule, which always
+  scrolled a bar of names, now scrolls a bar of icons too.
+- *The labels are kept by giving the row's box room for them.* A box that
+  scrolls cuts off what hangs out of it, which is why a scrolling bar of
+  icons was turned down twice. The row's box now reaches 2.25rem under its
+  bar and up to 1.5rem past each end, by padding and an equal negative
+  margin, so the bar is no higher and no wider, and the labels are inside
+  the box. The box takes no click in that room (`pointer-events: none` on
+  it, `auto` on what is in it), so the project's bar and the page under
+  the bars are pressed as before. The label of a row's first link begins
+  at its icon and that of its last ends at its icon, so neither hangs
+  past the row's end.
+- *The arrows stand beside the row, not over it.* They are two buttons in
+  the bar, before and after the `nav`, each 1.5rem wide. Laid over the
+  links they would give the row 3rem more and cover a link, which the
+  owner's "enough padding" rules out. While the row scrolls both keep
+  their place, so the links do not shift as one comes and goes.
+- *An arrow is seen under the pointer or the focus, and only with more
+  past its edge.* It is hidden from sight by `opacity`, so Tab still
+  reaches it, and a bar's `:hover` and `:focus-within` show it. The script
+  takes `hidden` off both while the row is wider than its place, and
+  measures that with both away, since they take room from the row and a
+  row that only just fits would otherwise have them or not by what it had
+  before. The one with no link past its edge has `aria-disabled="true"`
+  and is not seen; if it holds the focus as the row reaches its end it
+  stays, dimmed, until the focus moves on, so the focus is never on
+  nothing.
+- *A press moves the row by four fifths of what is seen of it,* and no
+  less than 48 pixels. A press made while the row still glides goes on
+  from where the last was headed. The stylesheet's rule for reduced motion
+  does not reach a scroll the script asks for, so the script asks the
+  browser itself and then moves at once.
+- *On a screen with no hover the arrows are not drawn.* A finger scrolls
+  the row and the fade says there is more; two arrows nobody can bring out
+  would only take 3rem from a phone's row. The keyboard loses nothing: a
+  link that takes the focus is scrolled into view.
+- *At 640 pixels and under the cockpit's icons keep the row of their own*
+  that the decision above gave them, with their arrows. Beside the brand
+  and the tools the row would show two icons in a pane 375 pixels wide. A
+  line of no height breaks the bar after the brand and the tools. The
+  bars still scroll away with the page there, as decided above; they are
+  now 121 pixels high with a mouse and 141 for a finger, where they were
+  188 and 278.
+- *With the names on in so narrow a pane the row has little room:* at 375
+  pixels with a mouse, 55 pixels between its arrows, where it had 107
+  before the arrows. The names stay beside the brand and the tools there,
+  as decided above; TICKET-78 asks what should become of it.
+- *The mark is the Droost symbol.* `public/droost-symbol.png` is the
+  Droost project's logo, a drop with a rocket in it: `logo.png` in the
+  project's repository on drupal.org, taken from the copy with the white
+  taken out that the project's website's theme carries
+  (`logo-transparent.png`), cut to the picture's edges and scaled to 96
+  pixels. Both repositories say GPL-2.0-or-later in their `composer.json`,
+  as this one does. It is the mark in the bar and on the sign-in page and
+  the tab's icon; the gauge drawn for the cockpit and `favicon.svg` are
+  gone. It is a PNG because the project has no vector of it, and none was
+  drawn here.
+- Turned down: arrows laid over the row's ends; arrows always seen (the
+  owner asked for hover); the start arrow giving up its place while the
+  row is at its start, which shifts the links as the row begins to move;
+  a label drawn by the script; a new icon for "<" (it is `chevron-right`,
+  turned round).
+
 **A third log, for people** (2026-12-14). A password changed on a page had
 to be logged, and neither log could hold it: a ticket-log row must have a
 ticket, and a run event is a run's. So `person_log` is a table of its own
@@ -1178,6 +1250,47 @@ as the smallest thing that keeps a person in charge:
   record for the asked words as it was given comes off. Those counts are
   what a later decision to let an answer be given by itself to near
   questions would rest on.
+- **A question says what it is about, and a ticket lists what is open on
+  it** (2026-12-17, TICKET-71). Answering a plan's hold, the owner found a
+  bare key and "the run" beside the question and had to open each to learn
+  what it was: "We should probably include a better way to understand the
+  link there. Bonus points if we can link the ticket itself to open
+  questions at the bottom". An open question, wherever it is drawn, now
+  begins with what it is about: the ticket as a link whose words are its
+  key and title, then links that say what they open: *Read the spec* with
+  the spec's title, *The run: its phases and gates*, and the seat's
+  *session: what the agent did*.
+  - *Only what the cockpit holds is linked.* The spec is the one the
+    ticket builds, on the Specs page. A run's first event may name a spec
+    file in the project's checkout; the cockpit does not hold that file,
+    so nothing links to it. A key no ticket has (a run of a project whose
+    tickets live elsewhere) is words: it used to be a link to a page that
+    was not found.
+  - *A session has no run of its own in the cockpit,* only a ticket. Its
+    question links to that ticket's latest run that is running or waiting,
+    and to none when there is none: an ended run is not what the agent is
+    asking about.
+  - *A page does not link to itself:* a run's page leaves the run off, a
+    session's page the session.
+  - *A ticket's page lists the questions open on it,* under its comments:
+    its sessions' requests and its runs' questions, each a link to its
+    answer form on the Questions page, by the ids those forms already had.
+    It is read by `Reading`, which asks for one project's ticket and is
+    shown on a page only someone in that project opens. The answer forms
+    stay on the Questions page: a second place to answer would be a
+    second place to keep in step.
+  - *One hold, two cards, and the cockpit says which to answer.* Under a
+    supervisor the agent asks its human in its session and droost records
+    the hold in the run, so both are open at once. The session's answer is
+    the one that reaches the agent; the run's closes when droost records
+    it. The run's card now says that a session on the ticket is waiting on
+    a question too, and links to it.
+  - Turned down: folding the two into one card. Nothing the cockpit holds
+    says they are the same hold, so it would have to compare their words,
+    and a session may be asking something else while the run's question
+    is open. Turned down: hiding the run's question while a session
+    waits, for the same reason, and because under the runner it is the
+    only one. Turned down: the answer form on the ticket's page.
 
 ### A worktree for each ticket
 

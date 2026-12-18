@@ -67,6 +67,29 @@
             </form>
           </div>
         </div>
+        <div class="card" id="ticket-questions">
+          <div class="card__header"><div class="card__title">Open questions</div>{% if requests or questions %}<div class="card__actions"><a href="{{ path('cockpit_questions') }}">All questions</a></div>{% endif %}</div>
+          <div class="card__body stack">
+            {% for r in requests %}
+              <div class="row">
+                <span class="badge badge--{{ r.kind == 'approval' ? 'warn' : 'waiting' }}">{{ r.kind == 'approval' ? 'approval' : 'question' }}</span>
+                <a href="{{ path('cockpit_questions') }}#request-{{ r.id }}" class="truncate">{{ r.kind == 'approval' ? (r.title ?: r.tool ~ ' ' ~ r.summary) : (r.questions[0].question ?? '')|split("\n")|first|slice(0, 110) }}</a>
+                <span class="spacer"></span>
+                <span class="muted nowrap">{{ r.session.seat.name }}, in its session · asked <span title="{{ r.askedAt|when }}">{{ r.askedAt|ago }}</span></span>
+              </div>
+            {% endfor %}
+            {% for item in questions %}
+              {% set q = item.question %}
+              <div class="row">
+                <span class="badge badge--waiting">question</span>
+                <a href="{{ path('cockpit_questions') }}#question-{{ q.id }}" class="truncate">{{ q.question|split("\n")|first|slice(0, 110) }}</a>
+                <span class="spacer"></span>
+                <span class="muted nowrap">{% if item.run.seat %}{{ item.run.seat.name }}, {% endif %}in the run · asked <span title="{{ q.askedAt|when }}">{{ q.askedAt|ago }}</span></span>
+              </div>
+            {% endfor %}
+            {% if not requests and not questions %}<p class="muted">No question is open on this ticket.</p>{% endif %}
+          </div>
+        </div>
       {% endif %}
     </div>
 

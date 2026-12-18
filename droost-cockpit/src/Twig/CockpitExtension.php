@@ -8,6 +8,7 @@ use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\Domain\Changes;
 use Droost\Cockpit\Domain\Diff;
 use Droost\Cockpit\Domain\Health;
+use Droost\Cockpit\Domain\Reading;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Http\PageHeaders;
@@ -53,6 +54,8 @@ final class CockpitExtension extends AbstractExtension {
    *   The cockpit's addresses.
    * @param iterable<\Droost\Cockpit\Extension\NavProviderInterface> $nav
    *   Whoever gives the navigation its links.
+   * @param \Droost\Cockpit\Domain\Reading $reading
+   *   What a question is about.
    */
   public function __construct(
     private readonly Cockpit $cockpit,
@@ -63,6 +66,7 @@ final class CockpitExtension extends AbstractExtension {
     private readonly UrlGeneratorInterface $urls,
     #[AutowireIterator('cockpit.nav_provider')]
     private readonly iterable $nav,
+    private readonly Reading $reading,
   ) {}
 
   /**
@@ -79,6 +83,7 @@ final class CockpitExtension extends AbstractExtension {
       new TwigFunction('cockpit_sees', $this->workbench->sees(...)),
       new TwigFunction('cockpit_event_line', $this->cockpit->runs->line(...)),
       new TwigFunction('cockpit_ticket_of', $this->cockpit->runs->ticketOf(...)),
+      new TwigFunction('cockpit_about', $this->reading->about(...)),
       new TwigFunction('cockpit_stuck', $this->cockpit->sessions->stuck(...)),
       new TwigFunction('cockpit_recordable', $this->cockpit->sessions->recordable(...)),
       new TwigFunction('cockpit_offers', $this->cockpit->sessions->offers(...)),

@@ -27,21 +27,30 @@
 <!--
   Droost Cockpit style guide: the reference for the markup cockpit.css expects.
   Every block is here once, with the class names the templates use. The inline
-  SVGs are what templates/_icons.html.twig prints: {{ ui.icon('name', 'class') }}
-  and {{ ui.brand_mark() }}. Classes that start with "sg-" belong to this page only.
+  SVGs are what templates/_icons.html.twig prints: {{ ui.icon('name', 'class') }}.
+  {{ ui.brand_mark() }} prints the mark, a picture. Classes that start with "sg-"
+  belong to this page only.
 -->
 
 <div class="shell">
   <!-- The masthead: two bars of links. The first is the cockpit's own, the
-       second is the current project's. data-nav: cockpit.js brings the current
-       link into view and marks the edge that has more links past it. -->
+       second is the current project's. A bar's links are one row, which
+       scrolls sideways when they do not fit. data-nav: cockpit.js brings the
+       current link into view and marks the edge that has more links past it.
+       data-nav-arrow ("start", "end"): the two buttons beside a row, printed
+       hidden; cockpit.js brings both out while the row is wider than its
+       place and sets aria-disabled on the one with no link past its edge.
+       They are seen while the pointer is over the bar or the focus is in it,
+       and are not drawn on a screen with no hover. The mark is the Droost
+       symbol, a picture: public/droost-symbol.png. -->
   <header class="masthead">
     <div class="topbar">
       <a class="brand" href="/">
-        <svg class="brand__mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9"/><path d="M8.5 21.5a7.5 7.5 0 0 1 15 0" stroke-width="2.25" stroke-linecap="round"/><path d="M16 21.5l4.3-6.3" stroke-width="2.25" stroke-linecap="round"/><circle cx="16" cy="21.5" r="1.9"/></svg>
+        <img class="brand__mark" src="/droost-symbol.png" width="32" height="32" alt="">
         <span class="brand__name">Droost Cockpit</span>
       </a>
 
+      <button type="button" class="nav__arrow nav__arrow--start" data-nav-arrow="start" aria-label="Scroll back to the links before these" title="Scroll back to the links before these" hidden><svg class="icon icon--chevron-right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></button>
       <nav class="nav" aria-label="Cockpit" data-nav>
         <ul class="nav__list">
           <li class="nav__item"><a class="nav__link" href="#top"><svg class="icon icon--dashboard nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7.5" height="9.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.5"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.5"/><rect x="3" y="15.5" width="7.5" height="5.5" rx="1.5"/></svg><span class="nav__label">Dashboard</span></a></li>
@@ -59,6 +68,7 @@
           <li class="nav__item"><a class="nav__link" href="#top"><svg class="icon icon--extensions nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 3.5v7M13.75 7h7"/></svg><span class="nav__label">Extensions</span></a></li>
         </ul>
       </nav>
+      <button type="button" class="nav__arrow nav__arrow--end" data-nav-arrow="end" aria-label="Scroll on to the links after these" title="Scroll on to the links after these" hidden><svg class="icon icon--chevron-right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></button>
 
       <div class="topbar__tools">
         <button type="button" class="btn btn--ghost btn--icon links-toggle" data-links-toggle aria-pressed="false" aria-label="Show the links' names beside their icons"><svg class="icon icon--names" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="6" height="6" rx="1.5"/><path d="M12.5 7.5H21"/><rect x="3" y="13.5" width="6" height="6" rx="1.5"/><path d="M12.5 16.5H21"/></svg></button>
@@ -82,6 +92,7 @@
         </select>
       </form>
 
+      <button type="button" class="nav__arrow nav__arrow--start" data-nav-arrow="start" aria-label="Scroll back to the links before these" title="Scroll back to the links before these" hidden><svg class="icon icon--chevron-right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></button>
       <nav class="nav" aria-label="Harbour News" data-nav>
         <ul class="nav__list">
           <li class="nav__item"><a class="nav__link is-active" href="#tickets" aria-current="page"><svg class="icon icon--tickets nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16a1 1 0 0 1 1 1v2.8a2.2 2.2 0 0 0 0 4.4V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2.8a2.2 2.2 0 0 0 0-4.4V7a1 1 0 0 1 1-1z"/><path d="M14.5 6v2.2M14.5 10.9v2.2M14.5 15.8V18"/></svg><span class="nav__label">Tickets</span></a></li>
@@ -92,6 +103,7 @@
           <li class="nav__item"><a class="nav__link" href="#forms"><svg class="icon icon--settings nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg><span class="nav__label">About</span></a></li>
         </ul>
       </nav>
+      <button type="button" class="nav__arrow nav__arrow--end" data-nav-arrow="end" aria-label="Scroll on to the links after these" title="Scroll on to the links after these" hidden><svg class="icon icon--chevron-right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></button>
     </div>
   </header>
 
@@ -578,8 +590,15 @@
         <form class="question" method="post" action="#question">
           <div class="row">
             <span class="badge badge--waiting">Waiting 14 min</span>
-            <span class="muted">site-agent · claude-code asked on <a href="#run">TICKET-12 Add a news listing</a></span>
+            <span class="muted">site-agent · claude-code asked</span>
           </div>
+          <!-- What it is about, then what to read before answering: each link says what it opens. Only what the cockpit holds is linked. -->
+          <ul class="question__about">
+            <li>About <a href="#ticket"><span class="mono">TICKET-12</span> Add a news listing</a></li>
+            <li><a href="#spec">Read the spec: News listing</a></li>
+            <li><a href="#run">The run: its phases and gates</a></li>
+            <li><a href="#session">site-agent's session: what the agent did</a></li>
+          </ul>
           <p class="question__text">The news listing needs paging once there are more than six articles. Which pager should I build?</p>
           <fieldset class="question__options">
             <legend class="visually-hidden">Options</legend>
@@ -898,7 +917,7 @@ ddev exec vendor/bin/phpunit web/modules/custom/harbour_news</code></pre>
         <p class="muted">On the real page <code>.login</code> is the only child of <code>body.cockpit</code>: there is no shell.</p>
         <div class="sg-frame">
           <div class="login">
-            <a class="login__brand" href="/"><svg class="brand__mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9"/><path d="M8.5 21.5a7.5 7.5 0 0 1 15 0" stroke-width="2.25" stroke-linecap="round"/><path d="M16 21.5l4.3-6.3" stroke-width="2.25" stroke-linecap="round"/><circle cx="16" cy="21.5" r="1.9"/></svg><span class="brand__name">Droost Cockpit</span></a>
+            <a class="login__brand" href="/"><img class="brand__mark" src="/droost-symbol.png" width="32" height="32" alt=""><span class="brand__name">Droost Cockpit</span></a>
             <div class="card">
               <div class="card__body">
                 <form class="form" method="post" action="#login">

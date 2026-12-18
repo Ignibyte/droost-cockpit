@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Controller;
 use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Checkout;
+use Droost\Cockpit\Domain\Reading;
 use Droost\Cockpit\Domain\Tickets;
 use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -31,6 +32,8 @@ final class TicketController extends WebController {
    *   The panels beside a ticket.
    * @param \Droost\Cockpit\Domain\Checkout $checkout
    *   The project's checkout, when the cockpit has one to read.
+   * @param \Droost\Cockpit\Domain\Reading $reading
+   *   The questions open on a ticket.
    */
   public function __construct(
     Cockpit $cockpit,
@@ -38,6 +41,7 @@ final class TicketController extends WebController {
     #[AutowireIterator('cockpit.ticket_panel')]
     private readonly iterable $panels,
     private readonly Checkout $checkout,
+    private readonly Reading $reading,
   ) {
     parent::__construct($cockpit, $workbench);
   }
@@ -141,6 +145,10 @@ final class TicketController extends WebController {
       'seats' => array_values(array_filter($this->cockpit->seats->all($in->id), static fn ($seat): bool => $seat->project !== NULL)),
       'panels' => $beside,
       'checkout' => $this->checkout->there(),
+      // What is open on this ticket, in this project: its sessions' and
+      // its runs'. The page is only opened by someone in the project.
+      'requests' => $this->reading->requests($ticket),
+      'questions' => $this->reading->questions($ticket),
     ]);
   }
 

@@ -244,10 +244,10 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 
 /* The cockpit is mostly read in a pane beside a conversation, so nothing
    stands beside the page: its links run across the top. The first bar is the
-   cockpit's own; the second is the current project's. The links are icons, and
-   a bar with more than fit takes another row. With their names turned on,
-   either scrolls sideways when the pane is narrower than its links
-   (cockpit.js marks the cut edge). */
+   cockpit's own; the second is the current project's. The links are icons, or
+   their names once those are turned on. Either way a bar's links are one row,
+   which scrolls sideways when the pane is narrower than its links: cockpit.js
+   marks the cut edge and brings out the arrows at the row's two ends. */
 .shell {
   display: flex;
   flex-direction: column;
@@ -295,24 +295,75 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 }
 .brand:hover { color: var(--ck-primary); }
 .brand__mark { flex: none; width: 28px; height: 28px; }
-.brand__mark rect { fill: var(--ck-primary); }
-.brand__mark path { fill: none; stroke: var(--ck-on-primary); }
-.brand__mark circle { fill: var(--ck-on-primary); }
 
+/* A row of links scrolls sideways, and a box that scrolls cuts off what
+   hangs out of it: the label under an icon. So the row's box reaches past
+   its links, by --nav-reach under whatever stands at its two ends and by
+   --nav-drop under its bar, and takes none of that room from the bar. It
+   takes no click there either: only what is in it does. */
 .nav {
+  --nav-reach: min(1.5rem, var(--ck-gutter));
+  --nav-drop: 2.25rem;
+  --nav-fade: calc(var(--nav-reach) + 1.5rem);
   display: flex;
   flex: 1 1 auto;
   align-items: center;
   min-width: 0;
+  margin: 0 calc(var(--nav-reach) * -1) calc(var(--nav-drop) * -1);
+  padding: 0 var(--nav-reach) var(--nav-drop);
   overflow: auto hidden;
   overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--nav-fade);
   scrollbar-width: none;
+  pointer-events: none;
 }
+.nav > * { pointer-events: auto; }
 .nav::-webkit-scrollbar { display: none; }
-/* More links lie past an edge: they fade into it. */
-.nav.is-cut-end { -webkit-mask-image: linear-gradient(to left, transparent, #000 2.5rem); mask-image: linear-gradient(to left, transparent, #000 2.5rem); }
-.nav.is-cut-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem); mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
-.nav.is-cut-start.is-cut-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
+/* More links lie past an edge: they fade into it, and are gone where the
+   arrow stands. */
+.nav.is-cut-end { -webkit-mask-image: linear-gradient(to left, transparent var(--nav-reach), #000 var(--nav-fade)); mask-image: linear-gradient(to left, transparent var(--nav-reach), #000 var(--nav-fade)); }
+.nav.is-cut-start { -webkit-mask-image: linear-gradient(to right, transparent var(--nav-reach), #000 var(--nav-fade)); mask-image: linear-gradient(to right, transparent var(--nav-reach), #000 var(--nav-fade)); }
+.nav.is-cut-start.is-cut-end { -webkit-mask-image: linear-gradient(to right, transparent var(--nav-reach), #000 var(--nav-fade), #000 calc(100% - var(--nav-fade)), transparent calc(100% - var(--nav-reach))); mask-image: linear-gradient(to right, transparent var(--nav-reach), #000 var(--nav-fade), #000 calc(100% - var(--nav-fade)), transparent calc(100% - var(--nav-reach))); }
+/* The arrows at a row's two ends: buttons beside the row, never over a link.
+   cockpit.js takes [hidden] off both while the row is wider than its place,
+   and says with aria-disabled which of them has nothing past its edge. They
+   are seen while the pointer is over their bar or the focus is inside it. */
+.nav__arrow {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: var(--link-height);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ck-radius-m);
+  background: transparent;
+  color: var(--ck-text-light);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .15s ease-out;
+}
+.nav__arrow[hidden] { display: none; }
+.nav__arrow .icon { width: 1.125rem; height: 1.125rem; }
+.nav__arrow--start .icon { transform: scaleX(-1); }
+.topbar:hover > .nav__arrow, .topbar:focus-within > .nav__arrow,
+.projectbar:hover > .nav__arrow, .projectbar:focus-within > .nav__arrow { opacity: 1; }
+.nav__arrow:hover { background: var(--ck-bg-item); color: var(--ck-primary); }
+.nav__arrow:focus-visible { box-shadow: var(--ck-ring-inset); }
+/* Nothing past its edge: it keeps its place, so the links do not move, and
+   is not seen. One that had the focus as the row reached its end keeps it,
+   dimmed, until the focus moves on. */
+.nav__arrow[aria-disabled="true"] { visibility: hidden; }
+.nav__arrow[aria-disabled="true"]:focus { visibility: visible; background: transparent; color: var(--ck-text-light); cursor: default; opacity: .4; }
+/* A screen with no hover: a finger scrolls the row, and the arrows take no
+   room from it. */
+@media (hover: none) {
+  .nav__arrow { display: none; }
+}
 .nav__list { display: flex; flex: none; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .nav__list + .nav__list { /* a rule between two groups */
   margin-inline-start: var(--ck-space-xs);
@@ -428,7 +479,9 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
 .project-switch { display: flex; flex: none; align-items: center; gap: var(--ck-space-xs); margin: 0; }
 .project-switch .select { width: auto; max-width: 14rem; min-height: 2rem; padding-block: .1875rem; font-size: var(--ck-font-size-s); font-weight: var(--ck-weight-semibold); }
 .projectbar__name { flex: 0 1 auto; min-width: 3rem; max-width: 14rem; color: var(--ck-title); font-size: var(--ck-font-size-s); font-weight: var(--ck-weight-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.projectbar > .nav { padding-inline-start: var(--ck-space-xs); border-inline-start: 1px solid var(--ck-border); }
+/* A rule after it, as high as the bar: the links, and their arrow, come after. */
+.projectbar > .project-switch, .projectbar > .projectbar__name { align-self: stretch; padding-inline-end: var(--ck-space-s); border-inline-end: 1px solid var(--ck-border); }
+.projectbar > .projectbar__name { line-height: calc(var(--bar-height) - 1px); }
 
 /* Where a page is: a line above its title. A page at the top of the cockpit
    has one crumb, which its title already says, so that line is not shown. */
@@ -459,11 +512,9 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
    count is a badge on the icon's corner. The control in the bar turns the
    names back on (data-links="names" on the root), and the bars are then as
    they were: scrolling sideways, icon and name in a wide pane and the name
-   alone in a narrower one. */
-/* Nothing is cut off: the labels hang below the bar, and a bar with more
-   icons than fit takes another row, breaking inside a list if it must. */
-:root:not([data-links="names"]) .nav { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-:root:not([data-links="names"]) .nav__list { flex: 0 1 auto; flex-wrap: wrap; }
+   alone in a narrower one. A bar with more icons than fit is one row that
+   scrolls, as a bar of names is; the labels hang below the bar, inside the
+   room the row's box keeps for them (.nav, above). */
 :root:not([data-links="names"]) .nav__link { justify-content: center; width: calc(var(--link-height) + .25rem); padding-inline: 0; }
 :root:not([data-links="names"]) .nav__icon { width: 1.25rem; height: 1.25rem; }
 :root:not([data-links="names"]) .projectbar .nav__link[aria-current="page"]::after { inset-inline: .375rem; }
@@ -497,6 +548,11 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   overflow: visible;
   clip-path: none;
 }
+/* The label of a row's first link begins where its icon does, and that of
+   its last ends where its icon does: neither hangs past the row's end,
+   where the row that scrolls would cut it. */
+:root:not([data-links="names"]) .nav__list:first-of-type > .nav__item:first-child .nav__label { left: 0; transform: none; }
+:root:not([data-links="names"]) .nav__list:last-of-type > .nav__item:last-child .nav__label { right: 0; left: auto; transform: none; }
 :root:not([data-links="names"]) .nav__count {
   position: absolute;
   inset-block-start: -.1875rem;
@@ -523,13 +579,16 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   .project-switch .select, .projectbar__name { max-width: 8.5rem; }
   .user-menu { border-inline-start: 0; padding-inline-start: 0; }
   /* The cockpit's icons get a row of their own, under the brand and the
-     tools, so a row holds as many as the pane is wide. The bars are then
-     three rows or more, so they scroll away with the page (and stay above
-     it, for the labels); a label at the pane's edge is cut there and does
-     not widen the page. */
-  :root:not([data-links="names"]) .masthead { position: relative; overflow-x: clip; }
-  :root:not([data-links="names"]) .topbar { flex-wrap: wrap; }
-  :root:not([data-links="names"]) .topbar > .nav { order: 1; flex-basis: 100%; }
+     tools, so the row shows as many as the pane is wide, and scrolls
+     between its arrows when there are more. Nothing with a width comes
+     between the two rows: the break is a line of no height. The bars are
+     then three rows, so they scroll away with the page (and stay above it,
+     for the labels). */
+  :root:not([data-links="names"]) .masthead { position: relative; }
+  :root:not([data-links="names"]) .topbar { flex-wrap: wrap; row-gap: 0; }
+  :root:not([data-links="names"]) .topbar::after { content: ""; order: 1; flex-basis: 100%; }
+  :root:not([data-links="names"]) .topbar > .nav { order: 2; flex-basis: 0; }
+  :root:not([data-links="names"]) .topbar > .nav__arrow { order: 2; }
 }
 /* A pane too short to give a fifth of itself to links: they scroll away with the page. */
 @media (max-height: 480px) {
@@ -1208,6 +1267,9 @@ a.stat:focus-visible { border-radius: var(--ck-radius-l); }
 .question > form { display: contents; }
 .question:has(> .card__header, > .card__body) { gap: 0; padding: 0; }
 .question__text { color: var(--ck-title); font-size: var(--ck-font-size-l); font-weight: var(--ck-weight-semibold); line-height: 1.4; letter-spacing: -.015em; }
+/* What the question is about, and what to read before answering: the ticket, then links that say what they open. */
+.question__about { display: flex; flex-wrap: wrap; gap: var(--ck-space-xxs) var(--ck-space-m); min-width: 0; margin: 0; padding: 0; color: var(--ck-text-light); font-size: var(--ck-font-size-s); list-style: none; }
+.question__about > li { min-width: 0; overflow-wrap: anywhere; }
 .question__options { display: flex; flex-direction: column; gap: var(--ck-space-xs); min-width: 0; margin: 0; padding: 0; border: 0; }
 .option {
   display: flex;
