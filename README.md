@@ -109,7 +109,7 @@ files out and keeps the database volume.
 |---|---|
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the open to-dos that are overdue or due within 24 hours when there are any, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. Each one says what it is about and what there is to read before answering, in links that say what they open: the ticket by its key and title, *Read the spec* with the spec's title when the ticket builds a spec the cockpit holds, *The run: its phases and gates*, and the seat's *session: what the agent did*. A key the cockpit holds no ticket for is words, not a link. A run's question says so when the agent's session on the same ticket waits on a question too, and links to that one: its answer is the one that reaches the agent. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
-| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent and removes a seat on its page |
+| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent, sets what one session of it may cost, and removes a seat on its page |
 | **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, piece of research, page, to-do, seat and project removed, in which project, by whom, when and why |
 | **Scratchpad** | reads the current scratchpad: the newest working document a seat or a person wrote, for one of their projects or for every project (a status write-up, a comparison, a plan to read), as Markdown, with its summary, where its content came from, who wrote it and who rewrote it; lists all of them, newest first; writes a new one; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one |
 | **Research** | reads what was found when someone asked for something to be looked into. The page lists the pieces of research of their projects and of every project, the newest written first, each with its question and how old its data is. A piece's page shows it under seven headings, always the same and in the same order: the question asked, the sources checked, what is verified, what is only inferred, how old the data is, the decisions left open, and the findings; a part nobody wrote keeps its heading and says it is missing. Writes a new piece; edits one in place, the findings in the Scratchpad's editor and the other parts in plain boxes of Markdown, and is refused, with nothing saved, when someone rewrote it after the form was opened; removes one. With `COCKPIT_RESEARCH=0` the cockpit has no such page |
@@ -117,7 +117,7 @@ files out and keeps the database volume.
 | **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
 | **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
 | **Tickets** | the list, which the page opens on, or the board, a tab away at `?view=board`; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history, and under the comments the questions open on it, from its sessions and its runs: each one's first words, who asked and how long ago, and a link that lands on its answer form on the Questions page, or one line that none is open; removes it |
-| **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day and one session may cost |
+| **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
 | **Specs** | writes and edits specs; every change is a revision; compares revisions; approves; retires one, or removes one made by mistake |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
@@ -590,7 +590,8 @@ GET|POST  /todo/{id}/remove                            excepted: removing
 What an admin alone does on a page is done by a command, at the cockpit's
 own command line, and by no tool: making a seat (`seat:add`), giving one a
 new token (`seat:token`), choosing the agent its supervisor starts
-(`seat:agent`), removing one (`seat:revoke`), letting a person into a
+(`seat:agent`), setting what one session of it may cost (`seat:limit`),
+removing one (`seat:revoke`), letting a person into a
 project and taking one out (`member:add`, `member:remove`), and giving a
 person a new password (`user:password`). A token and a password are shown
 once, where they are made, and never in a tool's answer. Two tools do what
@@ -706,8 +707,11 @@ another machine (`node supervisor/bin/supervisor.mjs --url=… --token-file=…
   call's input is never sent to the cockpit, beyond the line that names it.
 - **It will not spend a workflow's attempts on nothing**: a gate run with
   nothing changed since the last one is refused. A session that has cost
-  what it may (`--max-cost=USD`, or the project's own limit) is paused for
-  you; handed back, it may cost the same amount again.
+  what its seat says one session may cost is paused for you; handed back,
+  it may cost the same amount again. A seat has no such limit until
+  someone sets one ([The queue](#the-queue)), and the
+  supervisor takes none of its own: `--max-cost` is refused as it starts,
+  with where the limit is set now.
 - **The cockpit notices a session that is stuck** and says so on its page,
   on the Queue page and in the agent's health. One whose supervisor stopped
   syncing is *silent*. One in a turn with no step for 20 minutes is *quiet*:
@@ -783,8 +787,8 @@ What does not hold, and its page says so:
 
 - **Its cost is not known.** Codex reports tokens, not dollars: each turn's
   end line says the tokens used, the session adds nothing to a day's cost,
-  a project's limit on one session's cost does not hold for it (said once in
-  its events), and `--max-cost` is refused in a Codex seat (TICKET-53).
+  and its seat's limit on one session's cost does not hold for it: the
+  seat's page says so, and the session's events say it once (TICKET-53).
 - **The gate guard.** The supervisor sees a Codex command only once it has
   run, unless Codex asks first, so a gate run with nothing changed is not
   refused (TICKET-54).
@@ -901,7 +905,25 @@ Limits, per project, on the Queue page (or `queue_limits`):
 | Hold the queue | nothing new starts; what is being worked goes on |
 | Tickets at once | how many agents work at the same time. An agent never works two; one that left a ticket in progress with no session takes no other until you move that ticket on. Two agents in one checkout need their supervisors started with `--worktrees` (*A worktree for each ticket*, above); without it the second waits |
 | A day may cost | when today's sessions have cost this much, nothing new starts until tomorrow (UTC) |
-| One session may cost | a session that reaches it is paused for you |
+
+A limit on one session's cost, per agent's seat, on the seat's page under
+**Agents** (or `ddev cockpit seat:limit <seat> <dollars>`, and `none` to
+take it away):
+
+| Limit | What it does |
+|---|---|
+| One session may cost | a session of that seat that has cost this much is paused for you, never ended; handed back, it may cost the same again |
+
+A seat has none until someone sets one, and a session of a seat with none
+is never paused for its cost. It is an admin's to set, as the seat's agent
+is; `seat_list` and `ddev cockpit seat:list` show it, and no MCP tool sets
+it. The queue gives it to the supervisor with each ticket
+(`session_budget_usd`), so a change holds from the seat's next session
+and one that is open keeps what it was opened with. Nothing else limits
+one session: a project has no such limit (`queue_limits` given
+`run_budget_usd` is refused, and says this), and the supervisor's
+`--max-cost` is gone. A limit on a seat that starts Codex cannot hold, and
+the seat's page says so.
 
 Cost is known for a supervised Claude Code session. A supervised Codex
 session's cost is not counted, since Codex reports tokens, not dollars, and

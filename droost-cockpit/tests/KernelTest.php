@@ -118,7 +118,15 @@ final class KernelTest extends CockpitTestCase {
     $base = '/work-items/v1';
 
     $seat = self::body($this->request('GET', $base . '/seat', $token));
-    self::assertSame(['seat' => ['name' => 'agent', 'role' => 'agent', 'project' => 'demo', 'agent' => 'claude-code']], $seat);
+    self::assertSame([
+      'seat' => [
+        'name' => 'agent',
+        'role' => 'agent',
+        'project' => 'demo',
+        'agent' => 'claude-code',
+        'session_budget_usd' => NULL,
+      ],
+    ], $seat);
     self::assertSame(201, $this->request('POST', $base . '/items/TICKET-1/comments', $token, ['text' => 'Seen.'])->status);
     self::assertSame(400, $this->request('POST', $base . '/items/TICKET-1/comments', $token, ['text' => ' '])->status);
     self::assertSame(404, $this->request('POST', $base . '/items/TICKET-9/comments', $token, ['text' => 'Seen.'])->status);

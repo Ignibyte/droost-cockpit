@@ -76,12 +76,6 @@ class Project {
   public ?float $dayBudgetUsd = NULL;
 
   /**
-   * What one session may cost in US dollars, or NULL for no limit.
-   */
-  #[ORM\Column(nullable: TRUE)]
-  public ?float $runBudgetUsd = NULL;
-
-  /**
    * Who last held or released the queue, or changed its limits.
    */
   #[ORM\Column(length: 190)]

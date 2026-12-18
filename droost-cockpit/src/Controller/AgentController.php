@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Controller;
 
+use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Ticket;
 use Droost\Cockpit\Extension\Does;
@@ -77,6 +78,23 @@ final class AgentController extends WebController {
       fn () => $this->cockpit->seats->setAgent($seat->name, $agent, $this->person()),
       sprintf('The seat %s\'s supervisor starts %s from its next ticket.', $seat->name, $agent === Seat::CODEX ? 'Codex' : 'Claude Code'),
     );
+    return $this->redirectToRoute('cockpit_agent', ['name' => $seat->name], Response::HTTP_SEE_OTHER);
+  }
+
+  /**
+   * Sets what one session of a seat may cost, or takes the limit away.
+   */
+  #[Route('/agents/{name}/limit', name: 'cockpit_agent_limit', methods: ['POST'])]
+  #[Does(command: 'seat:limit')]
+  #[IsGranted('ROLE_ADMIN')]
+  public function limit(Request $request, string $name): Response {
+    $this->fromOurForm($request, 'seat-limit');
+    $seat = $this->seat($name);
+    $amount = self::amount(self::field($request, 'session_budget_usd'));
+    $this->attempt(function () use ($seat, $amount): void {
+      $this->cockpit->seats->setSessionBudget($seat->name, $amount, $this->person());
+      $this->addFlash('success', Seats::budgetLine($seat));
+    });
     return $this->redirectToRoute('cockpit_agent', ['name' => $seat->name], Response::HTTP_SEE_OTHER);
   }
 

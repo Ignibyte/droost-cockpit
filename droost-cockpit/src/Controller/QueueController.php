@@ -59,7 +59,6 @@ final class QueueController extends WebController {
       $changes = [
         'at_once' => self::whole(self::field($request, 'at_once')),
         'day_budget_usd' => self::amount(self::field($request, 'day_budget_usd')),
-        'run_budget_usd' => self::amount(self::field($request, 'run_budget_usd')),
       ];
       $done = 'Limits saved.';
     }

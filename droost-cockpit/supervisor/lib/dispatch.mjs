@@ -71,7 +71,7 @@ export function fitness({ dir, worktrees = false, allowDirty = false, command = 
 }
 
 // One look for work. Answers what the queue gave: { ticket, session,
-// run_budget_usd } with a ticket to start, or { ticket: null, why } with the
+// session_budget_usd } with a ticket to start, or { ticket: null, why } with the
 // reason there is none. The seat's state at the cockpit says the same.
 export async function look({ cockpit, fit, wanted, session, about = {} }) {
   const found = fit();
@@ -160,9 +160,12 @@ export async function work({
   return ended;
 }
 
-// What a session may cost: the smaller of what the person who started the
-// supervisor said and what the project's queue says; undefined for no limit.
-export function budget(own, queues) {
-  const limits = [own, queues].filter((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
-  return limits.length ? Math.min(...limits) : undefined;
+// What a session may cost: what its seat's setting says, as the queue gave
+// it (session_budget_usd); undefined for no limit, which is what a seat
+// has until a person sets one.
+export function budget(seats) {
+  return typeof seats === 'number' && Number.isFinite(seats) && seats > 0 ? seats : undefined;
 }
+
+// What a supervisor started with --max-cost is told as it refuses to start.
+export const NO_MAX_COST = '--max-cost is gone: what one session may cost is a setting of the seat. An admin sets it on the seat\'s page in the cockpit, or with `cockpit seat:limit <seat> <dollars>`; a seat with none has no limit.';

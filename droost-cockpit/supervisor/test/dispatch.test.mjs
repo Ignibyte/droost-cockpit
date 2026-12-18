@@ -10,7 +10,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { budget, checkout, firstWords, FIRST_WORDS, look, work } from '../lib/dispatch.mjs';
+import { budget, checkout, firstWords, FIRST_WORDS, look, NO_MAX_COST, work } from '../lib/dispatch.mjs';
 import { SupervisedSession } from '../lib/session.mjs';
 import { GateGuard } from '../lib/guard.mjs';
 
@@ -84,7 +84,7 @@ test('an unfit checkout is said at the cockpit, and the queue is not asked', asy
 
 test('the queue is asked for the ticket and the session in one step, and why there is none is said', async () => {
   const session = { cwd: '/work/site', host: 'studio.local', permission_mode: 'auto' };
-  const given = { ticket: { id: 'TICKET-4', title: 'News page' }, why: '', session: { id: 31 }, run_budget_usd: 3 };
+  const given = { ticket: { id: 'TICKET-4', title: 'News page' }, why: '', session: { id: 31 }, session_budget_usd: 3 };
   const desk = new FakeDesk(given);
   assert.equal(await look({ cockpit: desk, fit: () => ({ ok: true, reason: '' }), wanted: 'TICKET-4', session }), given);
   assert.deepEqual(desk.asked, [{ ticket: 'TICKET-4', session }]);
@@ -97,13 +97,17 @@ test('the queue is asked for the ticket and the session in one step, and why the
   assert.deepEqual(held.asked, [{ ticket: undefined, session }]);
 });
 
-test('a session may cost the smaller of what the person and the project say', () => {
-  assert.equal(budget(5, 3), 3);
-  assert.equal(budget(2, 3), 2);
-  assert.equal(budget(undefined, 3), 3);
-  assert.equal(budget(4, null), 4);
-  assert.equal(budget(undefined, null), undefined);
-  assert.equal(budget(0, Number.NaN), undefined, 'nothing that is no amount is a limit');
+test('a session may cost what its seat\'s setting says in the queue\'s answer, and with none there is no limit', () => {
+  assert.equal(budget({ session_budget_usd: 3 }.session_budget_usd), 3);
+  assert.equal(budget(2.5), 2.5);
+  for (const none of [null, undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, '3']) {
+    assert.equal(budget(none), undefined, `${String(none)} is no limit`);
+  }
+  assert.equal(budget({ ticket: {}, run_budget_usd: 3 }.session_budget_usd), undefined, 'the project\'s old limit is not read');
+  // The supervisor reads the queue's answer, and nothing a person typed.
+  const script = fs.readFileSync(fileURLToPath(new URL('../bin/supervisor.mjs', import.meta.url)), 'utf8');
+  assert.match(script, /budget\(given\.session_budget_usd\)/);
+  assert.doesNotMatch(script, /run_budget_usd/);
 });
 
 test('the agent is first told the project\'s words, unless the person who started the supervisor said their own', () => {
@@ -559,14 +563,26 @@ test('a Codex seat needs only codex: missing or broken, the supervisor refuses t
   assert.match(works.out, /Codex is codex-cli 0\.154\.0-stand-in; without the claude command, the journal is the agent's own words\./);
 });
 
-test('a Codex seat refuses --mode=acceptEdits and --max-cost as the supervisor starts, saying why', async () => {
+test('a Codex seat refuses --mode=acceptEdits as the supervisor starts, saying why', async () => {
   const edits = await start(codexSeat, 'works', ['--mode=acceptEdits']);
   assert.equal(edits.status, 2);
   assert.equal(edits.err, 'cockpit-supervisor: the seat site-agent starts Codex, and a Codex session runs in auto or default: acceptEdits has no match in Codex, whose sandbox already lets it change files in its folder without asking.');
+});
 
-  const cost = await start(codexSeat, 'works', ['--max-cost=5']);
-  assert.equal(cost.status, 2);
-  assert.equal(cost.err, 'cockpit-supervisor: the seat site-agent starts Codex, and --max-cost is a limit in dollars it cannot keep: Codex reports tokens, not dollars.');
+test('--max-cost is refused as the supervisor starts, in any seat, with where the limit is set now, and --help does not offer it', async () => {
+  const words = 'cockpit-supervisor: --max-cost is gone: what one session may cost is a setting of the seat. An admin sets it on the seat\'s page in the cockpit, or with `cockpit seat:limit <seat> <dollars>`; a seat with none has no limit.';
+  for (const seat of [codexSeat, { ...codexSeat, agent: 'claude-code' }]) {
+    const cost = await start(seat, 'works', ['--max-cost=5']);
+    assert.equal(cost.status, 2, seat.agent);
+    assert.equal(cost.err, words, seat.agent);
+    assert.equal(cost.out, '', 'it did not start');
+  }
+  assert.equal(`cockpit-supervisor: ${NO_MAX_COST}`, words);
+
+  const help = await start(codexSeat, 'works', ['--help']);
+  assert.equal(help.status, 0);
+  assert.match(help.out, /--idle-minutes=240/);
+  assert.doesNotMatch(help.out, /max-cost/);
 });
 
 test('a Claude Code seat still needs claude, and a codex on the machine does not stand in for it', async (t) => {

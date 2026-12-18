@@ -206,11 +206,11 @@ final class SeatAgentTest extends CockpitTestCase {
    */
   public function testCodexSessionsPageSaysWhatHoldsForIt(): void {
     ['project' => $project, 'seat' => $seat, 'desk' => $desk] = $this->scene();
-    $this->cockpit->queue->setLimits($this->cockpit->projects->entity($project), ['run_budget_usd' => 3.0], new Operator());
+    $this->cockpit->seats->setSessionBudget($seat->name, 3.0, new Operator());
     $given = $this->cockpit->queue->next($seat, ['session' => ['cwd' => '/work/site', 'permission_mode' => 'auto']]);
     $id = self::whole(self::dig($given, 'session', 'id'));
     self::assertSame(['codex', NULL], self::pick(self::dig($given, 'session'), 'agent', 'budget_usd'), 'no limit in dollars holds for it');
-    self::assertSame(3.0, self::dig($given, 'run_budget_usd'));
+    self::assertSame(3.0, self::dig($given, 'session_budget_usd'));
     self::assertSame('codex', self::dig($this->tool($desk, 'session_get', ['session' => $id]), 'agent'));
 
     // What it costs is not known, and nothing the supervisor says counts it.
@@ -269,7 +269,7 @@ final class SeatAgentTest extends CockpitTestCase {
    */
   public function testClaudeCodeSessionsPageSaysNoneOfIt(): void {
     ['project' => $project, 'seat' => $seat] = $this->scene(Seat::CLAUDE_CODE);
-    $this->cockpit->queue->setLimits($this->cockpit->projects->entity($project), ['run_budget_usd' => 3.0], new Operator());
+    $this->cockpit->seats->setSessionBudget($seat->name, 3.0, new Operator());
     $given = $this->cockpit->queue->next($seat, ['session' => ['cwd' => '/work/site']]);
     $id = self::whole(self::dig($given, 'session', 'id'));
     self::assertSame(['claude-code', 3.0], self::pick(self::dig($given, 'session'), 'agent', 'budget_usd'));

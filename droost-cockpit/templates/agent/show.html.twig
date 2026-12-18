@@ -76,7 +76,8 @@
         <div class="card__header"><div class="card__title">About it</div></div>
         <div class="card__body stack">
           <dl class="meta">
-            {% if seat.role == 'agent' %}<div class="meta__row"><dt>Its supervisor starts</dt><dd id="seat-agent">{{ ui.agent(seat.agent) }}</dd></div>{% endif %}
+            {% if seat.role == 'agent' %}<div class="meta__row"><dt>Its supervisor starts</dt><dd id="seat-agent">{{ ui.agent(seat.agent) }}</dd></div>
+            <div class="meta__row"><dt>One session may cost</dt><dd id="seat-limit">{% if seat.sessionBudgetUsd is null %}no limit{% else %}${{ seat.sessionBudgetUsd|number_format(2) }}{% if seat.agent == 'codex' %} <span class="muted">which cannot hold: Codex reports tokens, not dollars</span>{% endif %}{% endif %}</dd></div>{% endif %}
             <div class="meta__row"><dt>Made</dt><dd>{{ seat.createdAt|ago }}</dd></div>
             <div class="meta__row"><dt>Last seen</dt><dd title="{{ seat.lastSeenAt|when }}">{{ seat.lastSeenAt ? seat.lastSeenAt|ago : 'never' }}</dd></div>
             {% if seat.state %}<div class="meta__row"><dt>Says it is</dt><dd>{{ seat.state }}{% if seat.stateNote %}: {{ seat.stateNote }}{% endif %} <span class="muted">({{ seat.stateAt|ago }})</span></dd></div>{% endif %}
@@ -92,6 +93,13 @@
               <button class="btn btn--small" type="submit">Change</button>
             </form>
             <p class="field__help">The supervisor reads it when it is given a ticket, so a change holds from the next one. It waits while the seat has a session open or a ticket in progress.</p>
+            <form class="form form--inline" method="post" action="{{ path('cockpit_agent_limit', {name: seat.name}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('seat-limit') }}">
+              <label for="session_budget_usd">One session may cost (US dollars)</label>
+              <input class="input" id="session_budget_usd" name="session_budget_usd" inputmode="decimal" value="{{ seat.sessionBudgetUsd }}" placeholder="no limit">
+              <button class="btn btn--small" type="submit">Save limit</button>
+            </form>
+            <p class="field__help">A session that has cost this much is paused for a person to decide, never ended; handed back, it may cost the same again. Empty is no limit, and a session is then never paused for its cost. A change holds from the seat's next session.</p>
           {% endif %}
         </div>
       </div>

@@ -383,9 +383,9 @@ test('a Codex session\'s journal is the small model call with claude on the mach
   assert.deepEqual(fallback.map((e) => [e.kind, e.plain]), [['problem', 'Running the tests.']], 'the agent\'s own words, and a failure is a problem');
 });
 
-test('a Codex session sends no cost, says its tokens, and says once that the project\'s limit on one session\'s cost does not hold', async () => {
+test('a Codex session sends no cost, says its tokens, and says once that the seat\'s limit on one session\'s cost does not hold', async () => {
   const cockpit = new FakeCockpit();
-  const { supervised } = codexSession(cockpit, 'talk', { projectBudgetUsd: 3, maxCostUsd: 3 });
+  const { supervised } = codexSession(cockpit, 'talk', { seatBudgetUsd: 3, maxCostUsd: 3 });
   const steer = setInterval(() => {
     const ended = cockpit.events().filter((e) => e.summary.startsWith('a turn ended')).length;
     if (ended === 1 && !cockpit.toCommand.length) cockpit.toCommand.push({ id: 1, type: 'message', text: 'Go on.' });
@@ -397,7 +397,7 @@ test('a Codex session sends no cost, says its tokens, and says once that the pro
 
   assert.ok(cockpit.syncs.every((s) => !('cost_usd' in s)), 'no cost in dollars is sent');
   const lines = cockpit.lines();
-  assert.equal(lines.filter((l) => l.includes('limit of $3.00 on one session\'s cost does not hold for a Codex session')).length, 1, lines.join('\n'));
+  assert.equal(lines.filter((l) => l === 'result: the seat\'s limit of $3.00 on one session\'s cost does not hold for a Codex session: Codex reports tokens, not dollars, so its cost is not known').length, 1, lines.join('\n'));
   assert.ok(lines.includes('result: a turn ended (completed); 1,200 tokens used so far'));
   assert.ok(lines.includes('result: a turn ended (completed); 2,400 tokens used so far'));
   assert.ok(!cockpit.syncs.some((s) => s.status === 'paused'), 'no limit in dollars pauses it');

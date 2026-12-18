@@ -705,7 +705,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['seat_list'] = [
       'title' => 'List seats',
-      'description' => 'The seats: each agent and desktop app that talks to the cockpit, its role, its project, when it was last seen and the tickets it holds.',
+      'description' => 'The seats: each agent and desktop app that talks to the cockpit, its role, its project, when it was last seen and the tickets it holds; and for an agent\'s seat which agent its supervisor starts and what one session may cost in US dollars (session_budget_usd; null is no limit).',
       'properties' => ['project' => $project],
       'required' => [],
       'reads' => TRUE,
@@ -952,7 +952,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['queue_get'] = [
       'title' => 'Read the queue',
-      'description' => 'A project\'s queue: in one line what starts next and why, or why nothing does; its limits (held, how many at once, what a day and one session may cost) and what today has cost; who is at work; and the ready tickets in order, each with whether it may start and what it is missing. When the cockpit\'s limits over all projects keep anything from starting, the one line says so. Read this to answer "what is running, what is next, why is nothing happening".',
+      'description' => 'A project\'s queue: in one line what starts next and why, or why nothing does; its limits (held, how many at once, what a day may cost) and what today has cost; who is at work; and the ready tickets in order, each with whether it may start and what it is missing. When the cockpit\'s limits over all projects keep anything from starting, the one line says so. Read this to answer "what is running, what is next, why is nothing happening".',
       'properties' => ['project' => $project],
       'required' => [],
       'reads' => TRUE,
@@ -979,13 +979,12 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['queue_limits'] = [
       'title' => 'Hold the queue, set its limits or what agents are first told',
-      'description' => 'On the person\'s word: holds the queue (nothing new starts; what is being worked goes on) or releases it, and sets how many tickets agents work at once (0: one each agent, no other limit), what a day\'s sessions may cost and what one session may cost, in US dollars (0 or null: no limit). A session that reaches its limit is paused for the person, never ended.',
+      'description' => 'On the person\'s word: holds the queue (nothing new starts; what is being worked goes on) or releases it, and sets how many tickets agents work at once (0: one each agent, no other limit), and what a day\'s sessions may cost, in US dollars (0 or null: no limit). What one session may cost is not set here: it is a setting of the agent\'s seat (seat_list shows it), which an admin sets on the seat\'s page or with `cockpit seat:limit`.',
       'properties' => [
         'project' => $project,
         'held' => ['type' => 'boolean'],
         'at_once' => ['type' => 'integer'],
         'day_budget_usd' => ['type' => ['number', 'null']],
-        'run_budget_usd' => ['type' => ['number', 'null']],
         'first_prompt' => [
           'type' => ['string', 'null'],
           'description' => 'What an agent is first told when the queue gives it a ticket. {ticket}, {title} and {body} are filled in from the ticket, and {ticket} has to be in it. Empty or null for the cockpit\'s own words. queue_get shows the words in use.',
@@ -1005,10 +1004,8 @@ final class CoreTools implements ToolProviderInterface {
         if ($a->has('at_once')) {
           $changes['at_once'] = $a->int('at_once');
         }
-        foreach (['day_budget_usd', 'run_budget_usd'] as $name) {
-          if ($a->has($name)) {
-            $changes[$name] = $a->optionalNumber($name);
-          }
+        if ($a->has('day_budget_usd')) {
+          $changes['day_budget_usd'] = $a->optionalNumber('day_budget_usd');
         }
         return $c->queue->setLimits($c->projects->entity($pid($a, $s)), $changes, $s);
       },

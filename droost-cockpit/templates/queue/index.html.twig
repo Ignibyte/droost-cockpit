@@ -112,11 +112,6 @@
               <input class="input" id="day_budget_usd" name="day_budget_usd" inputmode="decimal" value="{{ limits.day_budget_usd }}" placeholder="no limit">
               <div class="field__help">When today's sessions have cost this much, nothing new starts until tomorrow. What is being worked goes on.</div>
             </div>
-            <div class="field">
-              <label class="field__label" for="run_budget_usd">One session may cost (US dollars)</label>
-              <input class="input" id="run_budget_usd" name="run_budget_usd" inputmode="decimal" value="{{ limits.run_budget_usd }}" placeholder="no limit">
-              <div class="field__help">A session that reaches it is paused for you to decide, never ended.</div>
-            </div>
             <div class="form__actions"><button class="btn btn--primary" type="submit">Save limits</button></div>
             {% if limits.changed_by %}<p class="field__help">Last changed by {{ limits.changed_by }}, {{ project.queueChangedAt|ago }}.</p>{% endif %}
             {% set over_all = look.over_all %}

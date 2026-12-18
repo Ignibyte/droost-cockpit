@@ -22,12 +22,18 @@ click, and nothing an agent says is taken for the person's word.
 ### GET /seat
 
 Whose token this is: `{"seat": {"name": "site-agent", "role": "agent",
-"project": "site", "agent": "codex"}}`. `agent` is which agent the seat's
+"project": "site", "agent": "codex", "session_budget_usd": null}}`. `agent` is which agent the seat's
 supervisor starts, `claude-code` or `codex`; a seat nobody chose one for
 says `claude-code`. An admin chooses it as the seat is made and changes it
 on the seat's page, while the seat has no session open and no ticket in
 progress; no seat and no MCP tool sets it. A supervisor reads it as it
 starts, to know which command it needs.
+
+`session_budget_usd` is what one session of the seat may cost in US
+dollars, and `null`, which is no limit, until a person sets it: an admin on
+the seat's page, or the operator with `cockpit seat:limit <seat>
+<dollars|none>`. No seat and no MCP tool sets it. The supervisor reads it
+from the queue's answer, below, with each ticket.
 
 ## The queue
 
@@ -52,7 +58,7 @@ together. Answers `200`:
 {"ticket": {"id": "TICKET-12", "title": "Add a news listing", …},
  "why": "",
  "session": {"id": 7, "status": "starting", …},
- "run_budget_usd": 5.0,
+ "session_budget_usd": 5.0,
  "first_prompt": "Work on ticket TICKET-12: Add a news listing\n\n…",
  "agent": "claude-code"}
 ```
@@ -69,7 +75,7 @@ uses its own words instead.
 
 or, when there is nothing to start, `{"ticket": null, "why": "the queue is
 held by Chad: nothing starts until it is released.", "session": null,
-"run_budget_usd": null, "first_prompt": null, "agent": "claude-code"}`. `why` is one line a person can read; the supervisor
+"session_budget_usd": null, "first_prompt": null, "agent": "claude-code"}`. `why` is one line a person can read; the supervisor
 prints it and reports it as the seat's state.
 
 The ticket given is the first **ready** one, in the queue's order, that the
@@ -91,11 +97,26 @@ seat's from then on. No ticket is given when:
   ticket it waits on is not done, or an agent took it before and let go of it
   without a run and no manager has looked since.
 
-`run_budget_usd` is what the project lets one session cost. The supervisor
-pauses a session that reaches it (or its own `--max-cost`, whichever is
-less) for a person to decide; handing it back gives it the same amount again.
-It does not hold for a Codex session, whose cost is not known in dollars: the
-supervisor says so once in the session's events.
+`session_budget_usd` is what the seat's setting lets one session cost, as
+in `GET /seat`, and the session is opened with it as its `budget_usd`. The
+supervisor pauses a session that has cost that much for a person to decide
+("the work has cost $2.40, over the $2.00 it was given: paused for a person
+to decide"); handing it back gives it the same amount again. When it is
+`null` there is no limit, and the supervisor never pauses a session for its
+cost. It does not hold for a Codex session, whose cost is not known in
+dollars: the supervisor says so once in the session's events ("the seat's
+limit of $3.00 on one session's cost does not hold for a Codex session:
+Codex reports tokens, not dollars, so its cost is not known"), and the
+session's `budget_usd` is `null`.
+
+Nothing else limits one session's cost. `run_budget_usd`, the project's
+limit on one session's cost, is gone from this answer, from `queue_get` and
+from the Queue page, and `queue_limits` given it is refused with where the
+limit is set now. The supervisor has no limit of its own either: it
+refuses to start when it is given `--max-cost`, and says the same. A
+supervisor from before this, which reads `run_budget_usd`, finds none and
+holds a session to no limit: the supervisor and the cockpit are one
+version.
 
 The reasons are looked at in that order, and `why` is the first that holds:
 the seat's own, then the project's, then the cockpit's over all projects. An
@@ -393,7 +414,7 @@ These are its own business, and the cockpit only sees their results:
   agent's own words instead.
 - **A Codex seat.** It needs `codex` on the PATH, signed in: `codex
   --version` has to succeed, or it refuses to start, and it refuses
-  `--mode=acceptEdits` and `--max-cost` there. It spawns `codex app-server`
+  `--mode=acceptEdits` there. It spawns `codex app-server`
   in the folder the session works in and starts a thread with
   `sandbox: "workspace-write"` and `approvalsReviewer: "user"`, whatever the
   person's Codex config says, the cockpit's `auto` as `approvalPolicy:

@@ -1382,6 +1382,52 @@ is made to fail.
   A tool that a line of the environment turned off (`COCKPIT_RESEARCH=0`)
   is said to be off, and is not a failure.
 
+**What one session may cost is the seat's (2026-12-18, TICKET-75).** The
+owner's words: "we shouldnt concern ourselves with amount of tokens a run
+can use. But we should leave that as an agent settings". There were two
+limits on one session's cost, the project's (`run_budget_usd`, on the Queue
+page) and the supervisor's own `--max-cost`, and the smaller held. Now
+there is one, a setting of the agent's seat, empty until a person sets it,
+and empty is no limit.
+
+- *On the seat, because the cost follows the agent.* What a session may
+  spend depends on which agent does the work and who pays for it, not on
+  the project the ticket is in. The seat already says which agent its
+  supervisor starts, and the limit is set beside that, by the same people:
+  an admin on the seat's page, the operator with `cockpit seat:limit`. No
+  tool sets it, for the reason no tool chooses a seat's agent (*What an
+  admin alone does is a command's*, above).
+- *Both of the others are removed, not kept beside it.* The ticket asks
+  that a session of a seat with no limit is never paused for its cost.
+  Either of the two kept, whether it overruled the seat's setting or was
+  overruled by it, would pause such a session, and three places to look
+  for one number is how two of them come to disagree.
+- *Refused, not ignored.* A supervisor given `--max-cost` does not start,
+  and `queue_limits` given `run_budget_usd` sets nothing; each says where
+  the limit is set now. Taking the value and doing nothing with it would
+  leave someone believing a limit holds.
+- *Nothing is carried over.* The migration drops the project's column and
+  gives no seat its project's value: the setting is empty until a person
+  sets it, and a limit nobody chose for that seat is what the owner asked
+  to be rid of.
+- *The queue still carries it.* The supervisor learns the limit from the
+  queue's answer (`session_budget_usd`), read as the session is opened,
+  as it learned the project's. So a change holds from the seat's next
+  session without the supervisor being restarted, an open session keeps
+  what it was opened with, and setting it does not wait on the seat being
+  idle, as changing its agent does.
+- *A Codex seat keeps a limit that cannot hold, and says so.* Refusing to
+  set one would make the setting depend on the seat's agent, which an
+  admin can change the next minute. It is kept, and the seat's page, the
+  command and the session's events each say it does not hold.
+- *Turned down:* a limit in tokens (the owner's words are that the
+  cockpit is not to concern itself with them); the limit as a field of
+  the supervisor's own configuration, which only the person at that
+  machine could read; a cockpit-wide default for new seats, which is a
+  limit nobody chose again.
+- What a day may cost, per project and over all projects, is untouched:
+  those stop new work from starting and pause nothing.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -1413,7 +1459,7 @@ What is different here, on purpose:
 | Answers and approvals from the command line; the web page may not reach an agent | Answers and approvals on a page, by a person signed in, from anywhere |
 | "Relay, don't decide" is an instruction to the model that relays | An agent's seat never answers, and the cockpit keeps whether a person signed in or their desktop app gave the answer: the rule is the code's |
 | A tool call's input is kept in the run's files | Only the one line that names a step leaves the agent's machine |
-| A run over its budget is something a person notices | `--max-cost` pauses the session for a person |
+| A run over its budget is something a person notices | A seat's limit on one session's cost, when someone set one, pauses the session for a person |
 
 ### The queue, readiness, a stuck session, answers on record
 
@@ -1427,7 +1473,9 @@ as the smallest thing that keeps a person in charge:
   ticket and opens its session in the same step, under a lock on the
   cockpit's one row of limits (on the project until 2026-12-15), so the
   limits hold when two ask at once. The limits are few: hold
-  the queue, how many at once, what a day and one session may cost. Why
+  the queue, how many at once and what a day may cost (and, until
+  2026-12-18, what one session may cost, which is the seat's now: *What one
+  session may cost is the seat's*, below). Why
   nothing starts is always a sentence a person can read.
 - **Readiness.** Two halves, because two parties can see different things.
   The cockpit checks the ticket (it says what is wanted, its spec is
@@ -1645,9 +1693,10 @@ signed in:
   included.
 - **Cost: tokens, said; nothing counted.** Codex reports tokens with each
   turn, not dollars. The supervisor sends no cost, says the tokens in each
-  turn's end line, refuses `--max-cost` in a Codex seat (a limit it cannot
-  keep) and says once in the session's events that a project's limit on one
-  session does not hold; the day's cost does not count the session, as it
+  turn's end line and says once in the session's events that the seat's
+  limit on one session does not hold (until 2026-12-18 it was the project's
+  limit, and `--max-cost` was refused in a Codex seat as a limit it cannot
+  keep; the flag is gone for every seat now); the day's cost does not count the session, as it
   does not count the runner's. Turned down for now: Codex's
   `estimatedUsageUsdMicros`, given only on some sign-ins and not seen
   (TICKET-53); giving a Codex seat no ticket in a project with a cost limit,

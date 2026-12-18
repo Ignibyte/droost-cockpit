@@ -41,6 +41,7 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_account' => '||credentials|',
     'cockpit_account_connection_end' => '||credentials|',
     'cockpit_agent_agent' => '|seat:agent||',
+    'cockpit_agent_limit' => '|seat:limit||',
     'cockpit_agent_new' => '|seat:add||',
     'cockpit_agent_remove' => '|seat:revoke||',
     'cockpit_agent_token' => '|seat:token||',

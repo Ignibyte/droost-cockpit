@@ -1,6 +1,6 @@
 ---
 title: A session's cost limit is a setting of the agent's seat, with no limit unless one is set
-status: ready
+status: review
 ticket_number: 75
 type: feature
 created: 2026-12-17

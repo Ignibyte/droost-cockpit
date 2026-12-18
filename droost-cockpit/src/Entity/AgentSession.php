@@ -174,7 +174,7 @@ class AgentSession {
   public int $watchFrom = 0;
 
   /**
-   * What the session may cost in US dollars, as the queue gave it; or NULL.
+   * What the session may cost in US dollars, as its seat said; or NULL.
    */
   #[ORM\Column(nullable: TRUE)]
   public ?float $budgetUsd = NULL;
