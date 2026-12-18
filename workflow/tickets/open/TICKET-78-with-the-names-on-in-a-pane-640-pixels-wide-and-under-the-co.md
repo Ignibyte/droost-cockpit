@@ -1,6 +1,6 @@
 ---
 title: With the names on in a pane 640 pixels wide and under, the cockpit's row of names has 55 pixels between its arrows
-status: backlog
+status: ready
 ticket_number: 78
 type: feature
 created: 2026-12-18
@@ -11,6 +11,8 @@ created: 2026-12-18
 ## Summary
 
 Found while building TICKET-77 and not fixed there. With the links' names turned on, in a pane 640 pixels wide and under and with a mouse, the cockpit's row of names stays beside the brand and the tools, and the two arrows TICKET-77 added stand at its ends. At 375 pixels that leaves the row 55 pixels: one name, or part of one, is seen at a time. Before the arrows it had 107 pixels, which was already little. On a screen with no hover the arrows are not drawn and the row is as it was.
+
+Made ready on 2026-12-17 on the owner's word: "i would like to finish off the remaining cockpit tickets".
 
 ## Why
 
