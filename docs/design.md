@@ -292,6 +292,25 @@ longer holds; the rest of them does.
   a label drawn by the script; a new icon for "<" (it is `chevron-right`,
   turned round).
 
+**The Tickets page opens on the list** (2026-12-17, TICKET-79). The owner:
+"lets default tickets to the list format btw." The address that names no
+view was the board; it is the list, so the bar's Tickets link, the crumbs
+and the redirect after a ticket is removed all land on the list.
+
+- *The board has an address of its own*, `?view=board`, which its tab
+  leads to. `?view=list` is still the list, so a link or a bookmark that
+  names it is right as it was, and the links to a state's tickets on the
+  Dashboard and on a project's page still say it. A view the page does not
+  have is the list.
+- *No view is remembered.* The address alone decides, so a view named in
+  it always wins over the default, and a link sent to someone opens what
+  the sender saw. The filter form carries the board's view along when it
+  is sent from the board.
+- *The list does not update itself*, as the board does. That was so
+  before; it is now true of the page a person lands on first.
+- Turned down: a preference or a local storage key for the last view
+  (nothing asked for it, and it would make one address two pages).
+
 **A third log, for people** (2026-12-14). A password changed on a page had
 to be logged, and neither log could hold it: a ticket-log row must have a
 ticket, and a run event is a run's. So `person_log` is a table of its own

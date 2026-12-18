@@ -7,13 +7,13 @@
 {% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_ticket_new', {project: project.slug}) }}">{{ icons.icon('plus') }} New ticket</a>{% endblock %}
 {% block tabs %}
   <nav class="tabs" aria-label="Sections">
-    <a class="tabs__tab{{ view == 'board' ? ' is-active' }}" href="{{ path('cockpit_tickets', {project: project.slug, q: q, assignee: assignee}) }}">Board</a>
+    <a class="tabs__tab{{ view == 'board' ? ' is-active' }}" href="{{ path('cockpit_tickets', {project: project.slug, view: 'board', q: q, assignee: assignee}) }}">Board</a>
     <a class="tabs__tab{{ view == 'list' ? ' is-active' }}" href="{{ path('cockpit_tickets', {project: project.slug, view: 'list', q: q, assignee: assignee}) }}">List</a>
   </nav>
 {% endblock %}
 {% block body %}
   <form class="form form--inline" method="get" action="{{ path('cockpit_tickets', {project: project.slug}) }}">
-    {% if view == 'list' %}<input type="hidden" name="view" value="list">{% endif %}
+    {% if view == 'board' %}<input type="hidden" name="view" value="board">{% endif %}
     <label class="visually-hidden" for="q">Search</label>
     <input class="input" id="q" name="q" value="{{ q }}" placeholder="Search tickets">
     <label class="visually-hidden" for="assignee">Held by</label>
