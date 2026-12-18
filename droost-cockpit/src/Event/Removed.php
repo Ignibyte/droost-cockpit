@@ -8,11 +8,12 @@ use Droost\Cockpit\Domain\ActorInterface;
 use Droost\Cockpit\Entity\Removal;
 
 /**
- * A person removed a ticket, spec, scratchpad, to-do, seat or project.
+ * A person removed something.
  *
- * `removal` is the line in the removals log: its `kind`, its `name`, its
- * `title`, the `projectSlug` it was in, and the `reason`. Sent once the
- * removal is kept, and never for one that was refused.
+ * A ticket, a spec, a scratchpad, a piece of research, a to-do, a seat or a
+ * project. `removal` is the line in the removals log: its `kind`, its
+ * `name`, its `title`, the `projectSlug` it was in, and the `reason`. Sent
+ * once the removal is kept, and never for one that was refused.
  */
 final class Removed {
 

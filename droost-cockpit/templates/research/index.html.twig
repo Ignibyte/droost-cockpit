@@ -1,0 +1,29 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Research{% endblock %}
+{% block subtitle %}What was found when someone asked to look into something: the question, the sources, what is verified and what is only inferred. Those of your projects and of every project, the newest first.{% endblock %}
+{% block crumbs %}<span>Research</span>{% endblock %}
+{% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_research_new') }}">{{ icons.icon('plus') }} New</a>{% endblock %}
+{% block body %}
+  <div class="card card--flush" id="research">
+    {% if pieces %}
+      <table class="table">
+        <thead><tr><th>Research</th><th>About</th><th>By</th><th class="table__num">Written</th><th class="table__num">Rewritten</th></tr></thead>
+        <tbody>
+        {% for piece in pieces %}
+          <tr>
+            <td><a href="{{ path('cockpit_research_show', {id: piece.id}) }}">{{ piece.title }}</a><div class="muted">{{ piece.question|length > 240 ? piece.question|slice(0, 240) ~ '…' : piece.question }}</div>{% if piece.age %}<div class="muted">Data: {{ piece.age }}</div>{% endif %}</td>
+            <td>{{ piece.project ?? 'every project' }}</td>
+            <td>{{ piece.author }}</td>
+            <td class="table__num muted nowrap">{{ piece.created_at|ago }}</td>
+            <td class="table__num muted nowrap">{% if piece.revision > 1 %}{{ piece.updated_at|ago }} by {{ piece.updated_by }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="card__body">{{ ui.empty('No research yet.', 'A seat writes a piece with research_write when it is asked to look into something, or you write one here.') }}</div>
+    {% endif %}
+  </div>
+{% endblock %}

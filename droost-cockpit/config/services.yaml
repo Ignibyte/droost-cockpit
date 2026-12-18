@@ -7,6 +7,7 @@ parameters:
     env(COCKPIT_CONNECTOR_HOSTS): 'claude.ai claude.com'
     env(COCKPIT_QUIET_MINUTES): '20'
     env(COCKPIT_LIVE_STREAMS): '4'
+    env(COCKPIT_RESEARCH): '1'
     # A project's checkout, when the cockpit can read one; '' for none.
     cockpit.project_dir: '%env(COCKPIT_PROJECT_DIR)%'
     # How long the pages' stream is held before the browser opens it again,
@@ -37,6 +38,9 @@ services:
             int $liveStreams: '%env(int:COCKPIT_LIVE_STREAMS)%'
             int $liveHold: '%cockpit.live_hold%'
             float $liveWait: '%cockpit.live_wait%'
+            # Research: its pages, its link in the bar and its tools. Off (0),
+            # the cockpit has none of them, and what was written is kept.
+            bool $researchOn: '%env(bool:COCKPIT_RESEARCH)%'
 
     Droost\Cockpit\:
         resource: '../src/'

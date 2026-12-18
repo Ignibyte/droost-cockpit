@@ -203,6 +203,8 @@ final class McpTest extends CockpitTestCase {
       'queue_get',
       'record_list',
       'request_list',
+      'research_get',
+      'research_list',
       'run_get',
       'run_list',
       'scratchpad_get',

@@ -544,8 +544,8 @@ final class TodoTest extends CockpitTestCase {
 
     $crawler = $this->browser->request('GET', '/');
     $links = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn ($label): string => $label->text());
-    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'To-do'], array_slice($links, 0, 6));
-    self::assertSame('/todo', $crawler->filter('.topbar .nav__link')->eq(5)->attr('href'));
+    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Scratchpad', 'Research', 'To-do'], array_slice($links, 0, 7));
+    self::assertSame('/todo', $crawler->filter('.topbar .nav__link')->eq(6)->attr('href'));
     self::assertSame(['Dashboard'], $crawler->filter('.masthead [aria-current="page"]')->each(static fn ($link): string => trim($link->text())));
     foreach (['/todo', '/todo?all=1', '/todo/new', '/todo/1/edit', '/todo/1/remove'] as $path) {
       $crawler = $this->browser->request('GET', $path);

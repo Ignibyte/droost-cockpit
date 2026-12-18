@@ -817,6 +817,74 @@ extension, with nothing in it that belongs to one company or one tracker.
   the cockpit does not have; a preview drawn by the server as the person
   types, which is a request for every pause in typing; writing an editor.
 
+**Research beside the Scratchpad, in parts that are always there**
+(2026-12-17, TICKET-72). The owner: "We should have a research area. This
+is similar to scratchpad but needs to be when asked to research". A
+scratchpad holds anything, so a reader cannot tell a finding from a note,
+nor what in it was checked. A piece of research is read later, by someone
+who decides something on it, and they need the question, where the answer
+came from, how sure it is and how old it is, in the same place every time.
+
+- *Built as a scratchpad is, and not as a kind of scratchpad.* One table,
+  `research`, one entity, `ResearchPiece`, and one service,
+  `Domain\Research`, with the scratchpad's rules word for word where they
+  apply: for one project or for every project, reached by whoever may use
+  its project and answered to anyone else as one that is not there, who
+  wrote it and who last did, a `revision` that a rewrite must name, lengths
+  refused and not cut, removed by a person from a page that asks once
+  more, with a line of kind `research` in the Removed log, and by no tool.
+  Turned down: a `kind` column on `scratchpads`. Every reader of that
+  table would have to leave research out, the Scratchpad's "current" one
+  could become a piece of research, and turning research off would mean
+  hiding rows of a table that is on.
+- *The parts are columns.* The question, the sources, what is verified,
+  what is only inferred, how old the data is, the decisions left open and
+  the findings are each a column, and the page draws all seven headings in
+  one order from `Research::PARTS`. An empty part keeps its heading and a
+  line that begins "Missing." and says what is not there; a tool's answer
+  names the empty ones in `missing`. Turned down: one Markdown text whose
+  headings the page looks for. A heading spelt another way would read as a
+  missing part, and a seat would be told to format a document where it can
+  be asked for a field. A title and the question are needed, since a piece
+  with no question is a scratchpad; every other part may be empty, because
+  research with no source written down is better kept and marked than
+  refused and lost.
+- *Verified and inferred are two parts, not a mark on each line.* What
+  the reader needs first is which of the two a claim is, and two parts say
+  it without a notation a seat has to keep to.
+- *No current piece.* The Scratchpad's link opens the newest one, since a
+  scratchpad says where work stands now. Research is looked up: the link
+  opens the list, newest written first, each with its question and how old
+  its data is, and `research_get` needs an id.
+- *A rewrite changes the parts it names.* `scratchpad_rewrite` takes the
+  whole text. A piece has eight parts, and a seat that corrects one should
+  not send, and risk changing, the other seven: a part left out stays as
+  it was. The revision is the piece's, not a part's, so a rewrite of one
+  part is still refused when another part changed since it was read.
+- *The Scratchpad's editor, on the findings alone.* The form loads the
+  same files and the same script, `public/scratchpad-editor.js`, which
+  takes the one box that carries its attribute. The other parts are plain
+  boxes of Markdown: they are short, and seven editors on one form is a
+  page nobody can scroll. Nothing was added under `public/`.
+- *Turned off by a lever in the environment.* The ticket asks for a
+  module that can be on or off. The cockpit has no modules: what it lets
+  be turned off is a line of its environment, as `COCKPIT_LIVE_STREAMS`
+  and `COCKPIT_PERSON_ONLY_ANSWERS` are, so Research got one,
+  `COCKPIT_RESEARCH`, on unless it is 0. Off, each of its pages answers
+  "not found", `CoreNav` yields no link and `Mcp\ResearchTools` yields no
+  tool, so a call to one is a call to a tool that is not there. The table,
+  its rows and the service are untouched, and an extension that asks for
+  `Domain\Research` still gets it. The tools are in a provider of their
+  own, beside `CoreTools`, so that the switch is one line in one place.
+  Turned down: a settings page and a switch for each person or project
+  (the cockpit has neither a settings table nor a page for one, and
+  TICKET-74 asks for modules a project turns on, which is where a switch
+  kept in the database belongs); leaving the migration out when it is off
+  (the schema would then depend on a setting).
+- Left out, as for a scratchpad: research in `knowledge_search`, an event
+  for one that was written, the text a part had before a rewrite. A piece
+  is not tied to a ticket.
+
 **A to-do list a seat writes and a person crosses off** (2026-12-16). An
 agent that finds something only a person can do (a decision, a sign-in, a
 call to make, a thing to look at on Thursday) had nowhere to leave it that

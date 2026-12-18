@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ piece.title }}{% endblock %}
+{% block subtitle %}by {{ piece.author }} {{ piece.createdAt|ago }}{% if piece.revision > 1 %} · rewritten by {{ piece.updatedBy }} {{ piece.updatedAt|ago }}, revision {{ piece.revision }}{% endif %} · about {{ piece.project ? piece.project.name : 'every project' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_research') }}">Research</a><span>{{ piece.id }}</span>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ path('cockpit_research_edit', {id: piece.id}) }}">{{ icons.icon('edit') }} Edit</a>
+  <a class="btn" href="{{ path('cockpit_research_new') }}">{{ icons.icon('plus') }} New</a>
+  <a class="btn btn--ghost" href="{{ path('cockpit_research') }}">All research</a>
+  <a class="btn btn--ghost btn--danger" href="{{ path('cockpit_research_remove', {id: piece.id}) }}">Remove…</a>
+{% endblock %}
+{# Every part has its heading, in one order, whether or not it was written:
+   a reader is told what is missing, and is not left to notice. #}
+{% set missing = {
+  sources: 'No source is written down, so nothing here says where this came from.',
+  verified: 'Nothing is written down as verified.',
+  inferred: 'Nothing is written down as only inferred.',
+  age: 'Nothing says how old the data is.',
+  decisions: 'No decision is written down as left open.',
+  body: 'No findings are written up.',
+} %}
+{% block body %}
+  <div class="stack" id="research">
+    {% for name, words in parts %}
+      <section class="card research__part" id="research-{{ name }}"{{ words|trim == '' ? ' data-missing' }}>
+        <div class="card__header"><h2 class="card__title">{{ headings[name] }}</h2></div>
+        {% if words|trim == '' %}
+          <div class="card__body"><p class="muted">Missing. {{ missing[name] ?? '' }}</p></div>
+        {% elseif name == 'question' %}
+          <div class="card__body"><p>{{ words|nl2br }}</p></div>
+        {% elseif name == 'age' %}
+          <div class="card__body"><p>{{ words }}</p></div>
+        {% else %}
+          <div class="card__body prose">{{ words|md }}</div>
+        {% endif %}
+      </section>
+    {% endfor %}
+  </div>
+{% endblock %}

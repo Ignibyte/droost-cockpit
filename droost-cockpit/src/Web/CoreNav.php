@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Web;
 
+use Droost\Cockpit\Domain\Research;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Project;
@@ -21,6 +22,7 @@ final class CoreNav implements NavProviderInterface {
     private readonly Sessions $sessions,
     private readonly Security $security,
     private readonly Workbench $workbench,
+    private readonly Research $research,
   ) {}
 
   /**
@@ -35,6 +37,10 @@ final class CoreNav implements NavProviderInterface {
     yield new NavItem('Agents', 'cockpit_agents', [], 'agents', '', 20, NULL, 'cockpit_agent');
     yield new NavItem('Activity', 'cockpit_activity', [], 'activity', '', 30);
     yield new NavItem('Scratchpad', 'cockpit_scratchpad', [], 'scratchpad', '', 40, NULL, 'cockpit_scratchpad');
+    if ($this->research->on()) {
+      // Turned off, Research has no page, so nobody is shown the link.
+      yield new NavItem('Research', 'cockpit_research', [], 'research', '', 45, NULL, 'cockpit_research');
+    }
     yield new NavItem('To-do', 'cockpit_todos', [], 'todo', '', 50, NULL, 'cockpit_todo');
     yield new NavItem('Vault', 'cockpit_vault', [], 'vault', '', 60, NULL, 'cockpit_vault');
     if ($project !== NULL) {
