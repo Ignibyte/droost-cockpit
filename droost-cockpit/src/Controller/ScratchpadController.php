@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Entity\Scratchpad;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -44,6 +45,7 @@ final class ScratchpadController extends WebController {
    * Writes a new scratchpad.
    */
   #[Route('/new', name: 'cockpit_scratchpad_new', methods: ['GET', 'POST'])]
+  #[Does(tool: 'scratchpad_write')]
   public function new(Request $request): Response {
     $values = [
       'project' => $this->workbench->project()->slug ?? '',
@@ -93,6 +95,7 @@ final class ScratchpadController extends WebController {
    * Rewrites a scratchpad, if it is as the person read it.
    */
   #[Route('/{id}/edit', name: 'cockpit_scratchpad_edit', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'scratchpad_rewrite')]
   public function edit(Request $request, int $id): Response {
     $pad = $this->pad($id);
     $values = [
@@ -131,6 +134,7 @@ final class ScratchpadController extends WebController {
    * Removes a scratchpad: a page that asks once more, and the form on it.
    */
   #[Route('/{id}/remove', name: 'cockpit_scratchpad_remove', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+  #[Does(except: 'removing')]
   public function remove(Request $request, int $id): Response {
     $pad = $this->pad($id);
     if ($request->isMethod('POST')) {

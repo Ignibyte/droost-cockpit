@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Domain\People;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -22,6 +23,7 @@ final class PeopleController extends WebController {
    * A person's own account: their password, and the apps they let in.
    */
   #[Route('/account', name: 'cockpit_account', methods: ['GET', 'POST'])]
+  #[Does(except: 'credentials')]
   public function account(Request $request): Response {
     $person = $this->person();
     if ($request->isMethod('POST')) {
@@ -46,6 +48,7 @@ final class PeopleController extends WebController {
    * Ends one of the person's connections; another's is not there.
    */
   #[Route('/account/connections/{id}/end', name: 'cockpit_account_connection_end', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(except: 'credentials')]
   public function endConnection(Request $request, int $id): Response {
     $this->fromOurForm($request, 'account');
     $this->found(fn () => $this->cockpit->connectors->end($id, $this->person()));
@@ -66,6 +69,7 @@ final class PeopleController extends WebController {
    * Gives a person a new password, and shows it this once.
    */
   #[Route('/people/{username}/password', name: 'cockpit_person_password', methods: ['POST'])]
+  #[Does(command: 'user:password')]
   #[IsGranted('ROLE_ADMIN')]
   public function password(Request $request, string $username): Response {
     $this->fromOurForm($request, 'people');

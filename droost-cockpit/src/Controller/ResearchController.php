@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Domain\Research;
 use Droost\Cockpit\Entity\ResearchPiece;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -42,6 +43,7 @@ final class ResearchController extends WebController {
    * Writes a new piece.
    */
   #[Route('/new', name: 'cockpit_research_new', methods: ['GET', 'POST'])]
+  #[Does(tool: 'research_write')]
   public function new(Request $request): Response {
     $this->on();
     $values = array_fill_keys(self::FIELDS, '');
@@ -90,6 +92,7 @@ final class ResearchController extends WebController {
    * Rewrites a piece, if it is as the person read it.
    */
   #[Route('/{id}/edit', name: 'cockpit_research_edit', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'research_rewrite')]
   public function edit(Request $request, int $id): Response {
     $piece = $this->piece($id);
     $values = ['title' => $piece->title] + Research::parts($piece);
@@ -124,6 +127,7 @@ final class ResearchController extends WebController {
    * Removes a piece: a page that asks once more, and the form on it.
    */
   #[Route('/{id}/remove', name: 'cockpit_research_remove', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+  #[Does(except: 'removing')]
   public function remove(Request $request, int $id): Response {
     $piece = $this->piece($id);
     if ($request->isMethod('POST')) {

@@ -423,11 +423,11 @@ is.
 |---|---|---|
 | Cockpit | `cockpit_check`\*, `cockpit_overview`, `seat_list` | `seat_report` |
 | Projects | `project_get`, `document_read` | `project_create`\*, `project_update`\* |
-| Tickets | `ticket_list`, `ticket_get`, `ticket_mine`, `ticket_diff` | `ticket_create`, `ticket_update`, `ticket_comment`, `ticket_claim`, `ticket_release`, `ticket_move`\*, `ticket_assign`\* |
+| Tickets | `ticket_list`, `ticket_get`, `ticket_mine`, `ticket_diff` | `ticket_create`, `ticket_update`, `ticket_comment`, `ticket_claim`, `ticket_release`, `ticket_move`\*, `ticket_assign`\*, `ticket_diff_read`\* |
 | Runs | `run_list`, `run_get` | |
 | Questions | `question_list` | `question_answer`\* |
 | Queue | `queue_get` | `queue_place`\*, `queue_limits`\* |
-| Sessions | `session_list`, `session_get`, `request_list` | `session_command`\*, `request_answer`\* |
+| Sessions | `session_list`, `session_get`, `request_list` | `session_command`\*, `request_answer`\*, `request_overrule`\* |
 | Answers on record | `record_list` | `record_save`\* |
 | Specs | `spec_list`, `spec_get` | `spec_save`, `spec_mark`\* |
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
@@ -562,6 +562,62 @@ skills; `ddev cockpit skills <folder>` copies them there. The cockpit does
 not write into a desktop app's folders itself. A prompt and its skill are
 one text, and a test keeps the files as the cockpit writes them.
 
+## Every action has a tool or a command
+
+The cockpit is driven by an agent on a person's behalf more than it is
+browsed, and the pages are where the person sees what was done. So
+whatever a person can do on a page, an agent can do through an MCP tool or
+a command, and a check fails when a page gets an action that nothing else
+does.
+
+Each controller method whose route changes something (it takes a method
+other than GET) says beside its route what does the same:
+`#[Does(tool: 'ticket_move')]`, `#[Does(command: 'seat:add')]`, an
+exception by its name, or the ticket it waits on. The check
+(`Droost\Cockpit\Web\Actions`) reads every route, an extension's with the
+cockpit's own, and fails for one that says nothing, for a tool, a command
+or an exception that is not there, and for an exception no action uses. It
+is run by the test suite (`ActionsTest`, which also holds the whole list
+as one table), and by `ddev cockpit actions`, which prints each action
+with what does the same and exits 1 when the check fails:
+
+```
+POST      /p/{project}/tickets/{key}/move              tool ticket_move; excepted: deciding
+POST      /agents/{name}/agent                         cockpit seat:agent
+GET|POST  /todo/{id}/remove                            excepted: removing
+```
+
+What an admin alone does on a page is done by a command, at the cockpit's
+own command line, and by no tool: making a seat (`seat:add`), giving one a
+new token (`seat:token`), choosing the agent its supervisor starts
+(`seat:agent`), removing one (`seat:revoke`), letting a person into a
+project and taking one out (`member:add`, `member:remove`), and giving a
+person a new password (`user:password`). A token and a password are shown
+once, where they are made, and never in a tool's answer. Two tools do what
+only a page did before: `request_overrule` says, on the person's word, that
+an answer from the record was wrong, and `ticket_diff_read` reads a
+ticket's diff from the cockpit's own checkout.
+
+The exceptions are one list, in the check, each with its reason:
+
+| Exception | What it covers | Why no tool does it |
+|---|---|---|
+| `vault` | everything on the Vault page | a person's vault is theirs alone: no tool, command or seat reads it, adds to it, opens an item or removes one |
+| `answering` | answering a question or an approval | the answer goes to the agent as the person's own. `request_answer` and `question_answer` record what the person said; deciding the answer for them is no tool's |
+| `deciding` | approving a spec, accepting a ticket as done | they are the person's decisions. `spec_mark` and `ticket_move` record their word; no seat decides for them |
+| `credentials` | signing in and out, a person's own password, letting an app in, ending its connection | they prove who a person is: a seat that could do them could become a person |
+| `removing` | removing a ticket, a spec, a scratchpad, a piece of research, a page, a to-do or a project | a person removes, from a page that asks once more; the rule refuses every actor that is not a person |
+| `browser` | turning to another project | it changes only what that person's browser has open; a tool names its project in each call |
+| `program` | `/mcp`, `/work-items/v1`, `/oauth/token` | not a page: a program calls it with a seat's token |
+
+One action waits on a decision and names its ticket in the check: the
+limits over all projects, which an admin sets on the Dashboard and which no
+tool and no command sets (TICKET-80).
+
+The check reads routes, not buttons. A GET that changes something would
+pass unseen unless it says so; the one there is, the one-time sign-in
+link, does. The cockpit's rule is that a GET changes nothing.
+
 ## droost and the cockpit
 
 droost/workflow's `droost_cockpit` provider is the client, and
@@ -689,7 +745,8 @@ An agent seat says which agent its supervisor starts: Claude Code, unless an
 admin chose Codex as the seat was made (on the Agents page, or `cockpit
 seat:add --agent=codex`) or on the seat's page. The change waits while the
 seat has a session open or a ticket in progress, and holds from the next
-ticket the supervisor is given. No MCP tool sets it.
+ticket the supervisor is given. No MCP tool sets it; `cockpit seat:agent
+<seat> <agent>` does, at the command line, held to the same rule.
 
 A supervisor in a Codex seat needs `codex` on the PATH, signed in (`codex
 login`): `codex --version` has to succeed, or it refuses to start and says

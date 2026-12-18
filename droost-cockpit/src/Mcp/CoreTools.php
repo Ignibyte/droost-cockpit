@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Mcp;
 
 use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\Checkout;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Tickets;
@@ -24,13 +25,20 @@ use Droost\Cockpit\Support\Time;
  * project, crossing a to-do off. An agent's seat is not shown those, and is
  * refused should it call one by name.
  *
+ * Whatever a page lets a person do, a tool here or a command does too, but
+ * for what stays a person's: Web\Actions is the check, and its list says
+ * what those are and why.
+ *
  * A tool that only reads says so (readOnlyHint), so a desktop app can let
  * it run without asking the person each time; the ones that write are the
  * ones it asks about.
  */
 final class CoreTools implements ToolProviderInterface {
 
-  public function __construct(private readonly Cockpit $cockpit) {}
+  public function __construct(
+    private readonly Cockpit $cockpit,
+    private readonly Checkout $checkout,
+  ) {}
 
   /**
    * Where these stand among the providers: first, so another may replace one.
@@ -56,6 +64,7 @@ final class CoreTools implements ToolProviderInterface {
    */
   private function catalog(): array {
     $c = $this->cockpit;
+    $checkout = $this->checkout;
     $project = [
       'type' => 'string',
       'description' => 'The project\'s slug. Leave it out when your seat is bound to one project, or the cockpit has only one.',
@@ -799,6 +808,32 @@ final class CoreTools implements ToolProviderInterface {
       },
     ];
 
+    $tools['ticket_diff_read'] = [
+      'title' => 'Read a ticket\'s diff from the checkout',
+      'description' => 'Reads the cockpit\'s own checkout of the project now, measured against a base, and keeps the result as the ticket\'s diff in place of the one it had: what the button on a ticket\'s Diff tab does. With HEAD it is the change not yet committed; with a branch, everything since that branch. Only a cockpit that runs beside its project has a checkout to read; one that stands alone is sent diffs by the project, and says so here. Answers the diff\'s numbers; read it with ticket_diff.',
+      'properties' => [
+        'project' => $project,
+        'ticket' => $ticket,
+        'base' => [
+          'type' => 'string',
+          'description' => 'What the change is measured from: a branch, a tag or a commit, e.g. main, v1.2, HEAD~3. Default HEAD.',
+        ],
+      ],
+      'required' => ['ticket'],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'run' => static function (Args $a, Seat $s) use ($c, $pid, $checkout): array {
+        $id = $pid($a, $s);
+        // The ticket is looked up first: an id the project lacks is refused
+        // before git is asked anything.
+        $key = self::key($c->tickets->get($id, $a->string('ticket')));
+        $base = trim($a->optionalString('base') ?? '');
+        $base = $base === '' ? 'HEAD' : $base;
+        $read = $checkout->diff($base);
+        return ['ticket' => $key, 'base' => $base, 'head' => $read['head']] + $c->tickets->putDiff($id, $key, $read['diff'], $base, $read['head'], $s);
+      },
+    ];
+
     $tools['seat_report'] = [
       'title' => 'Say what you are doing',
       'description' => 'Tells the cockpit what your seat is doing, so the person sees it on the agents page: idle, working (on what), waiting (for an answer), blocked (on what), stopping. Say so when it changes.',
@@ -893,6 +928,26 @@ final class CoreTools implements ToolProviderInterface {
         'decision' => $a->optionalString('decision') ?? '',
         'message' => $a->optionalString('message') ?? '',
       ], $s),
+    ];
+
+    $tools['request_overrule'] = [
+      'title' => 'Say an answer from the record was wrong',
+      'description' => 'Overrules, on the person\'s word, an answer a session\'s question was given from the record, or an answer on record a person was offered and gave: what the session\'s page does. Use it only when the person says that answer was wrong for that question, and give the right answer in THEIR words when they give one. An answer the record gave by itself comes off the record; one that was offered and taken stays on record for its own words and is counted as wrong for these. The agent is told, with the right answer when there is one. With record, the right answer goes on record for the question\'s words in its place (one question only, and never a question the workflow asks). A request that was answered by a person in their own words, or was overruled already, is refused.',
+      'properties' => [
+        'request' => ['type' => 'integer', 'description' => 'The request\'s id, from session_get.'],
+        'right' => [
+          'type' => 'string',
+          'description' => 'The right answer, as the person said it. Leave it out to only take the wrong one off the record.',
+        ],
+        'record' => [
+          'type' => 'boolean',
+          'description' => 'When the person says to keep the right answer: puts it on record for this question. Default false.',
+        ],
+      ],
+      'required' => ['request'],
+      'reads' => FALSE,
+      'manager' => TRUE,
+      'run' => static fn (Args $a, Seat $s): array => $c->sessions->overrule($a->int('request'), $a->optionalString('right') ?? '', $a->bool('record'), $s),
     ];
 
     $tools['queue_get'] = [

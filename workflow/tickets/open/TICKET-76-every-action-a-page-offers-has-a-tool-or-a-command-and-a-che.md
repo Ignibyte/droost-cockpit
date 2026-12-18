@@ -1,6 +1,6 @@
 ---
 title: Every action a page offers has a tool or a command, and a check fails when one does not
-status: ready
+status: review
 ticket_number: 76
 type: feature
 created: 2026-12-17

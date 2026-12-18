@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -29,6 +30,7 @@ final class AgentController extends WebController {
    * Makes a seat, and shows its token this once.
    */
   #[Route('/agents/new', name: 'cockpit_agent_new', methods: ['GET', 'POST'], priority: 10)]
+  #[Does(command: 'seat:add')]
   #[IsGranted('ROLE_ADMIN')]
   public function new(Request $request): Response {
     $values = [
@@ -65,6 +67,7 @@ final class AgentController extends WebController {
    * Changes which agent a seat's supervisor starts.
    */
   #[Route('/agents/{name}/agent', name: 'cockpit_agent_agent', methods: ['POST'])]
+  #[Does(command: 'seat:agent')]
   #[IsGranted('ROLE_ADMIN')]
   public function agent(Request $request, string $name): Response {
     $this->fromOurForm($request, 'seat-agent');
@@ -96,6 +99,7 @@ final class AgentController extends WebController {
    * Gives a seat a new token, and shows it this once.
    */
   #[Route('/agents/{name}/token', name: 'cockpit_agent_token', methods: ['POST'])]
+  #[Does(command: 'seat:token')]
   #[IsGranted('ROLE_ADMIN')]
   public function token(Request $request, string $name): Response {
     $this->fromOurForm($request, 'seat-act');
@@ -118,6 +122,7 @@ final class AgentController extends WebController {
    * Removes a seat: a page that asks once more, and the form on it.
    */
   #[Route('/agents/{name}/remove', name: 'cockpit_agent_remove', methods: ['GET', 'POST'])]
+  #[Does(command: 'seat:revoke')]
   #[IsGranted('ROLE_ADMIN')]
   public function remove(Request $request, string $name): Response {
     $seat = $this->seat($name);

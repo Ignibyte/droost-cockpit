@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Controller;
 use Doctrine\ORM\EntityManagerInterface;
 use Droost\Cockpit\Domain\LoginLinks;
 use Droost\Cockpit\Entity\User;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -43,6 +44,7 @@ final class SecurityController extends AbstractController {
    * The sign-in page. Symfony's firewall takes the form when it is sent.
    */
   #[Route('/login', name: 'cockpit_login', methods: ['GET', 'POST'])]
+  #[Does(except: 'credentials')]
   public function login(AuthenticationUtils $authentication, EntityManagerInterface $em): Response {
     if ($this->getUser() !== NULL) {
       return $this->redirectToRoute('cockpit_dashboard');
@@ -65,6 +67,7 @@ final class SecurityController extends AbstractController {
    * quarter of an hour passes before another is looked at, a good one's too.
    */
   #[Route('/login/once/{token}', name: 'cockpit_login_once', methods: ['GET'])]
+  #[Does(except: 'credentials')]
   public function once(
     #[\SensitiveParameter]
     string $token,
@@ -97,6 +100,7 @@ final class SecurityController extends AbstractController {
    * Signing out. The firewall answers this before it is reached.
    */
   #[Route('/logout', name: 'cockpit_logout', methods: ['POST', 'GET'])]
+  #[Does(except: 'credentials')]
   public function logout(): never {
     throw new \LogicException('The firewall signs a person out before this is reached.');
   }

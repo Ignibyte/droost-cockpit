@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Entity\Page;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -73,6 +74,7 @@ final class PageController extends WebController {
    * Removes a page: a page that asks once more, and the form on it.
    */
   #[Route('/{id}/remove', name: 'cockpit_page_remove', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+  #[Does(except: 'removing')]
   public function remove(Request $request, int $id): Response {
     $page = $this->page($id);
     if ($request->isMethod('POST')) {

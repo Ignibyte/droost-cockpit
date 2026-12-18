@@ -1325,6 +1325,63 @@ other is a false alarm. Both are now held by `BackTest`.
   the first finding is fixed, the second is marked as answered with the
   reason above.
 
+**Every action a page offers says what else does the same** (2026-12-18,
+TICKET-76). The owner: "everything in the control plane should be
+controlled by you". An action that exists only as a button is one an agent
+cannot take, and nobody notices the gap when a page is added. So the gap
+is made to fail.
+
+- *A declaration beside the route, not a guess from names.* Each
+  controller method whose route changes something carries `#[Does]`: a
+  tool, a command, an exception, or the ticket it waits on. `Web\Actions`
+  reads the router and the declarations. Turned down: matching route names
+  to tool names (`cockpit_ticket_move` to `ticket_move` works until the
+  first that does not, and a match proves nothing about what the tool
+  does); one map file apart from the controllers (a new route is written
+  in one file and forgotten in the other, and an extension cannot edit the
+  cockpit's map); reading the templates for forms (a form is drawn in more
+  than one place, and the route is the one thing each action has once).
+- *A route that takes more than GET is an action.* The check cannot see a
+  GET that acts. The rule that a GET changes nothing covers that, and the
+  one that does, the one-time sign-in link, declares itself.
+- *The Vault and the API are excepted by their controllers, whole.* The
+  Vault's code is not touched by anything that is not the Vault, a
+  declaration included, and a route added to it is the exception without
+  saying so: nothing of the Vault ever gets a tool. Nothing under
+  `Controller\Api` is a page.
+- *The exceptions are one list with reasons, and none may be unused.* The
+  ticket named three: the Vault, answering as the person, and approving a
+  plan or marking a ticket done. The owner's word for the run added what
+  the cockpit already held to: credentials and removing. Two more are not
+  a person's at all and had to be said so that nothing is skipped in
+  silence: `browser` (turning to another project keeps nothing) and
+  `program` (the API). An exception no action uses fails the check.
+- *A tool that records a person's word is named with its exception.*
+  `request_answer`, `question_answer`, `spec_mark` and `ticket_move` are
+  as they were. The action names the tool and `answering` or `deciding`:
+  the tool carries what the person said, and what stays theirs is said
+  beside it.
+- *What an admin alone does is a command's, not a tool's.* Making a seat,
+  its token, its agent, removing it, who is in a project and a person's
+  password each have a rule that takes an admin or the operator. A tool
+  would have to say which seats are an admin's, which is a decision about
+  what a seat is and not about this check. The commands were there but
+  for one, `seat:agent`, which is new; the rule it calls is unchanged.
+- *Two tools.* `request_overrule` and `ticket_diff_read` do what only a
+  page did, each a manager's and each through the rule the page calls
+  (`Sessions::overrule()`, `Checkout::diff()` and `Tickets::putDiff()`),
+  so each refuses what its page refuses.
+- *One action waits on a ticket.* The limits over all projects are "the
+  one no program lifts" (above). Giving them a tool or a command would
+  undo that, so the action names TICKET-80, where the owner decides, and a
+  test fails when that ticket is no longer open.
+- *The same check in three places.* A test runs it on the cockpit's
+  routes and holds the whole inventory as one table, so a declaration
+  that changes shows in review. `cockpit actions` runs it in any cockpit,
+  with its extensions' routes: the test suite does not load an extension.
+  A tool that a line of the environment turned off (`COCKPIT_RESEARCH=0`)
+  is said to be off, and is not a failure.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -1711,5 +1768,9 @@ queue.
    landing a worktree, a snapshot of the site's database as a ticket starts
    and files on a ticket are tickets of their own. The intake flow was not
    asked about.
+6a. **Whether a program may set the limits over all projects.** An admin
+   sets them on the Dashboard, and no tool and no command does, by the
+   decision of 2026-12-15. It is the one action of a page that nothing
+   else does and that is no exception: TICKET-80.
 7. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are
    untouched. The add-on refuses to install beside the old one.

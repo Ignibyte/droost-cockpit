@@ -8,6 +8,7 @@ use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Membership;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\User;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -34,6 +35,7 @@ final class ProjectController extends WebController {
    * Adds a project.
    */
   #[Route('/projects/add', name: 'cockpit_project_add', methods: ['POST'])]
+  #[Does(tool: 'project_create', command: 'project:add')]
   #[IsGranted('ROLE_ADMIN')]
   public function add(Request $request): Response {
     $this->fromOurForm($request, 'project');
@@ -55,6 +57,7 @@ final class ProjectController extends WebController {
    * nothing of whether there is such a project.
    */
   #[Route('/projects/{project}/remove', name: 'cockpit_project_remove', methods: ['GET', 'POST'])]
+  #[Does(except: 'removing')]
   #[IsGranted('ROLE_ADMIN')]
   public function remove(Request $request, string $project): Response {
     $in = $this->theirs($project);
@@ -115,6 +118,7 @@ final class ProjectController extends WebController {
    * Or goes back to the cockpit's own words.
    */
   #[Route('/p/{project}/first-prompt', name: 'cockpit_project_first_prompt', methods: ['POST'])]
+  #[Does(tool: 'queue_limits')]
   public function firstPrompt(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'project');
@@ -130,6 +134,7 @@ final class ProjectController extends WebController {
    * Lets a person into the project. An admin's.
    */
   #[Route('/p/{project}/members/add', name: 'cockpit_project_member_add', methods: ['POST'])]
+  #[Does(command: 'member:add')]
   public function memberAdd(Request $request, string $project): Response {
     // The project first: to whoever is not in it, it is not there. Then
     // the admin, which says nothing of a project.
@@ -148,6 +153,7 @@ final class ProjectController extends WebController {
    * Takes a person out of the project. An admin's.
    */
   #[Route('/p/{project}/members/remove', name: 'cockpit_project_member_remove', methods: ['POST'])]
+  #[Does(command: 'member:remove')]
   public function memberRemove(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->denyAccessUnlessGranted('ROLE_ADMIN');
@@ -164,6 +170,7 @@ final class ProjectController extends WebController {
    * Changes what a project says about itself.
    */
   #[Route('/p/{project}/edit', name: 'cockpit_project_edit', methods: ['POST'])]
+  #[Does(tool: 'project_update')]
   public function edit(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'project');

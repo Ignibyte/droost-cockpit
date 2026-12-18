@@ -9,6 +9,7 @@ use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Checkout;
 use Droost\Cockpit\Domain\Reading;
 use Droost\Cockpit\Domain\Tickets;
+use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\Request;
@@ -75,6 +76,7 @@ final class TicketController extends WebController {
    * Files a ticket.
    */
   #[Route('/new', name: 'cockpit_ticket_new', methods: ['GET', 'POST'], priority: 10)]
+  #[Does(tool: 'ticket_create')]
   public function new(Request $request, string $project): Response {
     $in = $this->project($project);
     $values = [
@@ -156,6 +158,7 @@ final class TicketController extends WebController {
    * Changes a ticket's words.
    */
   #[Route('/{key}/edit', name: 'cockpit_ticket_edit', methods: ['GET', 'POST'])]
+  #[Does(tool: 'ticket_update')]
   public function edit(Request $request, string $project, string $key): Response {
     $in = $this->project($project);
     $ticket = $this->found(fn () => $this->cockpit->tickets->entity($in->id, $key));
@@ -201,6 +204,7 @@ final class TicketController extends WebController {
    * Moves a ticket, on the person's word.
    */
   #[Route('/{key}/move', name: 'cockpit_ticket_move', methods: ['POST'])]
+  #[Does(tool: 'ticket_move', except: 'deciding')]
   public function move(Request $request, string $project, string $key): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'ticket-act');
@@ -216,6 +220,7 @@ final class TicketController extends WebController {
    * Hands a ticket to a seat, or takes it back.
    */
   #[Route('/{key}/assign', name: 'cockpit_ticket_assign', methods: ['POST'])]
+  #[Does(tool: 'ticket_assign')]
   public function assign(Request $request, string $project, string $key): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'ticket-act');
@@ -234,6 +239,7 @@ final class TicketController extends WebController {
    * Comments on a ticket.
    */
   #[Route('/{key}/comment', name: 'cockpit_ticket_comment', methods: ['POST'])]
+  #[Does(tool: 'ticket_comment')]
   public function comment(Request $request, string $project, string $key): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'ticket-act');
@@ -245,6 +251,7 @@ final class TicketController extends WebController {
    * Removes a ticket: a page that asks once more, and the form on it.
    */
   #[Route('/{key}/remove', name: 'cockpit_ticket_remove', methods: ['GET', 'POST'])]
+  #[Does(except: 'removing')]
   public function remove(Request $request, string $project, string $key): Response {
     $in = $this->project($project);
     $ticket = $this->found(fn () => $this->cockpit->tickets->entity($in->id, $key));
@@ -281,6 +288,7 @@ final class TicketController extends WebController {
    * Reads the ticket's diff from the project's checkout, now.
    */
   #[Route('/{key}/diff', name: 'cockpit_ticket_diff_read', methods: ['POST'])]
+  #[Does(tool: 'ticket_diff_read', command: 'ticket:diff')]
   public function readDiff(Request $request, string $project, string $key): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'ticket-act');

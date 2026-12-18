@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Entity\SessionEntry;
 use Droost\Cockpit\Entity\SessionRequest;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -37,6 +38,7 @@ final class SessionController extends WebController {
    * Answers a session's request, as the person signed in.
    */
   #[Route('/requests/{id}/answer', name: 'cockpit_request_answer', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'request_answer', except: 'answering')]
   public function answer(Request $request, int $id): Response {
     $asked = $this->found(fn () => $this->cockpit->sessions->requestEntity($id));
     $this->within($asked->session->project, sprintf('No request %d.', $id));
@@ -81,6 +83,7 @@ final class SessionController extends WebController {
    * Says the record's answer to a request, or an offered answer, was wrong.
    */
   #[Route('/requests/{id}/overrule', name: 'cockpit_request_overrule', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'request_overrule')]
   public function overrule(Request $request, int $id): Response {
     $asked = $this->found(fn () => $this->cockpit->sessions->requestEntity($id));
     $this->within($asked->session->project, sprintf('No request %d.', $id));
@@ -97,6 +100,7 @@ final class SessionController extends WebController {
    * Asks something of a session: a message, a pause, a stop and the rest.
    */
   #[Route('/sessions/{id}/command', name: 'cockpit_session_command', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'session_command')]
   public function command(Request $request, int $id): Response {
     $session = $this->found(fn () => $this->cockpit->sessions->entity($id));
     $this->within($session->project, sprintf('No session %d.', $id));

@@ -308,6 +308,56 @@ own also finds what was removed, which the services leave out: it asks for
 `removedAt IS NULL` on a ticket, a spec, a scratchpad, a piece of research, a page, a to-do and a project, and for `live = 1`
 on a seat.
 
+## Say what else does what a page does
+
+Whatever a person can do on a page of the cockpit, an agent can do through
+an MCP tool or a command, and a check keeps it so. An extension's pages
+are held to it as the cockpit's own are: the check reads the router, and a
+route in `extensions/` or in a bundle is in the router.
+
+A controller method whose route changes something (it takes a method other
+than GET and HEAD) says, beside its `#[Route]`, what does the same, with
+`Droost\Cockpit\Extension\Does`:
+
+```php
+use Droost\Cockpit\Extension\Does;
+
+#[Route('/p/{project}/release-calendar/freeze', name: 'release_freeze', methods: ['POST'])]
+#[Does(tool: 'release_freeze')]
+public function freeze(Request $request, string $project): Response {
+```
+
+| It says | When |
+|---|---|
+| `#[Does(tool: 'release_freeze')]` | an MCP tool does the same: one of the cockpit's, or one your `ToolProviderInterface` adds. Several: `tool: ['a', 'b']` |
+| `#[Does(command: 'release:freeze')]` | a command does, by the name typed after `cockpit` (the console's `cockpit:release:freeze`) |
+| `#[Does(except: 'removing')]` | it stays a person's, or is no page: one of the exceptions below. With a tool beside it (`tool: 'spec_mark', except: 'deciding'`), the tool records the person's word and nothing more |
+| `#[Does(ticket: 'TICKET-80')]` | what does the same is still to be decided or built, and that ticket says so |
+
+The exceptions are the cockpit's, in `Droost\Cockpit\Web\Actions::EXCEPTIONS`,
+each with its reason: `vault`, `answering`, `deciding`, `credentials`,
+`removing`, `browser` (it changes only what a person's browser has open)
+and `program` (an address a program calls with a seat's token, not a
+page). An extension names one of them and cannot add one: an action of
+yours that fits none gets a tool or a command.
+
+`cockpit actions` prints every action of the cockpit it is run in, yours
+among them, with what does the same, and exits 1 when one says nothing or
+names a tool, a command or an exception that is not there:
+
+```
+POST /p/{project}/release-calendar/freeze (route release_freeze,
+CockpitExtension\Release\CalendarController::freeze) changes something and
+does not say what else does the same. Write a tool or a command that does
+it and name it beside the route: …
+```
+
+Run it after adding a page. The cockpit's own test suite runs the same
+check on the cockpit's routes; it does not load your extension, so the
+command is the check for yours. A route that takes only GET is not asked
+anything: a GET changes nothing. One that does act on a GET can say so
+with `#[Does]`, and is then listed.
+
 ## Read and change things
 
 Ask for the cockpit's services in a constructor, by class:
