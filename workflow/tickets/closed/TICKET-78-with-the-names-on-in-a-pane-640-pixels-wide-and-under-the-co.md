@@ -1,6 +1,6 @@
 ---
 title: With the names on in a pane 640 pixels wide and under, the cockpit's row of names has 55 pixels between its arrows
-status: review
+status: done
 ticket_number: 78
 type: feature
 created: 2026-12-18

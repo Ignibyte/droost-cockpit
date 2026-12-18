@@ -1,6 +1,6 @@
 ---
 title: A Research page: what was asked, the sources checked, what is verified and what is only inferred, written and revised through tools as a scratchpad is
-status: review
+status: done
 ticket_number: 72
 type: feature
 created: 2026-12-17

@@ -1,6 +1,6 @@
 ---
 title: A page an agent writes through a tool: text, tables and charts that show at once with no rebuild, listed and revisable
-status: review
+status: done
 ticket_number: 73
 type: feature
 created: 2026-12-17

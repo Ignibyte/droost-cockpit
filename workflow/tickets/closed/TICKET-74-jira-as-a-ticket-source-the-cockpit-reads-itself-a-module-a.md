@@ -1,6 +1,6 @@
 ---
 title: Jira as a ticket source the cockpit reads itself: a module a project turns on, off by default
-status: review
+status: done
 ticket_number: 74
 type: feature
 created: 2026-12-17
