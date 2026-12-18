@@ -39,7 +39,7 @@ $demo = Demo::fill($cockpit, $hash);
 // The queue, an answer on record and a session going round in a circle, to
 // look at on the pages. Kept out of Demo::fill, which the page tests read.
 $project = $cockpit->projects->entity($demo['project']);
-$cockpit->queue->setLimits($project, ['at_once' => 3, 'day_budget_usd' => 20, 'run_budget_usd' => 5], $demo['person']);
+$cockpit->queue->setLimits($project, ['at_once' => 3, 'day_budget_usd' => 20], $demo['person']);
 $cockpit->tickets->update($demo['project'], 'TICKET-5', ['waits_on' => ['TICKET-3']], $demo['person']);
 $cockpit->answers->save($project, 'Which theme do the new pages use?', 'harbour_theme', $demo['person']);
 $session = $cockpit->sessions->open($demo['agent'], [

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Cockpit } from '../lib/cockpit.mjs';
 import { NO_ACCEPT_EDITS } from '../lib/codex.mjs';
-import { budget, firstWords, fitness, look, work } from '../lib/dispatch.mjs';
+import { budget, firstWords, fitness, look, NO_MAX_COST, work } from '../lib/dispatch.mjs';
 import { MODES, SupervisedSession } from '../lib/session.mjs';
 import { letGo } from '../lib/worktree.mjs';
 
@@ -34,9 +34,6 @@ answer given there goes back into the session.
                       it does not count safe) or acceptEdits (Claude Code only).
                       There is no mode that skips permissions.
   --model=…           the agent's model (default: the agent's own default)
-  --max-cost=USD      pause a session whose work has cost this much (the
-                      project's own limit, set on the Queue page, also holds).
-                      Not in a Codex seat: Codex reports tokens, not dollars.
   --allow-dirty       start a ticket though the checkout has uncommitted changes
   --preflight='…'     a command of your own that has to succeed in the checkout
                       before a ticket starts (the site is up, the branch is right)
@@ -82,6 +79,9 @@ const fail = (line) => {
 if (!options.url) fail('name the cockpit: --url=…');
 const mode = options.mode ?? 'auto';
 if (!MODES.includes(mode)) fail(`--mode is ${MODES.join(', ')}. There is no mode that skips permissions.`);
+// What one session may cost is the seat's setting, and nothing given here:
+// a flag that set no limit is refused, so nobody believes one holds.
+if (options['max-cost'] !== undefined) fail(NO_MAX_COST);
 const worktrees = Boolean(options.worktrees);
 if (options['worktree-setup'] !== undefined && !worktrees) {
   fail('--worktree-setup makes a ticket\'s worktree fit to work in, and there is none without --worktrees: give both, or neither.');
@@ -129,7 +129,6 @@ const noClaude = 'the claude command is not on this machine\'s PATH. The supervi
 
 if (agent === 'codex') {
   if (mode === 'acceptEdits') fail(`the seat ${seat.name} starts Codex, and ${NO_ACCEPT_EDITS}`);
-  if (options['max-cost'] !== undefined) fail(`the seat ${seat.name} starts Codex, and --max-cost is a limit in dollars it cannot keep: Codex reports tokens, not dollars.`);
   if (!codexVersion) fail(`the seat ${seat.name} starts Codex, and ${noCodex}`);
 } else if (!claudePath) {
   fail(noClaude);
@@ -202,7 +201,9 @@ for (;;) {
   lastWhy = '';
   // The session runs the agent the seat names now, as the queue says.
   const runs = given.agent ?? agent;
-  const maxCostUsd = runs === 'codex' ? undefined : budget(options['max-cost'] ? Number(options['max-cost']) : undefined, given.run_budget_usd);
+  // What the session may cost is the seat's setting, as the queue says it;
+  // with none there is no limit, and it is never paused for its cost.
+  const maxCostUsd = runs === 'codex' ? undefined : budget(given.session_budget_usd);
   say(`${ticket.id}: opening a ${runs === 'codex' ? 'Codex' : 'Claude Code'} session for "${ticket.title}"${maxCostUsd ? `, to cost $${maxCostUsd.toFixed(2)} at most before it is paused` : ''}.`);
   const ended = await work({
     cockpit,
@@ -235,7 +236,7 @@ for (;;) {
         narratorModel: options['narrator-model'] ?? 'haiku',
         idleMs: Math.max(1, Number(options['idle-minutes'] ?? 240)) * 60_000,
         maxCostUsd,
-        projectBudgetUsd: given.run_budget_usd ?? null,
+        seatBudgetUsd: given.session_budget_usd ?? null,
         opened: given.session,
         log: say,
       });

@@ -31,6 +31,21 @@ final class Seats {
    */
   public const STATES = ['idle', 'working', 'waiting', 'blocked', 'stopping'];
 
+  /**
+   * The most one session may be allowed to cost, in US dollars.
+   */
+  public const BUDGET_MOST = 100000;
+
+  /**
+   * What is said of a value that is not an amount of money.
+   */
+  public const NO_AMOUNT = 'what one session may cost is a number of US dollars from 0 to 100000; 0 or nothing is no limit.';
+
+  /**
+   * What is said of a limit on a seat that starts Codex.
+   */
+  public const CODEX_BUDGET = 'The seat starts Codex, which reports tokens, not dollars: the limit cannot hold while it does.';
+
   public function __construct(
     private readonly Unit $unit,
     private readonly Tickets $tickets,
@@ -143,6 +158,63 @@ final class Seats {
     $this->unit->atomic(static fn () => NULL);
     $this->unit->raise(new SeatReported($seat));
     return $seat;
+  }
+
+  /**
+   * Sets what one session of an agent's seat may cost, or takes it away.
+   *
+   * An admin's, as choosing the seat's agent is. Refused for a manager's
+   * seat, which hosts no session. The queue reads it as it opens a session,
+   * so a change holds from the seat's next session, and one that is open
+   * keeps what it was opened with: nothing waits on the seat being idle.
+   * A limit on a seat that starts Codex is kept and does not hold, since a
+   * Codex session's cost is not known in dollars; self::budgetLine() says
+   * so.
+   *
+   * @param string $name
+   *   The seat.
+   * @param mixed $amount
+   *   A number of US dollars from 0 to self::BUDGET_MOST; 0 or NULL is no
+   *   limit. Anything else is refused.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who sets it.
+   */
+  public function setSessionBudget(string $name, mixed $amount, ActorInterface $by): Seat {
+    if (!$by->isPerson() || ($by instanceof User && !$by->isAdmin())) {
+      throw CockpitError::forbidden('only an admin sets what one session of a seat may cost.');
+    }
+    $seat = $this->byName($name);
+    if ($seat === NULL) {
+      throw CockpitError::notFound(sprintf('no seat named %s.', $name));
+    }
+    if ($seat->role !== Seat::AGENT) {
+      throw CockpitError::invalid(sprintf('the seat %s is a manager\'s: it is a person\'s desktop app and hosts no session, so there is no cost to limit.', $seat->name));
+    }
+    if ($amount !== NULL && !is_int($amount) && !is_float($amount)) {
+      throw CockpitError::invalid(self::NO_AMOUNT);
+    }
+    if ($amount !== NULL && (!is_finite((float) $amount) || $amount < 0 || $amount > self::BUDGET_MOST)) {
+      throw CockpitError::invalid(self::NO_AMOUNT);
+    }
+    $budget = $amount === NULL || round((float) $amount, 2) === 0.0 ? NULL : round((float) $amount, 2);
+    if ($seat->sessionBudgetUsd === $budget) {
+      return $seat;
+    }
+    $seat->sessionBudgetUsd = $budget;
+    $this->unit->atomic(static fn () => NULL);
+    $this->unit->raise(new SeatReported($seat));
+    return $seat;
+  }
+
+  /**
+   * In one line, what holds for the cost of a seat's sessions.
+   */
+  public static function budgetLine(Seat $seat): string {
+    if ($seat->sessionBudgetUsd === NULL) {
+      return sprintf('A session of the seat %s is not paused for its cost: no limit is set.', $seat->name);
+    }
+    $line = sprintf('A session of the seat %s is paused when it has cost $%s, from the next one it opens.', $seat->name, number_format($seat->sessionBudgetUsd, 2));
+    return $seat->agent === Seat::CODEX ? $line . ' ' . self::CODEX_BUDGET : $line;
   }
 
   /**
@@ -259,8 +331,9 @@ final class Seats {
    *   Whether the managers bound to no project are among them.
    *
    * @return list<array<string, mixed>>
-   *   Each seat: name, role, host, the agent its supervisor starts (an
-   *   agent's seat), project, when it was last seen, what it says it is
+   *   Each seat: name, role, host, the agent its supervisor starts and
+   *   what one session may cost, NULL for no limit (an agent's seat),
+   *   project, when it was last seen, what it says it is
    *   doing, and the tickets it holds.
    */
   public function list(int|array|null $projectId = NULL, bool $unbound = TRUE): array {
@@ -271,6 +344,7 @@ final class Seats {
         'role' => $seat->role,
         'host' => $seat->host,
         'agent' => $seat->role === Seat::AGENT ? $seat->agent : NULL,
+        'session_budget_usd' => $seat->role === Seat::AGENT ? $seat->sessionBudgetUsd : NULL,
         'project' => $seat->project?->slug,
         'last_seen_at' => Time::text($seat->lastSeenAt),
         'state' => $seat->state === '' ? NULL : $seat->state,

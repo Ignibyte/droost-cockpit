@@ -1,0 +1,81 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}{{ piece ? 'Edit ' ~ piece.title : 'New research' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_research') }}">Research</a>{% if piece %}<a href="{{ path('cockpit_research_show', {id: piece.id}) }}">{{ piece.title }}</a>{% endif %}<span>{{ piece ? 'Edit' : 'New' }}</span>{% endblock %}
+{# The Scratchpad's editor, on the findings: its files are served from here,
+   and the page's policy lets nothing of it reach another site. With scripts
+   off none of it runs, and the findings are a plain box as the other parts
+   are. #}
+{% block head %}
+  <link rel="stylesheet" href="{{ asset('toastui-editor/toastui-editor.css') }}">
+  <link rel="stylesheet" href="{{ asset('toastui-editor/toastui-editor-dark.css') }}">
+  <script defer src="{{ asset('toastui-editor/toastui-editor-all.min.js') }}"></script>
+  <script defer src="{{ asset('scratchpad-editor.js') }}?v={{ cockpit_version() }}"></script>
+{% endblock %}
+{% block body %}
+  <form class="card form" method="post" id="research-form">
+    <input type="hidden" name="_token" value="{{ csrf_token('research') }}">
+    {% if piece %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+    <div class="card__body stack">
+      {% if piece and piece.revision != revision %}<div class="flash flash--notice">This form was opened at revision {{ revision }}, and the research is now at revision {{ piece.revision }}, last written by {{ piece.updatedBy }}. What you typed is below and is not saved. <a href="{{ path('cockpit_research_show', {id: piece.id}) }}" target="_blank" rel="noopener">Read it as it is now</a>, then <a href="{{ path('cockpit_research_edit', {id: piece.id}) }}">open it again</a> to change that.</div>{% endif %}
+      <div class="grid grid--2">
+        <div class="field">
+          <label class="field__label" for="title">Title</label>
+          <input class="input" id="title" name="title" value="{{ values.title }}" maxlength="120" required{{ piece ? '' : ' autofocus' }}>
+        </div>
+        <div class="field">
+          {% if piece %}
+            <span class="field__label">About</span>
+            <div>{{ piece.project ? piece.project.name : 'Every project' }}</div>
+          {% else %}
+            <label class="field__label" for="project">About</label>
+            <select class="select" id="project" name="project">
+              {% for one in projects %}<option value="{{ one.slug }}"{{ about == one.slug ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+              <option value=""{{ about == '' ? ' selected' }}>Every project</option>
+            </select>
+          {% endif %}
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="question">The question asked</label>
+        <textarea class="textarea" id="question" name="question" rows="3" maxlength="2000" required>{{ values.question }}</textarea>
+        <div class="field__help">What someone wanted to know, in their words where you have them.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="sources">Sources checked</label>
+        <textarea class="textarea textarea--code" id="sources" name="sources" rows="5">{{ values.sources }}</textarea>
+        <div class="field__help">Markdown: each page, file, command or person that was asked, and when. May be empty; the page then says it is missing.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="verified">Verified</label>
+        <textarea class="textarea textarea--code" id="verified" name="verified" rows="5">{{ values.verified }}</textarea>
+        <div class="field__help">Markdown: what a source says outright, or was checked against the thing itself.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="inferred">Only inferred</label>
+        <textarea class="textarea textarea--code" id="inferred" name="inferred" rows="5">{{ values.inferred }}</textarea>
+        <div class="field__help">Markdown: what follows from the sources and that no source says.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="age">How old the data is</label>
+        <input class="input" id="age" name="age" value="{{ values.age }}" maxlength="255">
+        <div class="field__help">One line: when the sources were read, and how old what they say is.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="decisions">Decisions left open</label>
+        <textarea class="textarea textarea--code" id="decisions" name="decisions" rows="4">{{ values.decisions }}</textarea>
+        <div class="field__help">Markdown: what a person has yet to decide, and what each choice would mean.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="body">Findings</label>
+        <textarea class="textarea textarea--code" id="body" name="body" rows="24" data-scratchpad-editor>{{ values.body }}</textarea>
+        <div class="field__help">Markdown: the write-up itself. Never a secret or a token.</div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">{{ piece ? 'Save' : 'Write it' }}</button>
+        <a class="btn btn--ghost" href="{{ piece ? path('cockpit_research_show', {id: piece.id}) : path('cockpit_research') }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

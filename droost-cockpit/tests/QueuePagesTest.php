@@ -112,15 +112,14 @@ final class QueuePagesTest extends CockpitTestCase {
     $this->browser->submitForm('Release the queue');
     $this->browser->followRedirect();
 
-    $this->browser->submitForm('Save limits', ['at_once' => '1', 'day_budget_usd' => '$25', 'run_budget_usd' => '']);
+    $this->browser->submitForm('Save limits', ['at_once' => '1', 'day_budget_usd' => '$25']);
     $this->browser->followRedirect();
     self::assertSelectorTextContains('.flash--success', 'Limits saved.');
     $limits = $this->cockpit->queue->limits($this->cockpit->projects->entity($project));
-    self::assertSame([FALSE, 1, 25.0, NULL, 'Chad'], [
+    self::assertSame([FALSE, 1, 25.0, 'Chad'], [
       $limits['held'],
       $limits['at_once'],
       $limits['day_budget_usd'],
-      $limits['run_budget_usd'],
       $limits['changed_by'],
     ]);
     $this->browser->submitForm('Save limits', ['at_once' => 'many']);

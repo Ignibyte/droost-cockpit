@@ -79,7 +79,7 @@ export class SupervisedSession {
     cockpit, queryFn, cwd, ticket = null, title = '', prompt, mode = 'auto', model, host = '',
     narrator = true, narratorModel = 'haiku', narratorEvery = 60_000, idleMs = 240 * 60_000, syncMs = 1500,
     claudePath, maxCostUsd, log = () => {}, guard, git = gitIn, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), opened = null,
-    worktree = null, agent = 'claude-code', codex = {}, projectBudgetUsd = null,
+    worktree = null, agent = 'claude-code', codex = {}, seatBudgetUsd = null,
   }) {
     if (!MODES.includes(mode)) throw new Error(`a session runs in ${MODES.join(', ')}, not "${mode}": none of them skips permissions.`);
     if (!AGENTS.includes(agent)) throw new Error(`a session runs ${AGENTS.join(' or ')}, not "${agent}".`);
@@ -87,7 +87,7 @@ export class SupervisedSession {
     Object.assign(this, { cockpit, queryFn, cwd, ticket, title, prompt, mode, model, host, narratorModel, narratorEvery, idleMs, syncMs, claudePath, log, git, sleep, agent });
     // Codex reports tokens, not dollars: no limit in dollars holds for it.
     this.maxCostUsd = agent === 'codex' ? undefined : maxCostUsd;
-    this.projectBudgetUsd = projectBudgetUsd;
+    this.seatBudgetUsd = seatBudgetUsd;
     this.narratorOn = narrator;
     // With --worktrees: { dir, cwd, branch, base, checkout } of the ticket's
     // own worktree, which cwd is in; null when it works in the checkout.
@@ -431,8 +431,8 @@ export class SupervisedSession {
       const { branch, base } = this.worktree;
       this.event('result', `works in the git worktree ${this.cwd}, on the branch ${branch}, which began at ${base}`);
     }
-    if (this.agent === 'codex' && this.projectBudgetUsd > 0) {
-      this.event('result', `the project's limit of $${Number(this.projectBudgetUsd).toFixed(2)} on one session's cost does not hold for a Codex session: Codex reports tokens, not dollars, so its cost is not known`);
+    if (this.agent === 'codex' && this.seatBudgetUsd > 0) {
+      this.event('result', `the seat's limit of $${Number(this.seatBudgetUsd).toFixed(2)} on one session's cost does not hold for a Codex session: Codex reports tokens, not dollars, so its cost is not known`);
     }
     let alive = true;
     const syncing = (async () => {

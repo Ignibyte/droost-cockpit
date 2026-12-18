@@ -339,7 +339,7 @@ final class MembersTest extends CockpitTestCase {
     $this->browser->followRedirect();
     $this->browser->submitForm('Release the queue');
     $this->browser->followRedirect();
-    $this->browser->submitForm('Save limits', ['at_once' => '2', 'day_budget_usd' => '40', 'run_budget_usd' => '']);
+    $this->browser->submitForm('Save limits', ['at_once' => '2', 'day_budget_usd' => '40']);
     $limits = $this->cockpit->queue->limits($in());
     self::assertSame([FALSE, 2, 40.0, 'Rae'], self::pick($limits, 'held', 'at_once', 'day_budget_usd', 'changed_by'));
 

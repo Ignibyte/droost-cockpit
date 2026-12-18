@@ -8,6 +8,7 @@ use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Membership;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\User;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -34,6 +35,7 @@ final class ProjectController extends WebController {
    * Adds a project.
    */
   #[Route('/projects/add', name: 'cockpit_project_add', methods: ['POST'])]
+  #[Does(tool: 'project_create', command: 'project:add')]
   #[IsGranted('ROLE_ADMIN')]
   public function add(Request $request): Response {
     $this->fromOurForm($request, 'project');
@@ -55,6 +57,7 @@ final class ProjectController extends WebController {
    * nothing of whether there is such a project.
    */
   #[Route('/projects/{project}/remove', name: 'cockpit_project_remove', methods: ['GET', 'POST'])]
+  #[Does(except: 'removing')]
   #[IsGranted('ROLE_ADMIN')]
   public function remove(Request $request, string $project): Response {
     $in = $this->theirs($project);
@@ -106,7 +109,38 @@ final class ProjectController extends WebController {
       'seats' => array_values(array_filter($this->cockpit->seats->all($in->id), static fn ($seat): bool => $seat->project !== NULL)),
       'first' => $this->cockpit->queue->firstPrompt($in),
       'first_most' => Queue::FIRST_PROMPT_MOST,
+      // Where its tickets are read from, once it reads Jira; and, for an
+      // admin, the accounts the environment names to choose from.
+      'jira' => $in->readsJira() ? $this->cockpit->jira->about($in) : NULL,
+      'jira_accounts' => $this->isGranted('ROLE_ADMIN') ? $this->cockpit->jira->accounts() : [],
     ]);
+  }
+
+  /**
+   * Says where a project's tickets are read from: Jira, or nowhere.
+   *
+   * An admin's. The form names an account of the cockpit's environment and
+   * the Jira project; it has no field for a site, a user or a token.
+   */
+  #[Route('/p/{project}/jira', name: 'cockpit_project_jira', methods: ['POST'])]
+  #[Does(command: 'project:jira')]
+  public function jira(Request $request, string $project): Response {
+    $in = $this->project($project);
+    $this->denyAccessUnlessGranted('ROLE_ADMIN');
+    $this->fromOurForm($request, 'project-jira');
+    if (self::field($request, 'off') === '1') {
+      $this->attempt(
+        fn () => $this->cockpit->jira->off($in->slug, $this->person()),
+        sprintf('%s no longer reads its tickets from Jira. They stay, as ordinary tickets.', $in->name),
+      );
+    }
+    else {
+      $this->attempt(
+        fn () => $this->cockpit->jira->set($in->slug, self::field($request, 'account'), self::field($request, 'jira_project'), $this->person()),
+        sprintf('%s reads its tickets from Jira. Read them now on its Tickets page, or: cockpit jira:read %s.', $in->name, $in->slug),
+      );
+    }
+    return $this->redirectToRoute('cockpit_project', ['project' => $in->slug, '_fragment' => 'jira'], Response::HTTP_SEE_OTHER);
   }
 
   /**
@@ -115,6 +149,7 @@ final class ProjectController extends WebController {
    * Or goes back to the cockpit's own words.
    */
   #[Route('/p/{project}/first-prompt', name: 'cockpit_project_first_prompt', methods: ['POST'])]
+  #[Does(tool: 'queue_limits')]
   public function firstPrompt(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'project');
@@ -130,6 +165,7 @@ final class ProjectController extends WebController {
    * Lets a person into the project. An admin's.
    */
   #[Route('/p/{project}/members/add', name: 'cockpit_project_member_add', methods: ['POST'])]
+  #[Does(command: 'member:add')]
   public function memberAdd(Request $request, string $project): Response {
     // The project first: to whoever is not in it, it is not there. Then
     // the admin, which says nothing of a project.
@@ -148,6 +184,7 @@ final class ProjectController extends WebController {
    * Takes a person out of the project. An admin's.
    */
   #[Route('/p/{project}/members/remove', name: 'cockpit_project_member_remove', methods: ['POST'])]
+  #[Does(command: 'member:remove')]
   public function memberRemove(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->denyAccessUnlessGranted('ROLE_ADMIN');
@@ -164,6 +201,7 @@ final class ProjectController extends WebController {
    * Changes what a project says about itself.
    */
   #[Route('/p/{project}/edit', name: 'cockpit_project_edit', methods: ['POST'])]
+  #[Does(tool: 'project_update')]
   public function edit(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'project');

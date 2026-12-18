@@ -30,7 +30,7 @@ $answers = [
     'ticket' => ['id' => 'TICKET-1', 'title' => 'Mine', 'status' => 'ready', 'assignee' => 'agent'],
     'why' => '',
     'session' => NULL,
-    'run_budget_usd' => NULL,
+    'session_budget_usd' => NULL,
   ],
   'GET /work-items/v1/items/TICKET-1' => ['item' => ['id' => 'TICKET-1', 'status' => 'in_progress']],
   'POST /work-items/v1/items/TICKET-1/comments' => ['ok' => TRUE],

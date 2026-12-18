@@ -1,6 +1,6 @@
 ---
 title: Jira as a ticket source the cockpit reads itself: a module a project turns on, off by default
-status: backlog
+status: done
 ticket_number: 74
 type: feature
 created: 2026-12-17
@@ -11,6 +11,8 @@ created: 2026-12-17
 ## Summary
 
 The owner said on 2026-12-17: "I feel like even the jira should go in core and we still have the modules and ability to turn on and off". Reading tickets from Jira is to be the cockpit's own, as a module a project turns on.
+
+Made ready on 2026-12-17 on the owner's word: "i would like to finish off the remaining cockpit tickets".
 
 Today a tool outside the cockpit does it: it copies a Jira ticket into the cockpit under the ticket's own key through `ticket:import`, and posts the project's run events to `/work-items/v1/events`. This ticket asks for the cockpit to do the reading itself. A project names Jira as where its tickets come from; its tickets are read from Jira under their own keys; Jira stays the truth; and the credentials are never stored in the repository and never shown. The module is off by default.
 

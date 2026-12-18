@@ -132,7 +132,7 @@ final class NavTest extends CockpitTestCase {
   public function testEveryLinkKeepsItsNameForScreenReader(): void {
     $crawler = $this->page();
     $links = $crawler->filter('.masthead .nav__link');
-    self::assertCount(17, $links);
+    self::assertCount(19, $links);
     $names = $links->each(function (Crawler $link): string {
       $label = $link->filter('.nav__label');
       self::assertCount(1, $label);
@@ -156,6 +156,8 @@ final class NavTest extends CockpitTestCase {
       'Agents',
       'Activity',
       'Scratchpad',
+      'Research',
+      'Pages',
       'To-do',
       'Vault',
       'Projects',
@@ -331,7 +333,7 @@ final class NavTest extends CockpitTestCase {
         $icons[trim($link->filter('.nav__label')->text())] = $found[1];
       });
     });
-    self::assertCount(16, $icons, 'seven of the cockpit, three of its second group, six of the project');
+    self::assertCount(18, $icons, 'nine of the cockpit, three of its second group, six of the project');
     self::assertSame(array_values($icons), array_values(array_unique($icons)), 'no two entries name the same icon');
     $drawn = [];
     foreach ($icons as $entry => $icon) {
@@ -430,10 +432,17 @@ final class NavTest extends CockpitTestCase {
     // says otherwise holds with names off only (the test above).
     self::assertMatchesRegularExpression('/\.nav \{[^}]*overflow: auto hidden;/', $css);
     self::assertStringContainsString('.nav.is-cut-end {', $css);
+    // With names on too, in the narrowest pane only, where the names have
+    // the row the icons have (TICKET-78, tested below).
+    $wraps = [];
     foreach (self::rules($css) as [$selectors, $declares]) {
       if (preg_match('/overflow\s*:\s*visible|flex-wrap\s*:\s*wrap/', $declares) === 1 && preg_match('/\.(nav|topbar|projectbar|masthead)\b/', $selectors) === 1) {
-        self::assertStringStartsWith(':root:not([data-links="names"]) ', $selectors);
+        $wraps[] = $selectors;
       }
+    }
+    self::assertSame([':root:not([data-links="names"]) .topbar', ':root[data-links="names"] .topbar'], $wraps);
+    foreach (self::rules(self::atEveryWidth($css)) as [$selectors, $declares]) {
+      self::assertDoesNotMatchRegularExpression('/overflow\s*:\s*visible|flex-wrap\s*:\s*wrap/', preg_match('/\.(nav|topbar|projectbar|masthead)\b/', $selectors) === 1 ? $declares : '', $selectors);
     }
   }
 
@@ -458,13 +467,95 @@ final class NavTest extends CockpitTestCase {
     self::assertContains([$off . '.topbar > .nav', 'order: 2; flex-basis: 0;'], $rules);
     self::assertContains([$off . '.topbar > .nav__arrow', 'order: 2;'], $rules);
     self::assertContains([$off . '.masthead', 'position: relative;'], $rules);
-    // With names on it does neither: the bars are two, and stay.
+    // Nothing else in the block places a bar or a row but the same rules
+    // said for the names (TICKET-78, the test below).
     foreach ($rules as [$selectors, $declares]) {
       if (preg_match('/(?<![\w-])(position|flex-wrap|flex-basis|order)\s*:/', $declares) === 1) {
-        self::assertStringStartsWith($off, $selectors);
+        self::assertMatchesRegularExpression('/^:root(:not\(\[data-links="names"\]\)|\[data-links="names"\]) /', $selectors);
       }
     }
     self::assertMatchesRegularExpression('/\.masthead \{[^}]*position: sticky;/', self::atEveryWidth($css));
+  }
+
+  /**
+   * In the narrowest pane the names get the row the icons have (TICKET-78).
+   *
+   * The icons' five rules are said again for the names, in that block and
+   * nowhere else, and the icons' own are as they were: with the names off
+   * nothing changes, and above 640 pixels nothing changes at all.
+   */
+  public function testNarrowestPaneGivesNamesTheRowTheIconsHave(): void {
+    $css = self::stylesheet();
+    $off = ':root:not([data-links="names"]) ';
+    $on = ':root[data-links="names"] ';
+    $row = [
+      ['.masthead', 'position: relative;'],
+      ['.topbar', 'flex-wrap: wrap; row-gap: 0;'],
+      ['.topbar::after', 'content: ""; order: 1; flex-basis: 100%;'],
+      ['.topbar > .nav', 'order: 2; flex-basis: 0;'],
+      ['.topbar > .nav__arrow', 'order: 2;'],
+    ];
+    $small = array_values(array_filter(
+      self::blocks($css, '@media (max-width: 640px) {'),
+      static fn (string $block): bool => str_contains($block, '.topbar'),
+    ));
+    self::assertCount(1, $small);
+    $rules = self::rules($small[0]);
+    $under = static fn (string $prefix): array => array_values(array_map(
+      static fn (array $rule): array => [substr($rule[0], strlen($prefix)), $rule[1]],
+      array_filter($rules, static fn (array $rule): bool => str_starts_with($rule[0], $prefix)),
+    ));
+
+    // The names have the five rules, each declaring what its twin declares.
+    self::assertSame($row, $under($on));
+    // The icons' are word for word what they were.
+    self::assertSame($row, $under($off));
+    // A rule of the block that places a bar or a row is one of the ten: one
+    // with no twin fails here.
+    $places = array_values(array_filter($rules, static fn (array $rule): bool => preg_match('/(?<![\w-])(position|flex-wrap|flex-basis|order)\s*:/', $rule[1]) === 1));
+    self::assertCount(10, $places);
+    // What the block held before is still all it holds beside them.
+    $rest = array_values(array_filter($rules, static fn (array $rule): bool => !str_starts_with($rule[0], $off) && !str_starts_with($rule[0], $on)));
+    self::assertSame([
+      ['.topbar, .projectbar', 'gap: var(--ck-space-xs);'],
+      ['.brand', 'margin-inline-end: 0;'],
+      ['.project-switch .select, .projectbar__name', 'max-width: 8.5rem;'],
+      ['.user-menu', 'border-inline-start: 0; padding-inline-start: 0;'],
+    ], $rest);
+
+    // Outside that block the names on have the one rule they had, and no
+    // rule under them places a bar, a row or the bars at any other width.
+    $names = array_values(array_filter(self::rules($css), static fn (array $rule): bool => str_contains($rule[0], '[data-links="names"]') && !str_contains($rule[0], ':not([data-links="names"])')));
+    $twins = array_map(static fn (array $rule): array => [$on . $rule[0], $rule[1]], $row);
+    self::assertSame(array_merge([[$on . '.nav__icon', 'display: none;']], $twins), $names);
+    foreach (self::rules(self::atEveryWidth($css)) as [$selectors]) {
+      self::assertStringNotContainsString(':root[data-links="names"]', $selectors, 'no rule for the names on holds at every width');
+    }
+    // The bars stay at the top of the page wherever the block does not hold.
+    self::assertMatchesRegularExpression('/\.masthead \{[^}]*position: sticky;/', self::atEveryWidth($css));
+    self::assertSame(1, substr_count($css, $on . '.masthead'));
+  }
+
+  /**
+   * The documents say where the names are in the narrowest pane, and why.
+   */
+  public function testDocumentsSayNamesGetRowOfTheirOwn(): void {
+    $root = dirname(__DIR__, 2);
+    $words = static fn (string $file): string => (string) preg_replace('/\s+/', ' ', (string) file_get_contents($root . $file));
+    $design = $words('/docs/design.md');
+    $readme = $words('/README.md');
+
+    self::assertStringContainsString('**With the names on, the narrowest pane gives them the row the icons have** (2026-12-18, TICKET-78).', $design);
+    foreach ([
+      '*Turned down: drawing no arrows at 640 pixels and under.*',
+      '*Turned down: arrows that lie over the row\'s ends.*',
+      '*Turned down: taking the brand or the tools away.*',
+      '*Turned down: names on a second row.*',
+    ] as $turnedDown) {
+      self::assertStringContainsString($turnedDown, $design);
+    }
+    self::assertStringNotContainsString('TICKET-78 asks what should become of it', $design);
+    self::assertStringContainsString('At 640 pixels and under, with the names on or off, the cockpit\'s links and their arrows are a row of their own under the brand and the tools', $readme);
   }
 
   /**

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { Cockpit, CockpitError } from '../lib/cockpit.mjs';
+import { budget } from '../lib/dispatch.mjs';
 import { SupervisedSession, summarise } from '../lib/session.mjs';
 import { GateGuard } from '../lib/guard.mjs';
 import { fallbackEntries, narrate } from '../lib/narrator.mjs';
@@ -468,6 +469,41 @@ test('the working tree\'s change is sent when a turn ends, and a session over it
   assert.ok(cockpit.syncs.some((s) => s.status === 'paused'), 'paused for a person, not left running');
   assert.ok(cockpit.sent('events').some((e) => e.type === 'error' && e.summary.includes('over the $2.00')));
   assert.equal(ended.status, 'stopped');
+});
+
+test('a session is paused at its seat\'s limit in the words used before, and with no limit it is never paused for its cost', async () => {
+  const turns = async function* () {
+    yield init;
+    yield result(3.5, 4);
+    yield result(950, 9);
+  };
+  const run = async (given) => {
+    const cockpit = new FakeCockpit();
+    const { supervised } = session(cockpit, turns, { maxCostUsd: budget(given.session_budget_usd) });
+    const stop = setInterval(() => {
+      const ended = cockpit.sent('events').filter((e) => e.summary.startsWith('a turn ended')).length;
+      const paused = cockpit.syncs.some((s) => s.status === 'paused');
+      if ((paused || ended === 2) && !cockpit.toCommand.length) cockpit.toCommand.push({ id: 1, type: 'stop' });
+    }, 5);
+    const ended = await supervised.run({ once: true });
+    clearInterval(stop);
+    return { cockpit, ended };
+  };
+
+  const limited = await run({ ticket: { id: 'TICKET-1' }, session_budget_usd: 2 });
+  assert.ok(limited.cockpit.syncs.some((s) => s.status === 'paused'), 'paused for a person');
+  assert.deepEqual(
+    limited.cockpit.sent('events').filter((e) => e.type === 'error').map((e) => e.summary),
+    ['the work has cost $3.50, over the $2.00 it was given: paused for a person to decide'],
+  );
+
+  for (const given of [{ session_budget_usd: null }, {}]) {
+    const free = await run(given);
+    assert.ok(!free.cockpit.syncs.some((s) => s.status === 'paused'), 'never paused for its cost');
+    assert.deepEqual(free.cockpit.sent('events').filter((e) => e.type === 'error'), []);
+    assert.equal(free.cockpit.sent('events').filter((e) => e.summary.startsWith('a turn ended')).length, 2, 'both turns ran');
+    assert.equal(free.ended.costUsd, 950);
+  }
 });
 
 test('the guard refuses a gate run with nothing changed, and lets it through after a fix', () => {

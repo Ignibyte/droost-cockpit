@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Entity\Todo;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -32,6 +33,7 @@ final class TodoController extends WebController {
    * Writes a to-do down.
    */
   #[Route('/new', name: 'cockpit_todo_new', methods: ['GET', 'POST'])]
+  #[Does(tool: 'todo_add')]
   public function new(Request $request): Response {
     $values = [
       'project' => $this->workbench->project()->slug ?? '',
@@ -67,6 +69,7 @@ final class TodoController extends WebController {
    * Changes a to-do's words, its time due and its tags.
    */
   #[Route('/{id}/edit', name: 'cockpit_todo_edit', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'todo_edit')]
   public function edit(Request $request, int $id): Response {
     $todo = $this->todo($id);
     $values = [
@@ -100,6 +103,7 @@ final class TodoController extends WebController {
    * Crosses a to-do off, as the person signed in.
    */
   #[Route('/{id}/done', name: 'cockpit_todo_done', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'todo_done')]
   public function done(Request $request, int $id): Response {
     $todo = $this->todo($id);
     $this->fromOurForm($request, 'todo_done');
@@ -111,6 +115,7 @@ final class TodoController extends WebController {
    * Puts a crossed off to-do back on the list.
    */
   #[Route('/{id}/reopen', name: 'cockpit_todo_reopen', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'todo_reopen')]
   public function reopen(Request $request, int $id): Response {
     $todo = $this->todo($id);
     $this->fromOurForm($request, 'todo_reopen');
@@ -122,6 +127,7 @@ final class TodoController extends WebController {
    * Removes a to-do: a page that asks once more, and the form on it.
    */
   #[Route('/{id}/remove', name: 'cockpit_todo_remove', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
+  #[Does(except: 'removing')]
   public function remove(Request $request, int $id): Response {
     $todo = $this->todo($id);
     if ($request->isMethod('POST')) {

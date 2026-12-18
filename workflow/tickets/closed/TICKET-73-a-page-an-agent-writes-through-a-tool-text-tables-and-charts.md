@@ -1,6 +1,6 @@
 ---
 title: A page an agent writes through a tool: text, tables and charts that show at once with no rebuild, listed and revisable
-status: backlog
+status: done
 ticket_number: 73
 type: feature
 created: 2026-12-17
@@ -11,6 +11,8 @@ created: 2026-12-17
 ## Summary
 
 The owner said on 2026-12-17: "We need a page functionality in which you can create pages in code using whatever the user needs. Reports etc". An agent is to be able to make a page in the cockpit by calling a tool: a report, a summary, a table of figures, whatever the person asked to see.
+
+Made ready on 2026-12-17 on the owner's word: "i would like to finish off the remaining cockpit tickets".
 
 A page is content: text, tables and charts that an agent writes with a tool and that shows at once, with no rebuild, no deploy and no restart. Pages are listed, each can be revised, and no agent removes one. A page that needs code of its own (its own routes, its own storage, its own rules) is not this: it stays an extension, as `docs/extending.md` describes.
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Mcp;
 
 use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Seat;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
@@ -12,6 +13,13 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * Every tool the cockpit's MCP server has, from every provider.
  */
 final class Tools {
+
+  /**
+   * Arguments a tool took once, each with what a caller that gives it is told.
+   */
+  private const GONE = [
+    'queue_limits' => ['run_budget_usd' => Queue::NO_RUN_BUDGET],
+  ];
 
   /**
    * The tools, by name; NULL until first asked for.
@@ -119,6 +127,11 @@ final class Tools {
     $tool = $this->catalog()[$name];
     foreach (array_keys($arguments) as $given) {
       if (!isset($tool->properties[$given])) {
+        // An argument the tool took once is refused with where what it set
+        // went, not only with the list of what the tool takes now.
+        if (isset(self::GONE[$name][$given])) {
+          throw CockpitError::invalid(self::GONE[$name][$given]);
+        }
         throw CockpitError::invalid(sprintf('%s takes %s, not "%s".', $name, $tool->properties === [] ? 'no arguments' : implode(', ', array_keys($tool->properties)), $given));
       }
     }

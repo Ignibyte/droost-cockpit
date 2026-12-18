@@ -1,6 +1,6 @@
 ---
 title: The Tickets page opens on the list; the board is one link away
-status: review
+status: done
 ticket_number: 79
 type: feature
 created: 2026-12-18

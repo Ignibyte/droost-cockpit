@@ -61,7 +61,7 @@ final class QueueTest extends CockpitTestCase {
    */
   public function testQueueGivesFirstReadyTicket(): void {
     $scene = $this->scene();
-    $this->cockpit->queue->setLimits($scene['project'], ['run_budget_usd' => 2.5], $scene['desk']);
+    $this->cockpit->seats->setSessionBudget($scene['one']->name, 2.5, new Operator());
 
     $given = $this->cockpit->queue->next($scene['one'], ['session' => ['cwd' => '/work/site', 'host' => 'studio.local']]);
 
@@ -70,7 +70,7 @@ final class QueueTest extends CockpitTestCase {
       self::dig($given, 'ticket', 'assignee'),
       $given['why'],
     ]);
-    self::assertSame(2.5, $given['run_budget_usd']);
+    self::assertSame(2.5, $given['session_budget_usd']);
     $session = $this->cockpit->sessions->entity(self::whole(self::dig($given, 'session', 'id')));
     self::assertSame(['TICKET-1', 'TICKET-1 Ticket 1', '/work/site', 2.5], [
       $session->ticketKey,
@@ -613,13 +613,13 @@ final class QueueTest extends CockpitTestCase {
     $this->cockpit->queue->setLimits($other, ['day_budget_usd' => NULL], $desk);
     self::assertSame([NULL, '2 tickets are being worked over all projects, and the cockpit allows 1 at once.'], $this->next($seats['other-two']));
 
-    // What one session may cost is still the project's.
+    // What one session may cost is the seat's, whatever holds over all.
     $this->cockpit->queue->setOverAll(['at_once' => 0], $admin);
-    $this->cockpit->queue->setLimits($other, ['run_budget_usd' => 2.5], $desk);
+    $this->cockpit->seats->setSessionBudget($seats['other-two']->name, 2.5, $admin);
     $given = $this->cockpit->queue->next($seats['other-two'], ['session' => ['cwd' => '/work/site']]);
     self::assertSame(['TICKET-2', 2.5, 2.5], [
       self::dig($given, 'ticket', 'id'),
-      $given['run_budget_usd'],
+      $given['session_budget_usd'],
       self::dig($given, 'session', 'budget_usd'),
     ]);
   }

@@ -135,6 +135,7 @@ final class WorkItemsController {
         'role' => $seat->role,
         'project' => $seat->project?->slug,
         'agent' => $seat->agent,
+        'session_budget_usd' => $seat->sessionBudgetUsd,
       ],
     ]);
   }

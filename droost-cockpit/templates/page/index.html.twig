@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Pages{% endblock %}
+{% block subtitle %}What a seat wrote for you to read: a report, a summary, a table of figures, a chart. Those of your projects and of every project, the newest first.{% endblock %}
+{% block crumbs %}<span>Pages</span>{% endblock %}
+{% block body %}
+  <div class="card card--flush" id="pages">
+    {% if pages %}
+      <table class="table">
+        <thead><tr><th>Page</th><th>About</th><th>By</th><th class="table__num">Revision</th><th class="table__num">Written</th><th class="table__num">Rewritten</th></tr></thead>
+        <tbody>
+        {% for page in pages %}
+          <tr>
+            <td><a href="{{ path('cockpit_page_show', {id: page.id}) }}">{{ page.title }}</a></td>
+            <td>{{ page.project ?? 'every project' }}</td>
+            <td>{{ page.author }}</td>
+            <td class="table__num">{{ page.revision }}</td>
+            <td class="table__num muted nowrap">{{ page.created_at|ago }}</td>
+            <td class="table__num muted nowrap">{% if page.revision > 1 %}{{ page.updated_at|ago }} by {{ page.updated_by }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="card__body">{{ ui.empty('No page yet.', 'A seat writes one with page_write when you ask to see something: a report, a summary, a table of figures, a chart.') }}</div>
+    {% endif %}
+  </div>
+{% endblock %}

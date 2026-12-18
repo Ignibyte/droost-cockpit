@@ -56,6 +56,11 @@ final class Queue {
   public const OVER_ALL_AT_ONCE_MOST = 500;
 
   /**
+   * What is said to whoever sets a project's limit on one session's cost.
+   */
+  public const NO_RUN_BUDGET = 'a project has no limit on what one session may cost any more: it is a setting of the agent\'s seat, set by an admin on the seat\'s page or with `cockpit seat:limit <seat> <dollars>`.';
+
+  /**
    * The most a day over all projects may be allowed to cost, in US dollars.
    */
   public const OVER_ALL_DAY_MOST = 1000000;
@@ -119,7 +124,7 @@ final class Queue {
   /**
    * A project's limits.
    *
-   * @return array{held: bool, at_once: int, day_budget_usd: float|null, run_budget_usd: float|null, changed_by: string|null, changed_at: string|null, first_prompt: array{text: string, default: bool, set_by: string|null, set_at: string|null}}
+   * @return array{held: bool, at_once: int, day_budget_usd: float|null, changed_by: string|null, changed_at: string|null, first_prompt: array{text: string, default: bool, set_by: string|null, set_at: string|null}}
    *   The limits, and what an agent is first told.
    */
   public function limits(Project $project): array {
@@ -127,7 +132,6 @@ final class Queue {
       'held' => $project->queueHeld,
       'at_once' => $project->atOnce,
       'day_budget_usd' => $project->dayBudgetUsd,
-      'run_budget_usd' => $project->runBudgetUsd,
       'changed_by' => $project->queueChangedBy === '' ? NULL : $project->queueChangedBy,
       'changed_at' => Time::text($project->queueChangedAt),
       'first_prompt' => $this->firstPrompt($project),
@@ -171,9 +175,10 @@ final class Queue {
    *   The project.
    * @param array<string, mixed> $changes
    *   Any of held (bool), at_once (0 for one each seat and no other limit),
-   *   day_budget_usd and run_budget_usd (a number of dollars; 0 or null for
-   *   no limit), and first_prompt (what an agent is first told; empty or
-   *   null for the cockpit's own words).
+   *   day_budget_usd (a number of dollars; 0 or null for no limit), and
+   *   first_prompt (what an agent is first told; empty or null for the
+   *   cockpit's own words). run_budget_usd, which was the project's limit
+   *   on one session's cost, is refused: that limit is the seat's.
    * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who sets them. A manager's.
    *
@@ -194,18 +199,18 @@ final class Queue {
       }
       $set['atOnce'] = $changes['at_once'];
     }
-    foreach (['day_budget_usd' => 'dayBudgetUsd', 'run_budget_usd' => 'runBudgetUsd'] as $key => $property) {
-      if (!array_key_exists($key, $changes)) {
-        continue;
-      }
-      $amount = $changes[$key];
+    if (array_key_exists('run_budget_usd', $changes)) {
+      throw CockpitError::invalid(self::NO_RUN_BUDGET);
+    }
+    if (array_key_exists('day_budget_usd', $changes)) {
+      $amount = $changes['day_budget_usd'];
       if ($amount !== NULL && !is_int($amount) && !is_float($amount)) {
         throw CockpitError::invalid('a budget is a number of US dollars, or nothing for no limit.');
       }
       if ($amount !== NULL && ($amount < 0 || $amount > 100000)) {
         throw CockpitError::invalid('a budget is between 0 and 100000 US dollars.');
       }
-      $set[$property] = $amount === NULL || (float) $amount === 0.0 ? NULL : round((float) $amount, 2);
+      $set['dayBudgetUsd'] = $amount === NULL || (float) $amount === 0.0 ? NULL : round((float) $amount, 2);
     }
     $words = FALSE;
     if (array_key_exists('first_prompt', $changes)) {
@@ -225,7 +230,7 @@ final class Queue {
       $words = $typed === '' || $typed === self::FIRST_PROMPT ? NULL : $typed;
     }
     if ($set === [] && $words === FALSE) {
-      throw CockpitError::invalid('nothing to set: give held, at_once, day_budget_usd, run_budget_usd or first_prompt.');
+      throw CockpitError::invalid('nothing to set: give held, at_once, day_budget_usd or first_prompt.');
     }
     $who = mb_substr($by->actorName() . ($by->isPerson() ? '' : ' (a seat)'), 0, 190);
     foreach ($set as $property => $value) {
@@ -490,10 +495,11 @@ final class Queue {
    *   supervisor says of the session it will host (title, cwd, host, model,
    *   permission_mode), to have it opened with the ticket.
    *
-   * @return array{ticket: array<string, mixed>|null, why: string, session: array<string, mixed>|null, run_budget_usd: float|null, first_prompt: string|null, agent: string}
+   * @return array{ticket: array<string, mixed>|null, why: string, session: array<string, mixed>|null, session_budget_usd: float|null, first_prompt: string|null, agent: string}
    *   The ticket, now held by the seat, with the session when one was asked
-   *   for and what the agent is first told; or no ticket and why. Either
-   *   way, which agent the seat's supervisor starts.
+   *   for, what one session of the seat may cost (NULL for no limit) and
+   *   what the agent is first told; or no ticket and why. Either way, which
+   *   agent the seat's supervisor starts.
    */
   public function next(Seat $seat, array $given): array {
     $project = $seat->project;
@@ -514,7 +520,7 @@ final class Queue {
         'ticket' => NULL,
         'why' => $why,
         'session' => NULL,
-        'run_budget_usd' => NULL,
+        'session_budget_usd' => NULL,
         'first_prompt' => NULL,
         'agent' => $seat->agent,
       ];
@@ -547,8 +553,8 @@ final class Queue {
         return [
           'ticket' => $this->tickets->shape($ticket),
           'why' => '',
-          'session' => $session === [] ? NULL : $this->sessions->open($seat, ['ticket' => $ticket->key] + $session + ['title' => $ticket->key . ' ' . $ticket->title], $project->runBudgetUsd),
-          'run_budget_usd' => $project->runBudgetUsd,
+          'session' => $session === [] ? NULL : $this->sessions->open($seat, ['ticket' => $ticket->key] + $session + ['title' => $ticket->key . ' ' . $ticket->title]),
+          'session_budget_usd' => $seat->sessionBudgetUsd,
           'first_prompt' => $this->firstPromptFor($ticket),
           'agent' => $seat->agent,
         ];

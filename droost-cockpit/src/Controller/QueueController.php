@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Controller;
 
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -33,6 +34,7 @@ final class QueueController extends WebController {
    * Places a ready ticket: top, up, down or bottom.
    */
   #[Route('/p/{project}/queue/place', name: 'cockpit_queue_place', methods: ['POST'])]
+  #[Does(tool: 'queue_place')]
   public function place(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'queue');
@@ -44,6 +46,7 @@ final class QueueController extends WebController {
    * Holds or releases the queue, or sets its limits.
    */
   #[Route('/p/{project}/queue/limits', name: 'cockpit_queue_limits', methods: ['POST'])]
+  #[Does(tool: 'queue_limits')]
   public function limits(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'queue');
@@ -56,7 +59,6 @@ final class QueueController extends WebController {
       $changes = [
         'at_once' => self::whole(self::field($request, 'at_once')),
         'day_budget_usd' => self::amount(self::field($request, 'day_budget_usd')),
-        'run_budget_usd' => self::amount(self::field($request, 'run_budget_usd')),
       ];
       $done = 'Limits saved.';
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\Request;
@@ -65,6 +66,7 @@ final class DashboardController extends WebController {
    * Sets the limits over all projects. An admin's.
    */
   #[Route('/limits', name: 'cockpit_limits', methods: ['POST'])]
+  #[Does(ticket: 'TICKET-80')]
   #[IsGranted('ROLE_ADMIN')]
   public function limits(Request $request): Response {
     $this->fromOurForm($request, 'limits');
@@ -79,6 +81,7 @@ final class DashboardController extends WebController {
    * Turns to another project.
    */
   #[Route('/switch', name: 'cockpit_switch', methods: ['POST'])]
+  #[Does(except: 'browser')]
   public function switch(Request $request): Response {
     $project = $this->theirs(self::field($request, 'project'));
     $this->fromOurForm($request, 'switch');

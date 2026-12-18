@@ -6,13 +6,16 @@ namespace Droost\Cockpit;
 
 use Droost\Cockpit\Domain\Answers;
 use Droost\Cockpit\Domain\Connectors;
+use Droost\Cockpit\Domain\Jira;
 use Droost\Cockpit\Domain\Knowledge;
 use Droost\Cockpit\Domain\Lookout;
 use Droost\Cockpit\Domain\Members;
+use Droost\Cockpit\Domain\Pages;
 use Droost\Cockpit\Domain\People;
 use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Domain\Removals;
+use Droost\Cockpit\Domain\Research;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Scratchpads;
 use Droost\Cockpit\Domain\Seats;
@@ -53,6 +56,9 @@ final class Cockpit {
     public readonly Connectors $connectors,
     public readonly Scratchpads $scratchpads,
     public readonly Todos $todos,
+    public readonly Research $research,
+    public readonly Pages $pages,
+    public readonly Jira $jira,
   ) {}
 
   /**

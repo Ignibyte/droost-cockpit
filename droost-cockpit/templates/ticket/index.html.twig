@@ -4,7 +4,16 @@
 {% block title %}Tickets{% endblock %}
 {% block subtitle %}{{ project.name }} · {{ tickets|length }} ticket{{ tickets|length == 1 ? '' : 's' }}{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Tickets</span>{% endblock %}
-{% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_ticket_new', {project: project.slug}) }}">{{ icons.icon('plus') }} New ticket</a>{% endblock %}
+{% block actions %}
+  {% if jira %}
+    <form method="post" action="{{ path('cockpit_tickets_jira_read', {project: project.slug}) }}">
+      <input type="hidden" name="_token" value="{{ csrf_token('jira-read') }}">
+      <button class="btn btn--primary" type="submit">{{ icons.icon('refresh') }} Read from Jira now</button>
+    </form>
+  {% else %}
+    <a class="btn btn--primary" href="{{ path('cockpit_ticket_new', {project: project.slug}) }}">{{ icons.icon('plus') }} New ticket</a>
+  {% endif %}
+{% endblock %}
 {% block tabs %}
   <nav class="tabs" aria-label="Sections">
     <a class="tabs__tab{{ view == 'board' ? ' is-active' }}" href="{{ path('cockpit_tickets', {project: project.slug, view: 'board', q: q, assignee: assignee}) }}">Board</a>
@@ -12,6 +21,12 @@
   </nav>
 {% endblock %}
 {% block body %}
+  {% if jira %}
+    {% if jira.error %}
+      <div class="flash flash--error" id="jira-failed" role="status">Jira could not be read, <span title="{{ jira.failed_at|when }}">{{ jira.failed_at|ago }}</span>: {{ jira.error }} What is here is what was last read{% if jira.read_at %}, <span title="{{ jira.read_at|when }}">{{ jira.read_at|ago }}</span>{% else %}: nothing yet{% endif %}.</div>
+    {% endif %}
+    <p class="muted" id="jira-source">These tickets are read from the Jira project <span class="mono">{{ jira.project }}</span>{% if jira.site %} at <span class="mono">{{ jira.site }}</span>{% endif %}, and Jira is the truth: a ticket is filed and edited there. {% if jira.read_at %}Last read <span title="{{ jira.read_at|when }}">{{ jira.read_at|ago }}</span>.{% else %}Not read yet.{% endif %}</p>
+  {% endif %}
   <form class="form form--inline" method="get" action="{{ path('cockpit_tickets', {project: project.slug}) }}">
     {% if view == 'board' %}<input type="hidden" name="view" value="board">{% endif %}
     <label class="visually-hidden" for="q">Search</label>
@@ -26,7 +41,7 @@
   </form>
 
   {% if tickets is empty %}
-    {{ ui.empty(q or assignee ? 'No ticket matches.' : 'No ticket yet.', q or assignee ? '' : 'File one here, or let an agent or your desktop app file it.') }}
+    {{ ui.empty(q or assignee ? 'No ticket matches.' : 'No ticket yet.', q or assignee ? '' : (jira ? 'Read them from Jira: the button above, or cockpit jira:read.' : 'File one here, or let an agent or your desktop app file it.')) }}
   {% elseif view == 'board' %}
     <div class="board" id="board" data-refresh="20" data-live="tickets">
       {% for state, column in columns %}

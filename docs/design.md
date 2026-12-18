@@ -274,8 +274,9 @@ longer holds; the rest of them does.
   188 and 278.
 - *With the names on in so narrow a pane the row has little room:* at 375
   pixels with a mouse, 55 pixels between its arrows, where it had 107
-  before the arrows. The names stay beside the brand and the tools there,
-  as decided above; TICKET-78 asks what should become of it.
+  before the arrows. The names stayed beside the brand and the tools there,
+  as decided above, until TICKET-78 gave them the row the icons have
+  (below).
 - *The mark is the Droost symbol.* `public/droost-symbol.png` is the
   Droost project's logo, a drop with a rocket in it: `logo.png` in the
   project's repository on drupal.org, taken from the copy with the white
@@ -291,6 +292,43 @@ longer holds; the rest of them does.
   row is at its start, which shifts the links as the row begins to move;
   a label drawn by the script; a new icon for "<" (it is `chevron-right`,
   turned round).
+
+**With the names on, the narrowest pane gives them the row the icons
+have** (2026-12-18, TICKET-78). Found while building the arrows and left
+for a decision of its own: with the names on, at 640 pixels and under and
+with a mouse, the cockpit's row of names stood beside the brand and the
+tools with an arrow at each end. At 375 pixels that left it 55 pixels,
+one name or part of one, and a person pressed through the bar a name at a
+time.
+
+- *The names get a row of their own there, as the icons have.* At 640
+  pixels and under, names on or off, the cockpit's bar breaks once after
+  the brand and the tools, and the links and their two arrows are the row
+  under it, the pane wide. At 375 pixels with a mouse the row of names is
+  about 279 pixels between its arrows: two whole names and most of a
+  third. The project's bar has nothing beside its row and is as it was.
+- *The same five rules, said again.* The icons' rules in that block are
+  left word for word and the names' stand beside them, each under the
+  names on. So with the names off nothing changes at any width or height,
+  and above 640 pixels nothing changes with them on: a test holds the two
+  sets to each other, and fails for a rule in the block that places a bar
+  and has no twin.
+- *The bars scroll away with the page there, names on too.* They are
+  three rows again, and a pane that narrow does not give that much of
+  itself to links: the answer the icons already had.
+- *Nothing but the row's place changes.* The arrows, the fade at the edge
+  with more, the script, the markup and each link's name are untouched,
+  and on a screen with no hover, where no arrow is drawn, the row simply
+  has the pane's width.
+- *Turned down: drawing no arrows at 640 pixels and under.* It gives the
+  row back the 107 pixels it had before the arrows, which is one name and
+  part of another at 375 pixels, and the owner asked for the arrows.
+- *Turned down: arrows that lie over the row's ends.* They cover a link,
+  which is why TICKET-77 turned them down, and leave the same 107 pixels.
+- *Turned down: taking the brand or the tools away.* The tools hold the
+  button that turns the names off again.
+- *Turned down: names on a second row.* A bar's links are one row at
+  every width (TICKET-77).
 
 **The Tickets page opens on the list** (2026-12-17, TICKET-79). The owner:
 "lets default tickets to the list format btw." The address that names no
@@ -817,6 +855,164 @@ extension, with nothing in it that belongs to one company or one tracker.
   the cockpit does not have; a preview drawn by the server as the person
   types, which is a request for every pause in typing; writing an editor.
 
+**Research beside the Scratchpad, in parts that are always there**
+(2026-12-17, TICKET-72). The owner: "We should have a research area. This
+is similar to scratchpad but needs to be when asked to research". A
+scratchpad holds anything, so a reader cannot tell a finding from a note,
+nor what in it was checked. A piece of research is read later, by someone
+who decides something on it, and they need the question, where the answer
+came from, how sure it is and how old it is, in the same place every time.
+
+- *Built as a scratchpad is, and not as a kind of scratchpad.* One table,
+  `research`, one entity, `ResearchPiece`, and one service,
+  `Domain\Research`, with the scratchpad's rules word for word where they
+  apply: for one project or for every project, reached by whoever may use
+  its project and answered to anyone else as one that is not there, who
+  wrote it and who last did, a `revision` that a rewrite must name, lengths
+  refused and not cut, removed by a person from a page that asks once
+  more, with a line of kind `research` in the Removed log, and by no tool.
+  Turned down: a `kind` column on `scratchpads`. Every reader of that
+  table would have to leave research out, the Scratchpad's "current" one
+  could become a piece of research, and turning research off would mean
+  hiding rows of a table that is on.
+- *The parts are columns.* The question, the sources, what is verified,
+  what is only inferred, how old the data is, the decisions left open and
+  the findings are each a column, and the page draws all seven headings in
+  one order from `Research::PARTS`. An empty part keeps its heading and a
+  line that begins "Missing." and says what is not there; a tool's answer
+  names the empty ones in `missing`. Turned down: one Markdown text whose
+  headings the page looks for. A heading spelt another way would read as a
+  missing part, and a seat would be told to format a document where it can
+  be asked for a field. A title and the question are needed, since a piece
+  with no question is a scratchpad; every other part may be empty, because
+  research with no source written down is better kept and marked than
+  refused and lost.
+- *Verified and inferred are two parts, not a mark on each line.* What
+  the reader needs first is which of the two a claim is, and two parts say
+  it without a notation a seat has to keep to.
+- *No current piece.* The Scratchpad's link opens the newest one, since a
+  scratchpad says where work stands now. Research is looked up: the link
+  opens the list, newest written first, each with its question and how old
+  its data is, and `research_get` needs an id.
+- *A rewrite changes the parts it names.* `scratchpad_rewrite` takes the
+  whole text. A piece has eight parts, and a seat that corrects one should
+  not send, and risk changing, the other seven: a part left out stays as
+  it was. The revision is the piece's, not a part's, so a rewrite of one
+  part is still refused when another part changed since it was read.
+- *The Scratchpad's editor, on the findings alone.* The form loads the
+  same files and the same script, `public/scratchpad-editor.js`, which
+  takes the one box that carries its attribute. The other parts are plain
+  boxes of Markdown: they are short, and seven editors on one form is a
+  page nobody can scroll. Nothing was added under `public/`.
+- *Turned off by a lever in the environment.* The ticket asks for a
+  module that can be on or off. The cockpit has no modules: what it lets
+  be turned off is a line of its environment, as `COCKPIT_LIVE_STREAMS`
+  and `COCKPIT_PERSON_ONLY_ANSWERS` are, so Research got one,
+  `COCKPIT_RESEARCH`, on unless it is 0. Off, each of its pages answers
+  "not found", `CoreNav` yields no link and `Mcp\ResearchTools` yields no
+  tool, so a call to one is a call to a tool that is not there. The table,
+  its rows and the service are untouched, and an extension that asks for
+  `Domain\Research` still gets it. The tools are in a provider of their
+  own, beside `CoreTools`, so that the switch is one line in one place.
+  Turned down: a settings page and a switch for each person or project
+  (the cockpit has neither a settings table nor a page for one, and
+  TICKET-74 asks for modules a project turns on, which is where a switch
+  kept in the database belongs); leaving the migration out when it is off
+  (the schema would then depend on a setting).
+- Left out, as for a scratchpad: research in `knowledge_search`, an event
+  for one that was written, the text a part had before a rewrite. A piece
+  is not tied to a ticket.
+
+**A page is content a seat writes, and never code** (2026-12-17,
+TICKET-73). The owner: "We need a page functionality in which you can
+create pages in code using whatever the user needs. Reports etc". Until
+now a new page was code: a controller and a template in the application,
+or an extension that is built and installed. That is right for a page
+with behaviour and far too much for a report asked for this afternoon,
+which landed in the Scratchpad: one stream of working notes, with no
+address a person would keep and no chart.
+
+- *Content, drawn by the cockpit.* A page is a row: a title and its
+  content, written through `page_write` and shown at `/pages/<id>` on the
+  next request. There is nothing to build because nothing of the page is
+  code: the cockpit's own template draws every one. Turned down: a page
+  as a Twig template or a file a seat writes into the application. A
+  template is code that runs in the cockpit with the cockpit's reach, a
+  file needs a deploy or a shared disk, and neither is listed, revised at
+  a revision or removed as everything else a seat writes is.
+- *Markdown and chart blocks, and not a list of typed blocks.* The
+  content is one Markdown text, as a scratchpad's is: a table of figures
+  is a Markdown table, and a chart is a fenced block marked `chart`. A
+  seat already writes Markdown, a person can read the source, and one
+  text is one thing to revise at a revision. Turned down: content as a
+  JSON list of blocks (text, table, chart), which makes every paragraph a
+  structure and gives a seat a format to get wrong.
+- *What a page may hold is refused when it is written, and not only made
+  safe when it is drawn.* A page is written by an agent and shown to a
+  person signed in, on the cockpit's own origin, so script in one would
+  act as that person. Three layers keep it out, and each is enough for
+  script by itself. `Domain\PageContent::check()` parses the content with
+  the parser it is drawn with and refuses HTML of any kind, an image, and
+  a link to anything but an http, an https or a mailto address or one
+  with no scheme; it reads the parser's own nodes, so what stands inside
+  code is text and is kept, and a tag spelt in a way a pattern would miss
+  is still the parser's HTML node. `PageContent::html()` draws with the
+  settings the `md` filter has, HTML shown as text and an unsafe link
+  given no address, so a row written past the rules draws nothing live.
+  And every page is sent with the policy that runs only the cockpit's own
+  scripts. The ticket asks that a page which asks for more is refused and
+  told that an extension is the way, which the second and third layers
+  alone would not do: they would show the markup as text and say nothing.
+  All HTML is refused, a `<br>` included, and not a list of dangerous
+  tags: a list is what an attacker reads for the tag it left out, and a
+  seat that is refused a `<br>` is told so and writes a line break.
+- *Images are refused.* The ticket names text, tables and charts. An
+  image is a request the reader's browser makes to an address a seat
+  chose: from elsewhere the policy would not show it, and from the
+  cockpit itself it is a request made as the person. A row that holds one
+  all the same is drawn as the words that describe it.
+- *A chart is figures, and the cockpit draws it.* A seat gives
+  `{"type", "title", "labels", "series", "unit"}` and never a drawing.
+  `Domain\Chart` checks the figures (a bar or a line chart, 1 to 60
+  labels, 1 to 6 series, one number for each label, nothing else in it)
+  and writes the SVG: every element is the cockpit's and every word is
+  escaped. The drawing names no colour. Each series has a class,
+  `chart__s1` to `chart__s6`, and `cockpit.css` gives each one of the
+  design system's variables, which are `light-dark()` values, so the
+  chart follows the theme with nothing drawn twice. Under the drawing is
+  a table of the same figures, always shown: a reader who cannot see the
+  drawing, or who wants the number, has every figure, and the drawing's
+  label says where they are. Turned down: a charting library in the
+  browser (a script, and a second copy of the colours); an SVG a seat
+  writes (markup from an agent, which is what is refused); a chart drawn
+  from a Markdown table above it (which table, and which column, is a
+  convention a seat has to keep to); more kinds of chart before anybody
+  has asked for one. A chart the cockpit cannot draw is refused when the
+  page is written, by its number on the page, with the reason; another
+  kind is told that an extension is the way.
+- *Every version is kept, whole.* The ticket asks that earlier versions
+  are kept, which a scratchpad and a piece of research do not do. Each
+  write and each rewrite adds a row to `page_versions`, never rewritten,
+  as `spec_revisions` is; the `pages` row holds the page as it stands, so
+  the list and a read need no join. An earlier version is read through
+  `page_get` with its `revision` and at `/pages/<id>/versions/<n>`.
+  Turned down: keeping the difference between two versions (a version
+  could then be read only through every one before it).
+- *A person reads and removes; a seat writes.* The ticket asks for a tool
+  that writes and a tool that revises, so there is no form: a person who
+  wants a page changed says so to the seat that wrote it. Removing is a
+  person's, from a page that asks once more, with a line of kind `page`
+  in the Removed log, and by no tool, as for everything else.
+- *The rest is research's, word for word:* for one project or for every
+  project, reached by whoever may use its project and answered to anyone
+  else as one that is not there, a `revision` that a rewrite must name,
+  lengths refused and not cut, a link in the bar that opens the list, and
+  a lever in the environment, `COCKPIT_PAGES`, that turns the addresses,
+  the link and the tools off and leaves the rows.
+- Left out: a form for a person, images, a third kind of chart, two
+  versions compared, pages in `knowledge_search`, an event for one that
+  was written, a page as a dashboard panel.
+
 **A to-do list a seat writes and a person crosses off** (2026-12-16). An
 agent that finds something only a person can do (a decision, a sign-in, a
 call to make, a thing to look at on Thursday) had nowhere to leave it that
@@ -1167,6 +1363,192 @@ other is a false alarm. Both are now held by `BackTest`.
   the first finding is fixed, the second is marked as answered with the
   reason above.
 
+**Every action a page offers says what else does the same** (2026-12-18,
+TICKET-76). The owner: "everything in the control plane should be
+controlled by you". An action that exists only as a button is one an agent
+cannot take, and nobody notices the gap when a page is added. So the gap
+is made to fail.
+
+- *A declaration beside the route, not a guess from names.* Each
+  controller method whose route changes something carries `#[Does]`: a
+  tool, a command, an exception, or the ticket it waits on. `Web\Actions`
+  reads the router and the declarations. Turned down: matching route names
+  to tool names (`cockpit_ticket_move` to `ticket_move` works until the
+  first that does not, and a match proves nothing about what the tool
+  does); one map file apart from the controllers (a new route is written
+  in one file and forgotten in the other, and an extension cannot edit the
+  cockpit's map); reading the templates for forms (a form is drawn in more
+  than one place, and the route is the one thing each action has once).
+- *A route that takes more than GET is an action.* The check cannot see a
+  GET that acts. The rule that a GET changes nothing covers that, and the
+  one that does, the one-time sign-in link, declares itself.
+- *The Vault and the API are excepted by their controllers, whole.* The
+  Vault's code is not touched by anything that is not the Vault, a
+  declaration included, and a route added to it is the exception without
+  saying so: nothing of the Vault ever gets a tool. Nothing under
+  `Controller\Api` is a page.
+- *The exceptions are one list with reasons, and none may be unused.* The
+  ticket named three: the Vault, answering as the person, and approving a
+  plan or marking a ticket done. The owner's word for the run added what
+  the cockpit already held to: credentials and removing. Two more are not
+  a person's at all and had to be said so that nothing is skipped in
+  silence: `browser` (turning to another project keeps nothing) and
+  `program` (the API). An exception no action uses fails the check.
+- *A tool that records a person's word is named with its exception.*
+  `request_answer`, `question_answer`, `spec_mark` and `ticket_move` are
+  as they were. The action names the tool and `answering` or `deciding`:
+  the tool carries what the person said, and what stays theirs is said
+  beside it.
+- *What an admin alone does is a command's, not a tool's.* Making a seat,
+  its token, its agent, removing it, who is in a project and a person's
+  password each have a rule that takes an admin or the operator. A tool
+  would have to say which seats are an admin's, which is a decision about
+  what a seat is and not about this check. The commands were there but
+  for one, `seat:agent`, which is new; the rule it calls is unchanged.
+- *Two tools.* `request_overrule` and `ticket_diff_read` do what only a
+  page did, each a manager's and each through the rule the page calls
+  (`Sessions::overrule()`, `Checkout::diff()` and `Tickets::putDiff()`),
+  so each refuses what its page refuses.
+- *One action waits on a ticket.* The limits over all projects are "the
+  one no program lifts" (above). Giving them a tool or a command would
+  undo that, so the action names TICKET-80, where the owner decides, and a
+  test fails when that ticket is no longer open.
+- *The same check in three places.* A test runs it on the cockpit's
+  routes and holds the whole inventory as one table, so a declaration
+  that changes shows in review. `cockpit actions` runs it in any cockpit,
+  with its extensions' routes: the test suite does not load an extension.
+  A tool that a line of the environment turned off (`COCKPIT_RESEARCH=0`)
+  is said to be off, and is not a failure.
+
+**What one session may cost is the seat's (2026-12-18, TICKET-75).** The
+owner's words: "we shouldnt concern ourselves with amount of tokens a run
+can use. But we should leave that as an agent settings". There were two
+limits on one session's cost, the project's (`run_budget_usd`, on the Queue
+page) and the supervisor's own `--max-cost`, and the smaller held. Now
+there is one, a setting of the agent's seat, empty until a person sets it,
+and empty is no limit.
+
+- *On the seat, because the cost follows the agent.* What a session may
+  spend depends on which agent does the work and who pays for it, not on
+  the project the ticket is in. The seat already says which agent its
+  supervisor starts, and the limit is set beside that, by the same people:
+  an admin on the seat's page, the operator with `cockpit seat:limit`. No
+  tool sets it, for the reason no tool chooses a seat's agent (*What an
+  admin alone does is a command's*, above).
+- *Both of the others are removed, not kept beside it.* The ticket asks
+  that a session of a seat with no limit is never paused for its cost.
+  Either of the two kept, whether it overruled the seat's setting or was
+  overruled by it, would pause such a session, and three places to look
+  for one number is how two of them come to disagree.
+- *Refused, not ignored.* A supervisor given `--max-cost` does not start,
+  and `queue_limits` given `run_budget_usd` sets nothing; each says where
+  the limit is set now. Taking the value and doing nothing with it would
+  leave someone believing a limit holds.
+- *Nothing is carried over.* The migration drops the project's column and
+  gives no seat its project's value: the setting is empty until a person
+  sets it, and a limit nobody chose for that seat is what the owner asked
+  to be rid of.
+- *The queue still carries it.* The supervisor learns the limit from the
+  queue's answer (`session_budget_usd`), read as the session is opened,
+  as it learned the project's. So a change holds from the seat's next
+  session without the supervisor being restarted, an open session keeps
+  what it was opened with, and setting it does not wait on the seat being
+  idle, as changing its agent does.
+- *A Codex seat keeps a limit that cannot hold, and says so.* Refusing to
+  set one would make the setting depend on the seat's agent, which an
+  admin can change the next minute. It is kept, and the seat's page, the
+  command and the session's events each say it does not hold.
+- *Turned down:* a limit in tokens (the owner's words are that the
+  cockpit is not to concern itself with them); the limit as a field of
+  the supervisor's own configuration, which only the person at that
+  machine could read; a cockpit-wide default for new seats, which is a
+  limit nobody chose again.
+- What a day may cost, per project and over all projects, is untouched:
+  those stop new work from starting and pause nothing.
+
+**Jira as a ticket source the cockpit reads itself** (TICKET-74,
+2026-12-17). A project may take its tickets from Jira. The cockpit asks
+Jira itself, and only reads.
+
+- *The account is the environment's, the project holds a name.* An
+  account is three lines, `COCKPIT_JIRA_<NAME>_SITE`, `_USER` and
+  `_TOKEN`, in the real environment or the uncommitted `.env.local`. They
+  are read each time Jira is asked and kept nowhere. A project's row holds
+  the account's name and the Jira project's key, and who set them. So a
+  copy of the database, a page, a tool's answer and a log hold no secret,
+  and no form, tool or command has a field a token could be typed into.
+  *Turned down:* the token in the database, sealed or not (the key to
+  unseal it would sit beside it); a file path in the environment (one more
+  thing to keep readable by the right user, for nothing the lines do not
+  do); the person's vault, which no seat, tool or command reads, on
+  purpose.
+- *The site is part of the account.* A token is sent only to the host the
+  operator wrote beside it. No page, tool or command names a site, so a
+  seat, a manager or an admin on a page cannot point the cockpit at a host
+  and have it send a token there, or use the cockpit to ask an address of
+  its own choosing. An admin chooses among the names the environment
+  gives. The site must be `https://` and a host and nothing more; a
+  redirect is not followed, since it would carry the Authorization header
+  to wherever Jira's answer names; and the client that asks is Symfony's
+  `NoPrivateNetworkHttpClient`, which resolves the host and refuses a
+  loopback, link-local or private address, so a mistaken or a rebound
+  name does not reach the cockpit's own network. A Jira on a private
+  network is therefore not read: that is said under What is not built.
+- *There is no cockpit-wide switch.* Research and Pages have a line that
+  turns them off; this has no cockpit-wide line, because the account's
+  lines are already one: with none, no project can read Jira, and no
+  setting, tool or line of Jira is shown. With one, each project is off
+  until an admin turns it on. One fewer line that can disagree with the
+  others.
+- *Only an admin turns it on.* Where a project's tickets come from decides
+  what every seat in it works on and which account's reach is used. A
+  manager reads; an agent's seat does neither.
+- *The Jira project's key is the ticket prefix.* A ticket keeps its own
+  key, which is what a run names, what a branch and a worktree are called
+  after and what a person says. A mapping from one key to another would
+  be one more thing to get wrong, so the keys must agree, and a project is
+  added with that prefix.
+- *Only GET.* The search (`/rest/api/3/search/jql`, by page token) and the
+  issue endpoint. The cockpit has no code that sends Jira anything else,
+  and a test holds every request a read makes to that. The account needs
+  read access only.
+- *A command, a tool and a button; no daemon.* The cockpit has no process
+  that runs by itself, and this does not add one: whoever runs it puts
+  `cockpit jira:read` on a timer. A later read asks for what Jira updated
+  since the last one, as a length of time (`updated >= -Nm`) and not a
+  date, because Jira reads a date in the asking account's time zone; ten
+  minutes are added for two clocks that disagree. `--all` asks for
+  everything again.
+- *Jira's words, the cockpit's work.* Title, type and text are Jira's and
+  are set at each read; editing them here would be undone by the next
+  read, so it is refused and the refusal says where to edit. Filing is
+  refused too: a number given out here could be given out by Jira later.
+  The state is Jira's at the two ends and the cockpit's in the middle.
+  Jira's kind of status (to do, in progress, done) sets the state when the
+  ticket is new and when that kind changes; between changes, a manager's
+  `ready` and a run's `in_progress` and `review` stand, because Jira has
+  no word for "a person said build it" or "the gates passed". Done is
+  Jira's alone: a manager's move into or out of `done` is refused, so the
+  cockpit never says done for a ticket Jira holds open, and the other
+  moves are made, so a run on such a ticket works as on any other. *Turned
+  down:* refusing every move (no run could report), and following Jira's
+  status at every read (a run's review would be put back to in progress
+  ten minutes later).
+- *A ticket the cockpit had is taken over, never duplicated.* A project
+  that mirrored its tickets in by hand keeps their comments, log, runs
+  and diff. Its state moves only when Jira is further on. A ticket removed
+  here stays removed.
+- *A failed read changes nothing and says so in the cockpit's words.* What
+  an HTTP client says of a failure can hold the address and the headers,
+  and a server's answer can repeat what it was sent. So neither is ever
+  repeated: the line is "Jira at <host>" and what happened, from the
+  status alone. It is kept on the project, shown on its tickets page until
+  a read succeeds, and logged as a warning.
+- *Turned off, the tickets are ordinary.* The marks of where a ticket came
+  from stay in its row, and count only while its project reads Jira, so
+  turning it on again takes the tickets up where they were. The ticket's
+  log still says `jira` for what a read did.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -1198,7 +1580,7 @@ What is different here, on purpose:
 | Answers and approvals from the command line; the web page may not reach an agent | Answers and approvals on a page, by a person signed in, from anywhere |
 | "Relay, don't decide" is an instruction to the model that relays | An agent's seat never answers, and the cockpit keeps whether a person signed in or their desktop app gave the answer: the rule is the code's |
 | A tool call's input is kept in the run's files | Only the one line that names a step leaves the agent's machine |
-| A run over its budget is something a person notices | `--max-cost` pauses the session for a person |
+| A run over its budget is something a person notices | A seat's limit on one session's cost, when someone set one, pauses the session for a person |
 
 ### The queue, readiness, a stuck session, answers on record
 
@@ -1212,7 +1594,9 @@ as the smallest thing that keeps a person in charge:
   ticket and opens its session in the same step, under a lock on the
   cockpit's one row of limits (on the project until 2026-12-15), so the
   limits hold when two ask at once. The limits are few: hold
-  the queue, how many at once, what a day and one session may cost. Why
+  the queue, how many at once and what a day may cost (and, until
+  2026-12-18, what one session may cost, which is the seat's now: *What one
+  session may cost is the seat's*, below). Why
   nothing starts is always a sentence a person can read.
 - **Readiness.** Two halves, because two parties can see different things.
   The cockpit checks the ticket (it says what is wanted, its spec is
@@ -1430,9 +1814,10 @@ signed in:
   included.
 - **Cost: tokens, said; nothing counted.** Codex reports tokens with each
   turn, not dollars. The supervisor sends no cost, says the tokens in each
-  turn's end line, refuses `--max-cost` in a Codex seat (a limit it cannot
-  keep) and says once in the session's events that a project's limit on one
-  session does not hold; the day's cost does not count the session, as it
+  turn's end line and says once in the session's events that the seat's
+  limit on one session does not hold (until 2026-12-18 it was the project's
+  limit, and `--max-cost` was refused in a Codex seat as a limit it cannot
+  keep; the flag is gone for every seat now); the day's cost does not count the session, as it
   does not count the runner's. Turned down for now: Codex's
   `estimatedUsageUsdMicros`, given only on some sign-ins and not seen
   (TICKET-53); giving a Codex seat no ticket in a project with a cost limit,
@@ -1553,5 +1938,9 @@ queue.
    landing a worktree, a snapshot of the site's database as a ticket starts
    and files on a ticket are tickets of their own. The intake flow was not
    asked about.
+6a. **Whether a program may set the limits over all projects.** An admin
+   sets them on the Dashboard, and no tool and no command does, by the
+   decision of 2026-12-15. It is the one action of a page that nothing
+   else does and that is no exception: TICKET-80.
 7. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are
    untouched. The add-on refuses to install beside the old one.

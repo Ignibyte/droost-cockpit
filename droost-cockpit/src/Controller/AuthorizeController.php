@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Connectors;
+use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Http\PageHeaders;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -38,6 +39,7 @@ final class AuthorizeController extends WebController {
    * Asks, on GET; takes the person's answer, on POST.
    */
   #[Route('/oauth/authorize', name: 'cockpit_oauth_authorize', methods: ['GET', 'POST'])]
+  #[Does(except: 'credentials')]
   public function authorize(Request $request): Response {
     return $request->isMethod('POST') ? $this->answer($request) : $this->ask($request);
   }

@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+{% set earlier = shown != page.revision %}
+{% block title %}{{ title }}{% endblock %}
+{% block subtitle %}by {{ page.author }} {{ page.createdAt|ago }}{% if page.revision > 1 %} · rewritten by {{ page.updatedBy }} {{ page.updatedAt|ago }}, revision {{ page.revision }}{% endif %} · about {{ page.project ? page.project.name : 'every project' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_pages') }}">Pages</a>{% if earlier %}<a href="{{ path('cockpit_page_show', {id: page.id}) }}">{{ page.id }}</a><span>revision {{ shown }}</span>{% else %}<span>{{ page.id }}</span>{% endif %}{% endblock %}
+{% block actions %}
+  <a class="btn btn--ghost" href="{{ path('cockpit_pages') }}">All pages</a>
+  <a class="btn btn--ghost btn--danger" href="{{ path('cockpit_page_remove', {id: page.id}) }}">Remove…</a>
+{% endblock %}
+{# The content is drawn by the `page_content` filter: Markdown, any HTML in it shown
+   as text, and each chart drawn by the cockpit from its figures. #}
+{% block body %}
+  <div class="stack" id="page">
+    {% if earlier %}<div class="flash flash--notice" id="page-earlier">This is revision {{ shown }}, an earlier version: the page is at revision {{ page.revision }} now. <a href="{{ path('cockpit_page_show', {id: page.id}) }}">Read the current one</a>.</div>{% endif %}
+    <div class="card"><div class="card__body prose page__content" id="page-content">{{ content|page_content }}</div></div>
+    <section class="card card--flush" id="page-versions">
+      <div class="card__header"><h2 class="card__title">Versions</h2></div>
+      <table class="table">
+        <thead><tr><th>Revision</th><th>Title then</th><th>By</th><th class="table__num">Written</th></tr></thead>
+        <tbody>
+        {% for version in versions %}
+          <tr{{ version.revision == shown ? ' aria-current="true"' }}>
+            <td>{% if version.revision == page.revision %}<a href="{{ path('cockpit_page_show', {id: page.id}) }}">{{ version.revision }}</a> <span class="badge badge--info">current</span>{% else %}<a href="{{ path('cockpit_page_version', {id: page.id, revision: version.revision}) }}">{{ version.revision }}</a>{% endif %}</td>
+            <td>{{ version.title }}</td>
+            <td>{{ version.written_by }}{% if version.by_person %} <span class="muted">(person)</span>{% endif %}</td>
+            <td class="table__num muted nowrap" title="{{ version.written_at|when }}">{{ version.written_at|ago }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+{% endblock %}

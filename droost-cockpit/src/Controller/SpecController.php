@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Domain\Diff;
 use Droost\Cockpit\Entity\Spec;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -34,6 +35,7 @@ final class SpecController extends WebController {
    * Writes a new spec.
    */
   #[Route('/new', name: 'cockpit_spec_new', methods: ['GET', 'POST'], priority: 10)]
+  #[Does(tool: 'spec_save')]
   public function new(Request $request, string $project): Response {
     $in = $this->project($project);
     $values = ['title' => '', 'body' => '', 'note' => ''];
@@ -77,6 +79,7 @@ final class SpecController extends WebController {
    * Writes a new revision of a spec.
    */
   #[Route('/{spec}/edit', name: 'cockpit_spec_edit', methods: ['GET', 'POST'])]
+  #[Does(tool: 'spec_save')]
   public function edit(Request $request, string $project, string $spec): Response {
     $in = $this->project($project);
     $entity = $this->found(fn () => $this->cockpit->specs->entity($in->id, $spec));
@@ -101,6 +104,7 @@ final class SpecController extends WebController {
    * Approves or retires a spec, or makes it a draft again.
    */
   #[Route('/{spec}/mark', name: 'cockpit_spec_mark', methods: ['POST'])]
+  #[Does(tool: 'spec_mark', except: 'deciding')]
   public function mark(Request $request, string $project, string $spec): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'spec-act');
@@ -113,6 +117,7 @@ final class SpecController extends WebController {
    * Removes a spec: a page that asks once more, and the form on it.
    */
   #[Route('/{spec}/remove', name: 'cockpit_spec_remove', methods: ['GET', 'POST'])]
+  #[Does(except: 'removing')]
   public function remove(Request $request, string $project, string $spec): Response {
     $in = $this->project($project);
     $entity = $this->found(fn () => $this->cockpit->specs->entity($in->id, $spec));

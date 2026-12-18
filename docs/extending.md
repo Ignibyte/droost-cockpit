@@ -58,7 +58,7 @@ something that was then undone.
 | `SessionRequestAnswered` | that was answered | `request`, `actor` (`Droost\Cockpit\Domain\TheRecord` when the cockpit answered from what a person put on record) |
 | `SessionStuck` | the cockpit noticed a session is stuck; sent once | `session`, `kind` (`silent`, `quiet`, `repeating`), `detail`, `paused` |
 | `SessionChanged` | an agent's session opened, changed state, ended, or got steps or journal lines (a sync that brings nothing new sends none; one that changes the state and brings lines sends one of each) | `session`, `what` (`opened`, `state`, `ended`, `lines`) |
-| `Removed` | a person removed a ticket, a spec, a scratchpad, a to-do (`kind` is `todo`), a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
+| `Removed` | a person removed a ticket, a spec, a scratchpad, a piece of research (`kind` is `research`), a page a seat wrote (`kind` is `page`), a to-do (`kind` is `todo`), a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
 
 `actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
 signed in, or the operator at the cockpit's own command. `isPerson()` tells
@@ -225,13 +225,15 @@ along a long bar is not seen until the bar is scrolled.
 
 A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
 `tickets`, `queue`, `up`, `down`, `top`, `board`, `runs`, `questions`,
-`agents`, `specs`, `knowledge`, `scratchpad`, `todo`, `vault`, `projects`,
+`agents`, `specs`, `knowledge`, `scratchpad`, `research`, `pages`, `todo`,
+`vault`, `projects`,
 `activity`, `extensions`, `settings`, `user`, `logout`, `plus`, `check`,
 `x`, `clock`, `alert`, `diff`, `link`, `search`, `chevron-right`,
 `chevron-down`, `sun`, `moon`, `menu`, `external`, `edit`, `play`,
 `pause`, `refresh`, `copy`, `contrast`, `names`, `default`. The cockpit's
 own entries use `dashboard`, `questions`, `agents`, `activity`,
-`scratchpad`, `todo`, `vault`, `projects`, `user`, `extensions`, `tickets`,
+`scratchpad`, `research`, `pages`, `todo`, `vault`, `projects`, `user`,
+`extensions`, `tickets`,
 `queue`, `runs`, `specs`, `knowledge` and `settings`, each once: two
 entries with one icon are hard to tell apart.
 A `NavItem` that names none gets `link`. A name the template does not have
@@ -248,6 +250,30 @@ A panel's `render()` answers HTML. Use Twig for it (ask for
 `card__title`, `card__body`, `table`, `badge`, `stat`, `timeline`. Every
 component, with the markup it expects, is on the cockpit's own style guide:
 `/styleguide.html`.
+
+**A page of content needs no extension.** A report, a summary, a table
+of figures or a chart that a person asked to see is written by a seat
+through the tool `page_write`, and the cockpit shows it under **Pages**
+at an address of its own on the next request: no class, no restart, no
+build. Such a page is content, and only content: Markdown (text, lists,
+links and tables) and charts, each a fenced block marked `chart` that
+holds its figures, which the cockpit draws. It is listed, revised through
+`page_rewrite` at a revision with every earlier version kept, and removed
+by a person. The README's tools section says how one is written.
+
+| The page is | It is |
+|---|---|
+| words, tables and charts, the same for everyone who may read it, written once and revised now and then | content: `page_write` |
+| drawn from what the cockpit holds at the moment it is opened (the tickets, the runs, a count) | an extension: a controller that reads the services |
+| something a person acts on: a form, a button, a filter, a sort | an extension |
+| laid out or styled in a way of its own, or holds an image, markup or script | an extension |
+| in need of its own storage, its own rules of who sees what, or its own address | an extension: a controller, or a bundle with its own entities |
+| a panel on the dashboard or beside a ticket | an extension: `DashboardPanelInterface`, `TicketPanelInterface` |
+
+A page that asks for more than content is refused when it is written:
+HTML of any kind, an image, a link to anything but an http, an https or a
+mailto address, a kind of chart the cockpit does not draw. The refusal
+says what was found and names this document, and what follows is the way.
 
 **A page of its own** is a controller with a `#[Route]`. Routes in
 `extensions/` are found too. Extend
@@ -279,8 +305,58 @@ whoever is signed in: a page or a panel that reads that way narrows it to
 `Workbench::ids()` itself. A `TicketPanelInterface` panel is shown on a
 ticket's page, which only someone in its project opens. A Doctrine query of its
 own also finds what was removed, which the services leave out: it asks for
-`removedAt IS NULL` on a ticket, a spec, a scratchpad, a to-do and a project, and for `live = 1`
+`removedAt IS NULL` on a ticket, a spec, a scratchpad, a piece of research, a page, a to-do and a project, and for `live = 1`
 on a seat.
+
+## Say what else does what a page does
+
+Whatever a person can do on a page of the cockpit, an agent can do through
+an MCP tool or a command, and a check keeps it so. An extension's pages
+are held to it as the cockpit's own are: the check reads the router, and a
+route in `extensions/` or in a bundle is in the router.
+
+A controller method whose route changes something (it takes a method other
+than GET and HEAD) says, beside its `#[Route]`, what does the same, with
+`Droost\Cockpit\Extension\Does`:
+
+```php
+use Droost\Cockpit\Extension\Does;
+
+#[Route('/p/{project}/release-calendar/freeze', name: 'release_freeze', methods: ['POST'])]
+#[Does(tool: 'release_freeze')]
+public function freeze(Request $request, string $project): Response {
+```
+
+| It says | When |
+|---|---|
+| `#[Does(tool: 'release_freeze')]` | an MCP tool does the same: one of the cockpit's, or one your `ToolProviderInterface` adds. Several: `tool: ['a', 'b']` |
+| `#[Does(command: 'release:freeze')]` | a command does, by the name typed after `cockpit` (the console's `cockpit:release:freeze`) |
+| `#[Does(except: 'removing')]` | it stays a person's, or is no page: one of the exceptions below. With a tool beside it (`tool: 'spec_mark', except: 'deciding'`), the tool records the person's word and nothing more |
+| `#[Does(ticket: 'TICKET-80')]` | what does the same is still to be decided or built, and that ticket says so |
+
+The exceptions are the cockpit's, in `Droost\Cockpit\Web\Actions::EXCEPTIONS`,
+each with its reason: `vault`, `answering`, `deciding`, `credentials`,
+`removing`, `browser` (it changes only what a person's browser has open)
+and `program` (an address a program calls with a seat's token, not a
+page). An extension names one of them and cannot add one: an action of
+yours that fits none gets a tool or a command.
+
+`cockpit actions` prints every action of the cockpit it is run in, yours
+among them, with what does the same, and exits 1 when one says nothing or
+names a tool, a command or an exception that is not there:
+
+```
+POST /p/{project}/release-calendar/freeze (route release_freeze,
+CockpitExtension\Release\CalendarController::freeze) changes something and
+does not say what else does the same. Write a tool or a command that does
+it and name it beside the route: …
+```
+
+Run it after adding a page. The cockpit's own test suite runs the same
+check on the cockpit's routes; it does not load your extension, so the
+command is the check for yours. A route that takes only GET is not asked
+anything: a GET changes nothing. One that does act on a GET can say so
+with `#[Does]`, and is then listed.
 
 ## Read and change things
 
@@ -293,22 +369,25 @@ Ask for the cockpit's services in a constructor, by class:
 | `Specs` | specs and their revisions |
 | `Knowledge` | entries and the projects' documents |
 | `Scratchpads` | the working documents: `latest($actor)` and `current($actor)` for what an actor reaches, `get()`, `write()`, and `rewrite()`, which must be given the revision that was read and refuses when the scratchpad is no longer at it. Each takes the actor and answers another project's scratchpad as one that is not there |
+| `Research` | the pieces of research: `latest($actor)` for what an actor reaches, `get()`, `write($projectId, $parts, $actor)`, and `rewrite($id, $revision, $parts, $actor)`, which must be given the revision that was read, changes the parts it is given and refuses when the piece is no longer at that revision. `$parts` is an array by name: `title`, `question`, `sources`, `verified`, `inferred`, `age`, `decisions`, `body`; `Research::PARTS` has each part's heading and the most characters it holds. Each takes the actor and answers another project's piece as one that is not there. `on()` says whether this cockpit has Research turned on (`COCKPIT_RESEARCH`): off, the cockpit shows no page, link or tool of its own for it, and the service works as before |
+| `Pages` | the pages a seat writes through a tool: `latest($actor)` for what an actor reaches, `get($id, $actor, $revision)` for one as it stands or as it stood, `write($projectId, $title, $content, $actor)`, and `rewrite($id, $revision, $title, $content, $actor)`, which must be given the revision that was read, changes the title, the content or both (`NULL` leaves one as it was), keeps what the page was as a version and refuses when the page is no longer at that revision. Both refuse content a page may not hold, through `PageContent::check()`: HTML, an image, an unsafe link, a chart that cannot be drawn. `PageContent::html()` draws content (`page_content` in Twig), and `Chart::read()` reads a chart's figures. Each takes the actor and answers another project's page as one that is not there. `on()` says whether this cockpit has Pages turned on (`COCKPIT_PAGES`): off, the cockpit shows no address, link or tool of its own for them, and the service works as before |
 | `Todos` | the to-do list: `listing($actor, $projectId, $tag, $all, $dueWithin)` answers `open`, `done` and `older` for what an actor reaches; `get()`, `add()` and `edit()`; `done()` and `reopen()`, which refuse an actor that is neither a person nor a manager's seat; `Todos::due()` reads a time due. Each takes the actor and answers another project's to-do as one that is not there, and each that depends on the time takes the moment as its last argument, for a test |
 | `Seats`, `Projects` | the seats and the projects; `Seats::revoke()` and `Projects::remove()` remove one, a person's only |
 | `Members` | who is in a project: `of()`, `add()` and `remove()` (an admin's or the operator's, each an entry in the People log), `projects($actor)` and `ids($actor)` for what an actor may use, `sees()` and `seats()` for the seats they are shown |
 | `People` | the people who sign in, their passwords, and the People log |
 | `Connectors` | the apps a person lets in to `/mcp` over OAuth: `of($person)` their connections, `end()` one; the rest is the sign-in itself, which no extension needs to call |
 | `Health` | how a seat is |
+| `Jira` | Jira as where a project's tickets come from, read and never written: `available()` (whether the environment names an account), `about($project)` (the account's name, the site's host, the Jira project, the last read and why one failed; never the user or the token), `read($project, $keys, $all, $actor)`, a manager's; `set()` and `off()`, an admin's. `Ticket::fromJira()` says whether a ticket is read from Jira; a read raises `TicketChanged` and `TicketMoved`, with no actor, for a ticket Jira changed, and no `TicketCreated` for one it brings in |
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |
 | `Reading` | what a question is about: `about($questionOrRequest)` answers its ticket's key, the ticket and the spec it builds when the cockpit holds them, the run, the session, and for a run's question the session's question that waits beside it (`cockpit_about()` in Twig); `requests($ticket)` and `questions($ticket)` are the questions open on a ticket. It does not ask who is looking: narrow to `Workbench::ids()` first, as with any reading across projects |
 | `Answers` | the answers on record |
-| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Scratchpads::remove()`, `Todos::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
+| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Scratchpads::remove()`, `Research::remove()`, `Pages::remove()`, `Todos::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
 
 Change things through these services and not by writing to the entities:
 the rules (who may move a ticket, that a ticket's log is never rewritten,
 that a move is one of the table's) are in the services, and so are the
-events. `Tickets`, `Specs`, `Scratchpads` and `Todos` refuse an actor who may not
+events. `Tickets`, `Specs`, `Scratchpads`, `Research`, `Pages` and `Todos` refuse an actor who may not
 use the project, as if the project were not there; hand them the person signed in
 (`WebController::person()`) and the rule holds for your page too. Reading through Doctrine (`EntityManagerInterface`, the entities in
 `Droost\Cockpit\Entity`) is fine.

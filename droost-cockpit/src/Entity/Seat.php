@@ -116,6 +116,16 @@ class Seat implements ActorInterface {
   public string $agent = self::CLAUDE_CODE;
 
   /**
+   * What one session of an agent's seat may cost in US dollars, or NULL.
+   *
+   * NULL until a person sets it, and NULL is no limit. The queue gives it
+   * to the supervisor with each ticket, and the supervisor pauses a session
+   * that has cost that much.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?float $sessionBudgetUsd = NULL;
+
+  /**
    * The person it belongs to, when an app they let in signs in to it.
    */
   #[ORM\ManyToOne]

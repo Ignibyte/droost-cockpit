@@ -54,8 +54,8 @@ final class KernelTest extends CockpitTestCase {
     $notified = $this->request('POST', '/mcp', $token, ['jsonrpc' => '2.0', 'method' => 'notifications/initialized']);
 
     self::assertSame([200, 'application/json'], [$listed->status, $listed->headers['Content-Type'] ?? NULL]);
-    // The cockpit's 49, and the one the stand-in extension adds.
-    self::assertCount(50, (array) self::dig(self::body($listed), 'result', 'tools'));
+    // The cockpit's 59, and the one the stand-in extension adds.
+    self::assertCount(60, (array) self::dig(self::body($listed), 'result', 'tools'));
     self::assertStringContainsString('TICKET-1', (string) json_encode(self::body($called)));
     self::assertSame([202, ''], [$notified->status, $notified->body], 'a notification is accepted and gets no body');
   }
@@ -118,7 +118,15 @@ final class KernelTest extends CockpitTestCase {
     $base = '/work-items/v1';
 
     $seat = self::body($this->request('GET', $base . '/seat', $token));
-    self::assertSame(['seat' => ['name' => 'agent', 'role' => 'agent', 'project' => 'demo', 'agent' => 'claude-code']], $seat);
+    self::assertSame([
+      'seat' => [
+        'name' => 'agent',
+        'role' => 'agent',
+        'project' => 'demo',
+        'agent' => 'claude-code',
+        'session_budget_usd' => NULL,
+      ],
+    ], $seat);
     self::assertSame(201, $this->request('POST', $base . '/items/TICKET-1/comments', $token, ['text' => 'Seen.'])->status);
     self::assertSame(400, $this->request('POST', $base . '/items/TICKET-1/comments', $token, ['text' => ' '])->status);
     self::assertSame(404, $this->request('POST', $base . '/items/TICKET-9/comments', $token, ['text' => 'Seen.'])->status);

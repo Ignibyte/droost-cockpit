@@ -1,6 +1,6 @@
 ---
 title: Every action a page offers has a tool or a command, and a check fails when one does not
-status: backlog
+status: done
 ticket_number: 76
 type: feature
 created: 2026-12-17
@@ -11,6 +11,8 @@ created: 2026-12-17
 ## Summary
 
 The owner said on 2026-12-17: "everything in the control plane should be controlled by you" and "the control plane is less about the user browsing themselves and more about you driving it so the user can have better insight into whats going on". Whatever a person can do on a page of the cockpit, an agent is to be able to do through an MCP tool or a command, and a check is to say when that is not so.
+
+Made ready on 2026-12-17 on the owner's word: "i would like to finish off the remaining cockpit tickets".
 
 The check, a test or a gate, lists each action a page offers (each form and each button that changes something) and fails when no MCP tool or command does the same. Three things stay a person's alone and are named in the check as exceptions, each with its reason: the Vault; answering a question as the person; and approving a plan or marking a ticket done.
 

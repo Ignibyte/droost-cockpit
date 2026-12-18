@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Domain\Knowledge;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -40,6 +41,7 @@ final class KnowledgeController extends WebController {
    * Writes an entry down.
    */
   #[Route('/knowledge/new', name: 'cockpit_knowledge_new', methods: ['GET', 'POST'], priority: 10)]
+  #[Does(tool: 'knowledge_add')]
   public function new(Request $request, string $project): Response {
     $in = $this->project($project);
     $supersedes = $request->query->getInt('supersedes');

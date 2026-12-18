@@ -7,7 +7,11 @@
 {% block subtitle %}{{ ui.badge(ticket.status) }} <span class="badge badge--muted">{{ ticket.type }}</span> filed by {{ ticket.createdBy }} {{ ticket.createdAt|ago }}{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><a href="{{ path('cockpit_tickets', {project: project.slug}) }}">Tickets</a><span>{{ ticket.key }}</span>{% endblock %}
 {% block actions %}
-  <a class="btn" href="{{ path('cockpit_ticket_edit', {project: project.slug, key: ticket.key}) }}">{{ icons.icon('edit') }} Edit</a>
+  {% if ticket.fromJira %}
+    <a class="btn" href="{{ ticket.sourceUrl }}" rel="noopener noreferrer">Open in Jira</a>
+  {% else %}
+    <a class="btn" href="{{ path('cockpit_ticket_edit', {project: project.slug, key: ticket.key}) }}">{{ icons.icon('edit') }} Edit</a>
+  {% endif %}
   <a class="btn btn--ghost btn--danger" href="{{ path('cockpit_ticket_remove', {project: project.slug, key: ticket.key}) }}">Remove…</a>
 {% endblock %}
 {% block tabs %}
@@ -48,6 +52,9 @@
       {% elseif tab == 'history' %}
         <div class="card"><div class="card__body">{{ ui.timeline(log) }}</div></div>
       {% else %}
+        {% if ticket.fromJira %}
+          <p class="muted" id="ticket-source">Read from Jira, which is the truth: its words are edited there, not here. Its status in Jira is <strong>{{ ticket.sourceStatus }}</strong>. Last read {% if ticket.readAt %}<span title="{{ ticket.readAt|when }}">{{ ticket.readAt|ago }}</span>{% else %}never{% endif %}.</p>
+        {% endif %}
         <div class="card">
           <div class="card__body prose">{% if ticket.body|trim %}{{ ticket.body|md }}{% else %}<p class="muted">This ticket has no text.</p>{% endif %}</div>
         </div>
@@ -112,7 +119,9 @@
                 {% endfor %}
               </div>
             </form>
-            <p class="field__help">A run moves its own ticket to in progress and to review. The rest is yours.</p>
+            <p class="field__help">A run moves its own ticket to in progress and to review. {% if ticket.fromJira %}Jira says when it is done: close it there.{% else %}The rest is yours.{% endif %}</p>
+          {% elseif ticket.fromJira %}
+            <p class="field__help">Jira says when a ticket is done and when it is open again: reopen it there.</p>
           {% endif %}
         </div>
       </div>

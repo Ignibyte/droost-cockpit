@@ -100,13 +100,11 @@ final class Sessions {
    * @param array<string, mixed> $given
    *   What the supervisor says of it: ticket, title, cwd, host, model,
    *   permission_mode.
-   * @param float|null $budgetUsd
-   *   What the session may cost, when the queue that gave the ticket says.
    *
    * @return array<string, mixed>
    *   The session.
    */
-  public function open(Seat $seat, array $given, ?float $budgetUsd = NULL): array {
+  public function open(Seat $seat, array $given): array {
     if ($seat->project === NULL) {
       throw CockpitError::forbidden('a session is opened from a seat bound to a project.');
     }
@@ -142,10 +140,11 @@ final class Sessions {
     );
     $session->model = mb_substr(Json::string($given, 'model'), 0, 100);
     $session->permissionMode = $mode;
-    // A session keeps the agent its seat named when it was opened. A Codex
-    // session's cost is not known in dollars, so no limit on it holds.
+    // A session keeps the agent its seat named when it was opened, and what
+    // its seat said one session may cost then. A Codex session's cost is
+    // not known in dollars, so no limit on it holds.
     $session->agent = $seat->agent;
-    $session->budgetUsd = $session->agent === Seat::CODEX ? NULL : $budgetUsd;
+    $session->budgetUsd = $session->agent === Seat::CODEX ? NULL : $seat->sessionBudgetUsd;
     $this->unit->atomic(function () use ($session): void {
       $this->unit->em->persist($session);
       $this->unit->raise(new SessionChanged($session, SessionChanged::OPENED));

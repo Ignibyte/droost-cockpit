@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Controller;
 
+use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Entity\Ticket;
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -29,6 +31,7 @@ final class AgentController extends WebController {
    * Makes a seat, and shows its token this once.
    */
   #[Route('/agents/new', name: 'cockpit_agent_new', methods: ['GET', 'POST'], priority: 10)]
+  #[Does(command: 'seat:add')]
   #[IsGranted('ROLE_ADMIN')]
   public function new(Request $request): Response {
     $values = [
@@ -65,6 +68,7 @@ final class AgentController extends WebController {
    * Changes which agent a seat's supervisor starts.
    */
   #[Route('/agents/{name}/agent', name: 'cockpit_agent_agent', methods: ['POST'])]
+  #[Does(command: 'seat:agent')]
   #[IsGranted('ROLE_ADMIN')]
   public function agent(Request $request, string $name): Response {
     $this->fromOurForm($request, 'seat-agent');
@@ -74,6 +78,23 @@ final class AgentController extends WebController {
       fn () => $this->cockpit->seats->setAgent($seat->name, $agent, $this->person()),
       sprintf('The seat %s\'s supervisor starts %s from its next ticket.', $seat->name, $agent === Seat::CODEX ? 'Codex' : 'Claude Code'),
     );
+    return $this->redirectToRoute('cockpit_agent', ['name' => $seat->name], Response::HTTP_SEE_OTHER);
+  }
+
+  /**
+   * Sets what one session of a seat may cost, or takes the limit away.
+   */
+  #[Route('/agents/{name}/limit', name: 'cockpit_agent_limit', methods: ['POST'])]
+  #[Does(command: 'seat:limit')]
+  #[IsGranted('ROLE_ADMIN')]
+  public function limit(Request $request, string $name): Response {
+    $this->fromOurForm($request, 'seat-limit');
+    $seat = $this->seat($name);
+    $amount = self::amount(self::field($request, 'session_budget_usd'));
+    $this->attempt(function () use ($seat, $amount): void {
+      $this->cockpit->seats->setSessionBudget($seat->name, $amount, $this->person());
+      $this->addFlash('success', Seats::budgetLine($seat));
+    });
     return $this->redirectToRoute('cockpit_agent', ['name' => $seat->name], Response::HTTP_SEE_OTHER);
   }
 
@@ -96,6 +117,7 @@ final class AgentController extends WebController {
    * Gives a seat a new token, and shows it this once.
    */
   #[Route('/agents/{name}/token', name: 'cockpit_agent_token', methods: ['POST'])]
+  #[Does(command: 'seat:token')]
   #[IsGranted('ROLE_ADMIN')]
   public function token(Request $request, string $name): Response {
     $this->fromOurForm($request, 'seat-act');
@@ -118,6 +140,7 @@ final class AgentController extends WebController {
    * Removes a seat: a page that asks once more, and the form on it.
    */
   #[Route('/agents/{name}/remove', name: 'cockpit_agent_remove', methods: ['GET', 'POST'])]
+  #[Does(command: 'seat:revoke')]
   #[IsGranted('ROLE_ADMIN')]
   public function remove(Request $request, string $name): Response {
     $seat = $this->seat($name);

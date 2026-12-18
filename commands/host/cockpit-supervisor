@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #ddev-generated
 ## Description: Host an agent's session, Claude Code's or Codex's as the seat says, for each ticket the cockpit's queue gives this project's agent seat
-## Usage: cockpit-supervisor [--once] [--ticket=ID] [--mode=auto|default|acceptEdits] [--model=…] [--max-cost=USD] [--allow-dirty] [--preflight='…'] [--worktrees] [--worktree-setup='…'] [--prompt='…'] [--token-file=…]
-## Example: "ddev cockpit-supervisor", "ddev cockpit-supervisor --ticket=TICKET-3 --once --max-cost=5"
+## Usage: cockpit-supervisor [--once] [--ticket=ID] [--mode=auto|default|acceptEdits] [--model=…] [--allow-dirty] [--preflight='…'] [--worktrees] [--worktree-setup='…'] [--prompt='…'] [--token-file=…]
+## Example: "ddev cockpit-supervisor", "ddev cockpit-supervisor --ticket=TICKET-3 --once"
 
 # Runs on the host, where the agent's command (claude, or codex) is signed
 # in, with the host's Node. It sits in the project's agent seat (the token

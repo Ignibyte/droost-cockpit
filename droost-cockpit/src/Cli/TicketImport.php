@@ -43,6 +43,9 @@ final class TicketImport {
    */
   public function folder(string $slug, string $dir, Streams $to, bool $update = FALSE): void {
     $project = $this->projects->bySlug($slug);
+    if ($project->readsJira()) {
+      throw CockpitError::forbidden(sprintf('the tickets of %1$s are read from Jira (cockpit jira:read %1$s), and Jira is the truth: ticket:import is for a project whose tickets are files. Turn Jira off for it first: cockpit project:jira %1$s --off.', $project->slug));
+    }
     $dir = rtrim($dir, '/');
     if ($dir === '' || !is_dir($dir)) {
       throw CockpitError::invalid('ticket:import needs the folder of tickets, e.g. droost/tickets.');

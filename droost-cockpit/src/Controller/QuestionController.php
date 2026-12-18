@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Droost\Cockpit\Controller;
 
+use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -47,6 +48,7 @@ final class QuestionController extends WebController {
    * Puts an answer on record by hand.
    */
   #[Route('/questions/record/add', name: 'cockpit_question_record_add', methods: ['POST'])]
+  #[Does(tool: 'record_save')]
   public function recordAdd(Request $request): Response {
     $project = $this->theirs(self::field($request, 'project'));
     $this->fromOurForm($request, 'record');
@@ -61,6 +63,7 @@ final class QuestionController extends WebController {
    * Retires an answer on record.
    */
   #[Route('/questions/record/{id}/retire', name: 'cockpit_question_record_retire', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'record_save')]
   public function recordRetire(Request $request, int $id): Response {
     $recorded = $this->found(fn () => $this->cockpit->answers->entity($id));
     $this->within($recorded->project, sprintf('No answer on record %d.', $id));
@@ -73,6 +76,7 @@ final class QuestionController extends WebController {
    * Records the person's answer.
    */
   #[Route('/questions/{id}/answer', name: 'cockpit_question_answer', methods: ['POST'], requirements: ['id' => '\d+'])]
+  #[Does(tool: 'question_answer', except: 'answering')]
   public function answer(Request $request, int $id): Response {
     $question = $this->found(fn () => $this->cockpit->runs->questionEntity($id));
     $this->within($question->project, sprintf('No question %d.', $id));

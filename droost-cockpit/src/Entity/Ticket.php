@@ -90,6 +90,36 @@ class Ticket {
   public ?Spec $spec = NULL;
 
   /**
+   * Where it was read from: `jira`, or '' for a ticket of the cockpit's own.
+   */
+  #[ORM\Column(length: 16)]
+  public string $source = '';
+
+  /**
+   * When it was last read from there.
+   */
+  #[ORM\Column(nullable: TRUE)]
+  public ?\DateTimeImmutable $sourceReadAt = NULL;
+
+  /**
+   * Its status there, in that place's own name for it.
+   */
+  #[ORM\Column(length: 190)]
+  public string $sourceStatus = '';
+
+  /**
+   * The kind of status that is, as last read: new, indeterminate or done.
+   */
+  #[ORM\Column(length: 16)]
+  public string $sourceCategory = '';
+
+  /**
+   * Its address there.
+   */
+  #[ORM\Column(length: 255)]
+  public string $sourceUrl = '';
+
+  /**
    * Who filed it, by name.
    */
   #[ORM\Column(length: 190)]
@@ -152,6 +182,27 @@ class Ticket {
   ) {
     $this->createdAt = Time::now();
     $this->updatedAt = $this->createdAt;
+  }
+
+  /**
+   * Whether it is read from Jira, in a project that reads Jira now.
+   *
+   * A project that was turned off again keeps where its tickets came from,
+   * and they are ordinary tickets until it is turned on.
+   */
+  public function fromJira(): bool {
+    return $this->source === 'jira' && $this->project->readsJira();
+  }
+
+  /**
+   * When it was last read from Jira: itself, or with its project.
+   *
+   * A read of the project asks for what changed since the last, so a ticket
+   * it did not name was as the cockpit has it then.
+   */
+  public function readAt(): ?\DateTimeImmutable {
+    $project = $this->project->jiraReadAt;
+    return $project !== NULL && ($this->sourceReadAt === NULL || $project > $this->sourceReadAt) ? $project : $this->sourceReadAt;
   }
 
 }
