@@ -1,6 +1,6 @@
 ---
 title: Version 0.5.0: the version's places say 0.5.0, ready for the owner to push and release
-status: in_progress
+status: review
 ticket_number: 81
 type: task
 created: 2026-12-23
