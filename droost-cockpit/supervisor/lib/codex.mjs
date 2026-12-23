@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { clip, summarise } from './words.mjs';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 // What each of the cockpit's modes asks of Codex. acceptEdits has no match:
 // in workspace-write Codex already changes files in its folder without

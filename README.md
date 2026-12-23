@@ -18,7 +18,7 @@ run's events to it.
 
 It is a Symfony application (Symfony 7.4, Doctrine ORM, Twig) on MySQL. It
 runs beside one project as a ddev add-on, or on its own for many projects
-and agents. This is version 0.4.0: see [What is not built](#what-is-not-built)
+and agents. This is version 0.5.0: see [What is not built](#what-is-not-built)
 before relying on it.
 
 ```
@@ -28,7 +28,7 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              57 tools, 5 prompts, the projects' documents         │
+   │  /mcp              60 tools, 5 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
    │                    questions, specs, knowledge, scratchpads, to-dos,    │
