@@ -22,7 +22,7 @@
                 {% if file.moved %}<p data-edit="moved">The project's file changed after the edit was written: the lines below are against the file as it is now.</p>{% endif %}
                 <p>To put it there, run this where the project's checkout is, look at it with <code>git diff</code> and commit it:</p>
                 <pre class="code-block" data-edit="command">cockpit project:edited {{ project.slug }} {{ file.path }} &gt; {{ file.path }}</pre>
-                <p class="field__help">With the ddev add-on: <code class="nowrap">ddev cockpit project:edited {{ file.path }} &gt; {{ file.path }}</code>. Or <a href="{{ path('cockpit_skills_edited', {project: project.slug, path: file.path}) }}" download="{{ file.path }}" data-edit="download">download the edit's text</a> and put it in place of the file. This page says the edit is in the project once the project sends the file again: <code class="nowrap">cockpit project:sync</code>.</p>
+                <p class="field__help">With the ddev add-on: <code>ddev cockpit project:edited {{ file.path }} &gt; {{ file.path }}</code>. Or <a href="{{ path('cockpit_skills_edited', {project: project.slug, path: file.path}) }}" download="{{ file.path }}" data-edit="download">download the edit's text</a> and put it in place of the file. This page says the edit is in the project once the project sends the file again: <code class="nowrap">cockpit project:sync</code>.</p>
                 {% if file.lines %}{{ ui.diff(file.lines) }}{% endif %}
                 <form method="post" action="{{ path('cockpit_skills_withdraw', {project: project.slug}) }}">
                   <input type="hidden" name="_token" value="{{ csrf_token('skills') }}">
