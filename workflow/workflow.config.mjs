@@ -4,6 +4,34 @@
 // keeps this file's hash from when it began, and is refused once the file
 // says something else: the rules do not change under a run.
 
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+
+// Where this checkout's application is inside ddev's web container. ddev
+// serves the main checkout at /var/www/html and `ddev exec` starts there
+// wherever it is typed, so a git worktree under the main checkout
+// (.worktrees/<name>) has to be named: without this a worktree's gates would
+// judge the main checkout's code. In the main checkout this is
+// /var/www/html/droost-cockpit, as it always was.
+const HERE = path.resolve(import.meta.dirname, '..');
+const MAIN = (() => {
+  try {
+    const common = execFileSync(
+      'git', ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+      { cwd: HERE, encoding: 'utf8' },
+    ).trim();
+    return path.dirname(common);
+  } catch {
+    return HERE;
+  }
+})();
+const INSIDE = path.relative(MAIN, HERE);
+if (INSIDE.startsWith('..') || path.isAbsolute(INSIDE) || /[^A-Za-z0-9._\/-]/.test(INSIDE)) {
+  throw new Error(`This checkout (${HERE}) is not under the one ddev serves (${MAIN}), or its path has a character a gate's command cannot carry: its gates cannot run in the web container.`);
+}
+const APP_DIR = path.posix.join('/var/www/html', INSIDE.split(path.sep).join('/'), 'droost-cockpit');
+const inApp = (command) => `ddev exec --dir ${APP_DIR} ${command}`;
+
 const PHP = ['droost-cockpit/src/', 'droost-cockpit/tests/', 'droost-cockpit/bin/'];
 const APP = [
   ...PHP,
@@ -65,17 +93,18 @@ export default {
 
   gates: {
     phpcs: {
-      run: "ddev exec 'cd droost-cockpit && vendor/bin/phpcs'",
+      run: inApp('vendor/bin/phpcs'),
       when: PHP,
     },
     phpstan: {
-      run: "ddev exec 'cd droost-cockpit && vendor/bin/phpstan analyse --no-progress'",
+      run: inApp('vendor/bin/phpstan analyse --no-progress'),
       when: [...PHP, 'droost-cockpit/config/'],
     },
-    // Over a real database, cockpit_test, which the suite empties. About a
-    // minute.
+    // Over a real database, cockpit_test, which the suite empties. A worktree
+    // whose droost-cockpit/.env.test.local sets TEST_TOKEN has a database of
+    // its own (cockpit_test<token>), so two suites can run at once.
     phpunit: {
-      run: "ddev exec 'cd droost-cockpit && vendor/bin/phpunit'",
+      run: inApp('vendor/bin/phpunit'),
       when: [...APP, 'docs/'],
       timeout: 1200,
     },
