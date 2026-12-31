@@ -450,11 +450,11 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['knowledge_search'] = [
       'title' => 'Search what the cockpit knows',
-      'description' => 'Finds entries seats and people wrote down (facts, decisions, runbooks, notes), the specs, and the documents projects sent (AGENTS.md, droost wiki, lever file) by their words. Search before deciding how to do something in a project: another seat may have learned it already. With no query, the latest entries.',
+      'description' => 'Finds entries seats and people wrote down (facts, decisions, runbooks, notes), the specs, and the documents projects sent (AGENTS.md, droost wiki, lever file) by their words. Search before deciding how to do something in a project: another seat may have learned it already. With no query, the latest entries. A document\'s hit has kind "document", its path, its title and whether it is a page of the project\'s wiki ("wiki"); the kind "wiki" finds wiki pages only. Read one whole with document_read.',
       'properties' => [
         'query' => ['type' => 'string'],
         'project' => array_merge($project, ['description' => 'Search one project (and what is known cockpit-wide).']),
-        'kind' => ['type' => 'string', 'enum' => array_merge(Knowledge::KINDS, ['document', 'spec'])],
+        'kind' => ['type' => 'string', 'enum' => array_merge(Knowledge::KINDS, ['document', 'wiki', 'spec'])],
         'limit' => ['type' => 'integer', 'description' => 'Default 20.'],
       ],
       'required' => [],
@@ -611,7 +611,7 @@ final class CoreTools implements ToolProviderInterface {
 
     $tools['document_read'] = [
       'title' => 'Read a project document',
-      'description' => 'The text of a document a project sent, by its path (project_get lists them): AGENTS.md, droost/wiki/site.md, droost/droost.yml and the like. It is the project\'s own account of itself, as of when it was last sent.',
+      'description' => 'The text of a document a project sent, by its path (project_get lists them): AGENTS.md, droost/wiki/site.md, droost/droost.yml and the like. It is the project\'s own account of itself, as of when it was last sent, and whole: a wiki page comes with the block droost wrote at its head.',
       'properties' => ['project' => $project, 'path' => ['type' => 'string']],
       'required' => ['path'],
       'reads' => TRUE,

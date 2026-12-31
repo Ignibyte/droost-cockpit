@@ -1,6 +1,6 @@
 ---
 title: A project's Knowledge page shows the project's wiki pages
-status: ready
+status: review
 ticket_number: 89
 type: feature
 priority: 27

@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Cli\CommandLine;
+use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\OAuthError;
 use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\User;
 use Droost\Cockpit\Extension\ReadinessFinding;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -227,10 +230,10 @@ final class CliTest extends CockpitTestCase {
 
     self::assertSame(0, $first['exit'], $first['err']);
     self::assertStringContainsString('Project my-site added.', $first['out']);
-    self::assertStringContainsString('my-site: 3 document(s), 3 changed, 0 removed.', $first['out']);
+    self::assertStringContainsString('my-site: 5 document(s), 5 changed, 0 removed.', $first['out']);
     self::assertSame('my-site-agent', $this->cockpit->seats->authenticate($token)?->name);
     self::assertSame('0600', substr(sprintf('%o', fileperms($env)), -4));
-    self::assertSame("my-site: 3 document(s), 0 changed, 0 removed.\n", $second['out']);
+    self::assertSame("my-site: 5 document(s), 0 changed, 0 removed.\n", $second['out']);
     self::assertSame('DROOST_COCKPIT_TOKEN=' . $token . "\n", file_get_contents($env), 'the token is not rotated');
     self::assertNotNull($this->cockpit->seats->byName('desk'));
 
@@ -446,7 +449,98 @@ final class CliTest extends CockpitTestCase {
     self::assertArrayNotHasKey('something_new', $facts, 'only the facts the cockpit knows are kept');
     self::assertSame([0, "/bin/false brief answered no facts.\n"], [$silent['exit'], $silent['err']]);
     self::assertSame([0, 'could not run ' . $fixtures . "/no-droost brief.\n"], [$missing['exit'], $missing['err']]);
-    self::assertStringContainsString('demo: 3 document(s)', $missing['out'], 'the documents are kept either way');
+    self::assertStringContainsString('demo: 5 document(s)', $missing['out'], 'the documents are kept either way');
+  }
+
+  /**
+   * The command reads a project's wiki, and reading it again keeps it true.
+   *
+   * The folder holds a page in each of the two wiki folders, a file of the
+   * wiki that is no Markdown, and AGENTS.md. It is read three times: as it
+   * is, again with nothing changed, and with one page changed and one gone.
+   */
+  public function testProjectSyncReadsTheWikiAndReadsItAgain(): void {
+    $project = $this->project();
+    $this->browser->loginUser($this->member('rae', 'Rae'));
+    $dir = $this->folder();
+    new Filesystem()->mirror(__DIR__ . '/fixtures/project', $dir);
+    $knowledge = $this->cockpit->knowledge;
+    // What each card of the Knowledge page lists: its links' words.
+    $cards = function (): array {
+      $crawler = $this->browser->request('GET', '/p/demo/knowledge');
+      self::assertResponseIsSuccessful();
+      $cards = [];
+      foreach ($crawler->filter('.page-body .card') as $card) {
+        $card = new Crawler($card);
+        $cards[trim($card->filter('.card__title')->text())] = [
+          $card->filter('tbody a')->each(static fn (Crawler $link): string => trim($link->text())),
+          $card->filter('tbody td.table__num')->each(static fn (Crawler $cell): string => trim($cell->text())),
+        ];
+      }
+      return $cards;
+    };
+    // Every document is made to say it was read long ago.
+    $age = function (): void {
+      $this->cockpit->unit->em->getConnection()->executeStatement("UPDATE documents SET synced_at = '2026-01-05 08:00:00'");
+      $this->cockpit->unit->em->clear();
+    };
+
+    $first = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame([0, "demo: 5 document(s), 5 changed, 0 removed.\n"], [$first['exit'], $first['out']], $first['err']);
+    $listed = $cards();
+    self::assertSame(['News listing', 'The site'], $listed['Wiki'][0], 'the page under docs/wiki by its block\'s title, the one under droost/wiki by its heading');
+    self::assertSame(['read just now', 'read just now'], $listed['Wiki'][1]);
+    self::assertSame(['AGENTS.md', 'droost/droost.yml', 'droost/wiki/map.yml'], $listed['The project\'s documents'][0], 'no wiki page is among the documents, and the wiki\'s file that is no Markdown is');
+
+    // Read again with nothing changed: nothing counts as changed, and each
+    // page says the time of this reading.
+    $age();
+    self::assertStringNotContainsString('just now', $cards()['Wiki'][1][0]);
+    $second = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 5 document(s), 0 changed, 0 removed.\n", $second['out']);
+    self::assertSame(['read just now', 'read just now'], $cards()['Wiki'][1]);
+    $this->browser->request('GET', '/p/demo/documents/docs/wiki/modules/news.md');
+    self::assertSelectorTextContains('.page-subtitle', 'read just now');
+    foreach ($knowledge->search('lighthouse', $project, 'wiki') as $hit) {
+      self::assertGreaterThan('2026-12-01', $hit['synced_at']);
+    }
+    self::assertGreaterThan('2026-12-01', $knowledge->document($project, 'droost/wiki/site.md')['synced_at']);
+
+    // One page's text changes and the other page is gone.
+    $age();
+    file_put_contents($dir . '/docs/wiki/modules/news.md', "---\ntitle: News listing\n---\nNews is a view, twenty to a page, newest first by its beacon date.\n");
+    unlink($dir . '/droost/wiki/site.md');
+    $third = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 4 document(s), 1 changed, 1 removed.\n", $third['out']);
+    $listed = $cards();
+    self::assertSame([['News listing'], ['read just now']], $listed['Wiki']);
+    $this->browser->request('GET', '/p/demo/documents/docs/wiki/modules/news.md');
+    $page = (string) $this->browser->getResponse()->getContent();
+    self::assertStringContainsString('twenty to a page', $page);
+    self::assertStringNotContainsString('twelve to a page', $page);
+    $body = $knowledge->document($project, 'docs/wiki/modules/news.md')['body'];
+    self::assertStringContainsString('beacon date', $body);
+    self::assertStringNotContainsString('lighthouse', $body);
+    self::assertSame(['docs/wiki/modules/news.md'], array_column($knowledge->search('beacon', $project), 'path'));
+    self::assertSame([], $knowledge->search('twelve', $project), 'the old text is not found');
+    $crawler = $this->browser->request('GET', '/p/demo/knowledge?q=beacon');
+    self::assertSame(['News listing'], $crawler->filter('.page-body tbody a')->each(static fn (Crawler $link): string => trim($link->text())));
+    $crawler = $this->browser->request('GET', '/p/demo/knowledge?q=twelve');
+    self::assertCount(0, $crawler->filter('.page-body tbody a'));
+
+    // The page that is gone: not found by a word only it had, and not there.
+    self::assertSame([], $knowledge->search('zebra', $project));
+    $crawler = $this->browser->request('GET', '/p/demo/knowledge?q=zebra');
+    self::assertCount(0, $crawler->filter('.page-body tbody a'));
+    $this->browser->request('GET', '/p/demo/documents/droost/wiki/site.md');
+    self::assertResponseStatusCodeSame(404);
+    try {
+      $knowledge->document($project, 'droost/wiki/site.md');
+      self::fail('a page that is gone was read');
+    }
+    catch (CockpitError $e) {
+      self::assertSame('the project has sent no document droost/wiki/site.md.', $e->getMessage());
+    }
   }
 
   /**

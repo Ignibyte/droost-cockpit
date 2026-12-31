@@ -1835,6 +1835,48 @@ scripts off. The script only remembers.
   the form of the limits over all projects to the Projects page, so every
   section of the Dashboard is a panel's.
 
+**A wiki page is a document, told by its path** (2026-12-30, TICKET-89).
+The owner said the Knowledge page should show a project's wiki and showed
+nothing. Nothing had ever been read on his cockpit: the files reach it only
+when `cockpit project:sync` is run. What was missing in the cockpit was
+that a wiki page, once read, was one path in a list among every other file.
+
+- *A rule on the path, and no thing of its own.* A wiki page is a document
+  whose path is a Markdown file under `droost/wiki/` or `docs/wiki/`
+  (`Knowledge::isWiki()`). It has the documents' table, address and tool,
+  and no migration: its title and the date droost wrote on it are read from
+  its text when it is listed or opened. Turned down: a table of wiki pages,
+  which would be a second copy of the same file to keep in step; and a
+  column for the title, which a reading through `PUT /documents` would also
+  have to fill.
+- *Both folders.* `droost/wiki/` is where droost writes a wiki now;
+  `docs/wiki/` is where two of the owner's projects still have theirs. A
+  file there that is no Markdown stays among the other documents.
+- *The block at a page's head is not drawn, and `document_read` still
+  gives it.* droost writes a block between `---` lines: the title, the
+  date, and each file the page was written from with its hash, which on
+  some pages is dozens of lines. The page gives the title and the date and
+  draws the text. A block that is not YAML is left out all the same and
+  names nothing, so the page opens by its first heading or its path. A seat
+  reads the file whole, as the project has it. A document that is no wiki
+  page is drawn as it was.
+- *A hit stays `kind: document`.* A seat that reads documents from a search
+  keeps working; `title` and `wiki` are added to the hit. `wiki` is a kind
+  to ask for, not a kind a hit has. Turned down: a hit of kind `wiki`,
+  which a caller that asks for documents would no longer be given.
+- *A document's time is when it was read.* It used to move only when the
+  text changed, so a page read an hour ago and unchanged for a month said a
+  month, and nothing told a wiki that is current from one nobody reads any
+  more. `synced_at` now moves at each reading, by the command or by
+  `PUT /documents`; what counts as changed is as it was.
+- *The cockpit reads a folder from its command line only.* Whoever runs
+  the command names the folder. A manager's seat can set a project's
+  "Where its code is" with `project_update`, so a page, a tool or a timer
+  that read the folder that field names would let a seat choose a folder
+  of the machine to read. Keeping a wiki current is a timer of whoever
+  runs the cockpit. Turned down for now: reading a branch with git
+  (`--ref`), which is a ticket of its own if the difference shows.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
