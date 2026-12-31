@@ -18,7 +18,7 @@ run's events to it.
 
 It is a Symfony application (Symfony 7.4, Doctrine ORM, Twig) on MySQL. It
 runs beside one project as a ddev add-on, or on its own for many projects
-and agents. This is version 0.5.0: see [What is not built](#what-is-not-built)
+and agents. This is version 0.6.0: see [What is not built](#what-is-not-built)
 before relying on it.
 
 ```
@@ -1595,7 +1595,7 @@ the host after `setup` writes it in the container.
   it is for.
 - **A socket on a project's own pages.** An extension adds a page under
   `/p/<project>` with a link in the project's bar, and a panel beside a
-  ticket. It cannot add a section to a project's About page or a tab to a
+  ticket. It cannot add a section to a project's Skills page or a tab to a
   ticket. No tool turns an extension on for a project: that is an admin's,
   or the operator's.
 

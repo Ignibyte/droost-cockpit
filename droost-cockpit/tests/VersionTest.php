@@ -20,7 +20,7 @@ final class VersionTest extends TestCase {
   /**
    * The version of this release.
    */
-  private const RELEASE = '0.5.0';
+  private const RELEASE = '0.6.0';
 
   /**
    * The constant is this release's number.
