@@ -97,6 +97,113 @@ final class Specs {
   }
 
   /**
+   * Keeps the spec a droost run wrote for a ticket, under the ticket's key.
+   *
+   * A run's spec is a file droost writes in the project's checkout. This
+   * keeps what that file says as a spec of the project whose short name is
+   * the ticket's key in lower case, so one ticket has one spec however many
+   * runs it has, and each change is a revision. The same text sent again
+   * adds nothing. The ticket is not made to build it: it is found by its
+   * name, and the queue does not wait for it to be approved.
+   *
+   * @param int $projectId
+   *   The project.
+   * @param string $key
+   *   The ticket the run is on.
+   * @param string $body
+   *   The spec's text, Markdown.
+   * @param string $title
+   *   Its title; '' for the text's first heading, or the ticket's key when
+   *   it has none.
+   * @param string $run
+   *   The run's id, for the revision's note; '' when it is not known.
+   * @param \Droost\Cockpit\Domain\ActorInterface $by
+   *   Who sends it.
+   *
+   * @return array{spec: string, revision: int, changed: bool}
+   *   The spec's short name, its revision, and whether this added one.
+   */
+  public function keep(int $projectId, string $key, string $body, string $title, string $run, ActorInterface $by): array {
+    Members::within($projectId, $by);
+    $ticket = $this->unit->em->getRepository(Ticket::class)->findOneBy([
+      'project' => $projectId,
+      'key' => trim($key),
+      'removedAt' => NULL,
+    ]);
+    if ($ticket === NULL) {
+      throw CockpitError::notFound(sprintf('no ticket %s.', $key));
+    }
+    $slug = self::slug($ticket->key);
+    $had = $this->find($projectId, $slug);
+    if ($had !== NULL && $had->body === $body) {
+      return ['spec' => $had->slug, 'revision' => $had->revision, 'changed' => FALSE];
+    }
+    $title = trim($title);
+    if ($title === '') {
+      $title = preg_match('/^ {0,3}#{1,6}[ \t]+(.*?)[ \t#]*$/m', $body, $heading) === 1 && trim($heading[1]) !== '' ? trim($heading[1]) : $ticket->key;
+    }
+    $run = mb_substr(trim($run), 0, 100);
+    $this->save($projectId, $slug, $title, $body, $by, $run === '' ? 'from a droost run' : 'from the droost run ' . $run);
+    $spec = $this->entity($projectId, $slug);
+    return ['spec' => $spec->slug, 'revision' => $spec->revision, 'changed' => TRUE];
+  }
+
+  /**
+   * Whether the spec kept for a ticket has a revision with this very text.
+   *
+   * A command that reads a folder of runs a second time asks this: a run's
+   * spec that is already a revision is not written again.
+   */
+  public function keeps(int $projectId, string $key, string $body): bool {
+    $spec = $this->find($projectId, self::slug($key));
+    if ($spec === NULL) {
+      return FALSE;
+    }
+    foreach ($this->revisions($spec) as $revision) {
+      if ($revision->body === $body) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * The spec to read for a ticket: the one it builds, or the one kept for it.
+   *
+   * A ticket that names a spec it builds has that one. Any other has the
+   * spec kept under its key, when a run's spec was kept (keep()).
+   */
+  public function of(Ticket $ticket): ?Spec {
+    if ($ticket->spec !== NULL) {
+      return $ticket->spec->removedAt === NULL ? $ticket->spec : NULL;
+    }
+    return $this->find($ticket->project->id, self::slug($ticket->key));
+  }
+
+  /**
+   * The ticket a spec is kept for: the one whose key is its short name.
+   *
+   * NULL when no ticket has that key, and when the ticket builds a spec it
+   * names: that ticket shows the one it builds.
+   */
+  public function keptFor(Spec $spec): ?Ticket {
+    if (preg_match('/-(\d+)$/', $spec->slug, $m) !== 1) {
+      return NULL;
+    }
+    $found = $this->unit->em->getRepository(Ticket::class)->findBy([
+      'project' => $spec->project,
+      'number' => (int) $m[1],
+      'removedAt' => NULL,
+    ]);
+    foreach ($found as $ticket) {
+      if ($ticket->spec === NULL && self::slug($ticket->key) === $spec->slug) {
+        return $ticket;
+      }
+    }
+    return NULL;
+  }
+
+  /**
    * Changes a spec's state: approved, retired, or a draft again.
    *
    * @return array<string, mixed>

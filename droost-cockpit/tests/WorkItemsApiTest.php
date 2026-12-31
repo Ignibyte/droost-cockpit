@@ -14,6 +14,11 @@ use Droost\Cockpit\Entity\Seat;
  */
 final class WorkItemsApiTest extends CockpitTestCase {
 
+  /**
+   * What a revision says of itself, but for when it was written.
+   */
+  private const REVISION = ['number', 'author', 'by_person', 'note'];
+
   private const BASE = '/work-items/v1';
 
   /**
@@ -298,6 +303,95 @@ final class WorkItemsApiTest extends CockpitTestCase {
     self::assertSame(400, $this->request('PUT', self::BASE . '/documents', $token, [
       'documents' => [['path' => '../etc/passwd', 'body' => 'x']],
     ])->status);
+  }
+
+  /**
+   * PUT /items/{id}/spec keeps a run's spec under the ticket's key.
+   */
+  public function testRunsSpecIsKeptUnderItsTicketsKey(): void {
+    $project = $this->project();
+    $token = $this->token('agent', Seat::AGENT, $project);
+    $this->cockpit->tickets->create($project, 'Footer', 'feature', 'Say who built the site.');
+    $this->cockpit->tickets->create($project, 'Header', 'feature', 'Say whose site it is.');
+    $this->cockpit->tickets->create($project, 'Pager', 'feature', 'A pager.');
+    $put = fn (string $ticket, array $body, string $with = '') => $this->request(
+      'PUT',
+      self::BASE . '/items/' . $ticket . '/spec',
+      $with === '' ? $token : $with,
+      $body,
+    );
+
+    // A first body: a spec named for the ticket, written by the seat, its
+    // note naming the run.
+    $first = "# TICKET-1: the footer\n\nThe footer says who built the site.\n";
+    $kept = $put('TICKET-1', ['body' => $first, 'title' => 'The footer, as planned', 'run' => 'run-0a1b2c3d4e5f']);
+    self::assertSame(200, $kept->status, $kept->body);
+    self::assertSame(['spec' => 'ticket-1', 'revision' => 1, 'changed' => TRUE], self::body($kept));
+    $spec = $this->cockpit->specs->get($project, 'ticket-1');
+    self::assertSame(
+      ['The footer, as planned', $first, 'draft', 'agent'],
+      [$spec['title'], $spec['body'], $spec['status'], $spec['updated_by']],
+    );
+    self::assertSame(
+      [1, 'agent', FALSE, 'from the droost run run-0a1b2c3d4e5f'],
+      array_map(fn (string $key): mixed => self::dig($spec, 'revisions', 0, $key), self::REVISION),
+    );
+    self::assertCount(1, (array) $spec['revisions']);
+    self::assertSame(['ticket-1'], array_column($this->cockpit->specs->list($project), 'spec'));
+    self::assertNull($this->cockpit->tickets->entity($project, 'TICKET-1')->spec, 'the ticket is not made to build it');
+
+    // The same body again adds nothing, with a title or without.
+    $same = ['spec' => 'ticket-1', 'revision' => 1, 'changed' => FALSE];
+    $sent = ['body' => $first, 'title' => 'The footer, as planned', 'run' => 'run-0a1b2c3d4e5f'];
+    self::assertSame($same, self::body($put('TICKET-1', $sent)));
+    self::assertSame($same, self::body($put('TICKET-1', ['body' => $first, 'run' => 'run-ffffffffffff'])));
+    self::assertSame(1, $this->rows('spec_revisions'));
+
+    // A changed body is the next revision, the earlier one kept; a spec a
+    // person approved is a draft again.
+    $this->cockpit->specs->mark($project, 'ticket-1', 'approved', $this->member());
+    $second = $first . "\nAnd the year.\n";
+    $next = self::body($put('TICKET-1', ['body' => $second, 'run' => 'run-0a1b2c3d4e5f']));
+    self::assertSame(['spec' => 'ticket-1', 'revision' => 2, 'changed' => TRUE], $next);
+    $spec = $this->cockpit->specs->get($project, 'ticket-1');
+    self::assertSame(
+      ['draft', 2, 1, $second],
+      [$spec['status'], $spec['revision'], $spec['approved_revision'], $spec['body']],
+    );
+    self::assertSame($first, $this->cockpit->specs->get($project, 'ticket-1', 1)['body']);
+    self::assertStringContainsString('+And the year.', $this->cockpit->specs->diff($this->cockpit->specs->entity($project, 'ticket-1'), 1, 2));
+    self::assertSame('TICKET-1: the footer', $spec['title'], 'with no title sent, the title is the body\'s first heading');
+
+    // No title: the first heading, and the ticket's key when there is none.
+    self::assertSame(['spec' => 'ticket-2', 'revision' => 1, 'changed' => TRUE], self::body($put('TICKET-2', ['body' => "Words first.\n\n## The header ##\n\n# Later\n"])));
+    self::assertSame('The header', $this->cockpit->specs->get($project, 'ticket-2')['title']);
+    self::assertSame('from a droost run', self::dig($this->cockpit->specs->get($project, 'ticket-2'), 'revisions', 0, 'note'));
+    self::assertSame(200, $put('TICKET-3', ['body' => 'A pager, twelve to a page.'])->status);
+    self::assertSame('TICKET-3', $this->cockpit->specs->get($project, 'ticket-3')['title']);
+
+    // Each refusal keeps nothing.
+    $specs = $this->rows('specs');
+    $revisions = $this->rows('spec_revisions');
+    $other = $this->project('other');
+    $this->cockpit->tickets->create($other, 'Theirs', 'feature');
+    $elsewhere = $this->token('their-agent', Seat::AGENT, $other);
+    $refused = [
+      'a ticket the project does not hold' => [404, $put('TICKET-9', ['body' => 'Words.'])],
+      'an empty body' => [400, $put('TICKET-1', ['body' => " \n"])],
+      'no body' => [400, $put('TICKET-1', ['title' => 'No text'])],
+      'a body over 1 MiB' => [413, $put('TICKET-1', ['body' => str_repeat('a', 1048577)])],
+      'no token' => [401, $this->request('PUT', self::BASE . '/items/TICKET-1/spec', '', ['body' => 'Words.'])],
+      // A seat of another project means its own project, as for a diff: it
+      // holds no TICKET-2 there.
+      'a seat of another project' => [404, $put('TICKET-2', ['body' => 'Theirs now.'], $elsewhere)],
+    ];
+    foreach ($refused as $what => [$status, $answer]) {
+      self::assertSame($status, $answer->status, $what . ': ' . $answer->body);
+    }
+    self::assertSame(404, $this->request('PUT', self::BASE . '/items/TICKET-2/diff', $elsewhere, ['diff' => "diff --git a/a b/a\n"])->status, 'as it is for a diff');
+    self::assertSame([$specs, $revisions], [$this->rows('specs'), $this->rows('spec_revisions')]);
+    self::assertSame([], $this->cockpit->specs->list($other));
+    self::assertSame($second, $this->cockpit->specs->get($project, 'ticket-1')['body']);
   }
 
 }

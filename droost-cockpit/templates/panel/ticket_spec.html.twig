@@ -3,6 +3,7 @@
   <div class="card__header"><div class="card__title">Spec</div></div>
   <div class="card__body stack">
     <div><a href="{{ path('cockpit_spec', {project: spec.project.slug, spec: spec.slug}) }}">{{ spec.title }}</a></div>
+    {% if kept|default(false) %}<div class="muted">Kept from a droost run of this ticket. The ticket is not held until it is approved.</div>{% endif %}
     <div class="row">{{ ui.badge(spec.status) }} <span class="muted">revision {{ spec.revision }}{% if spec.approvedRevision and spec.approvedRevision != spec.revision %}, approved at {{ spec.approvedRevision }}{% endif %}</span></div>
   </div>
 </div>

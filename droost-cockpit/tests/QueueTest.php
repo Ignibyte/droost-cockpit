@@ -168,6 +168,28 @@ final class QueueTest extends CockpitTestCase {
   }
 
   /**
+   * A draft spec kept for a ticket from a run does not hold the ticket.
+   */
+  public function testKeptDraftSpecDoesNotHoldItsTicket(): void {
+    $scene = $this->scene(1);
+    $id = $scene['id'];
+    $kept = $this->cockpit->specs->keep($id, 'TICKET-1', "# The footer\n\nWho built the site.", '', 'run-0a1b2c3d4e5f', $scene['one']);
+    self::assertSame(['spec' => 'ticket-1', 'revision' => 1, 'changed' => TRUE], $kept);
+    self::assertSame('draft', $this->cockpit->specs->get($id, 'ticket-1')['status']);
+
+    $look = $this->cockpit->queue->look($scene['project']);
+    self::assertTrue($look['queue'][0]['passes']);
+    self::assertSame([], array_filter($look['queue'][0]['findings'], static fn (ReadinessFinding $f): bool => !$f->passes));
+    self::assertSame('TICKET-1', $this->next($scene['one'])[0], 'the queue gives it: the kept spec is found by its name, not built');
+
+    // The same spec, once the ticket names it as the one it builds, holds.
+    $this->cockpit->tickets->create($id, 'Builds it', 'feature', self::TEXT);
+    $this->cockpit->tickets->linkSpec($id, 'TICKET-2', $this->cockpit->specs->entity($id, 'ticket-1'), $scene['desk']);
+    $this->cockpit->tickets->move($id, 'TICKET-2', 'ready', $scene['desk']);
+    self::assertFalse($this->cockpit->queue->passes($this->cockpit->tickets->entity($id, 'TICKET-2')));
+  }
+
+  /**
    * What a ticket waits on is a manager's to say, and makes sense.
    */
   public function testWaitsOnMakesSense(): void {

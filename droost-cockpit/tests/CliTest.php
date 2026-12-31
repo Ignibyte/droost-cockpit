@@ -784,6 +784,171 @@ final class CliTest extends CockpitTestCase {
   }
 
   /**
+   * A folder shaped as droost's: its open run and the ones that are over.
+   *
+   * TICKET-1 was run twice and both runs are over, the older one under the
+   * name that sorts last; TICKET-2's first run is over and left no spec, and
+   * its second is open; one run is of a ticket the project lacks and one
+   * names no ticket. The words are the test's own.
+   *
+   * @return string
+   *   The project's directory.
+   */
+  private function droostFolder(): string {
+    $dir = $this->folder();
+    $state = $dir . '/droost/droost-workflow';
+    mkdir($state . '/history', 0700, TRUE);
+    $record = static fn (string $run, ?string $ticket, string $began, ?string $spec): string => (string) json_encode([
+      'v' => 1,
+      'run_id' => $run,
+      'work_item' => [
+        'id' => $ticket,
+        'source' => 'declared',
+        'number' => NULL,
+        'title' => NULL,
+        'status' => NULL,
+        'type' => NULL,
+        'path' => NULL,
+      ],
+      'spec_path' => $spec,
+      'started_at' => $began,
+      'current_phase' => 'plan',
+    ]);
+    $over = static function (string $run, ?string $ticket, string $began, ?string $text) use ($state, $record): void {
+      file_put_contents($state . '/history/' . $run . '.json', $record($run, $ticket, $began, $ticket === NULL ? NULL : 'droost/droost-workflow/spec-' . $ticket . '.md'));
+      file_put_contents($state . '/history/' . $run . '.tool-calls.jsonl', "{}\n");
+      if ($text !== NULL) {
+        file_put_contents($state . '/history/' . $run . '.spec.md', $text);
+      }
+    };
+    $over('run-ffffffffffff', 'TICKET-1', '2026-12-01T09:00:00-06:00', "# The footer\n\nWho built the site.\n");
+    $over('run-000000000000', 'TICKET-1', '2026-12-02T09:00:00-06:00', "# The footer\n\nWho built the site, and the year.\n");
+    $over('run-cccccccccccc', 'XYZ-9', '2026-12-03T09:00:00-06:00', "# Another project's\n");
+    $over('run-dddddddddddd', NULL, '2026-12-04T09:00:00-06:00', "# Of no ticket\n");
+    $over('run-eeeeeeeeeeee', 'TICKET-2', '2026-12-05T09:00:00-06:00', NULL);
+    file_put_contents($state . '/run.json', $record('run-111111111111', 'TICKET-2', '2026-12-06T09:00:00-06:00', 'droost/droost-workflow/spec-TICKET-2.md'));
+    file_put_contents($state . '/spec-TICKET-2.md', "Words before a heading.\n\n## The header\n");
+    return $dir;
+  }
+
+  /**
+   * Every file under a folder, with its bytes and when it last changed.
+   *
+   * @return array<string, string>
+   *   Each file's hash and time, by its path.
+   */
+  private static function listing(string $dir): array {
+    $found = [];
+    $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+    foreach ($files as $file) {
+      self::assertInstanceOf(\SplFileInfo::class, $file);
+      $found[$file->getPathname()] = ($file->isFile() ? hash_file('sha256', $file->getPathname()) : 'folder') . ' ' . $file->getMTime();
+    }
+    ksort($found);
+    return $found;
+  }
+
+  /**
+   * The specs of a checkout's droost runs are kept, the oldest run first.
+   */
+  public function testSpecsOfDroostRunsAreRead(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'Footer', 'feature');
+    $this->cockpit->tickets->create($project, 'Header', 'feature');
+    $dir = $this->droostFolder();
+    $before = self::listing($dir);
+    $skipped = "run-cccccccccccc: the project demo holds no ticket XYZ-9; skipped.\n";
+    $beside = '; 1 run(s) of a ticket the project does not hold; 2 run(s) that name no ticket or have no spec file.' . "\n";
+
+    $read = $this->cockpit(['spec:read', 'demo', $dir]);
+
+    self::assertSame(0, $read['exit'], $read['err']);
+    self::assertSame(
+      "TICKET-1: kept as the spec ticket-1, revision 1 (run-ffffffffffff).\n"
+      . "TICKET-1: kept as the spec ticket-1, revision 2 (run-000000000000).\n"
+      . $skipped
+      . "TICKET-2: kept as the spec ticket-2, revision 1 (run-111111111111).\n"
+      . 'demo: 3 spec revision(s) kept, 0 as they were' . $beside,
+      $read['out'],
+    );
+    $one = $this->cockpit->specs->get($project, 'ticket-1');
+    self::assertSame(['The footer', 'draft', 2], [$one['title'], $one['status'], $one['revision']]);
+    self::assertSame("# The footer\n\nWho built the site, and the year.\n", $one['body']);
+    self::assertSame("# The footer\n\nWho built the site.\n", $this->cockpit->specs->get($project, 'ticket-1', 1)['body'], 'the older run\'s spec is the first revision');
+    self::assertSame(['operator', 'operator'], array_column((array) $one['revisions'], 'author'));
+    self::assertSame(
+      ['from the droost run run-000000000000', 'from the droost run run-ffffffffffff'],
+      array_column((array) $one['revisions'], 'note'),
+    );
+    $two = $this->cockpit->specs->get($project, 'ticket-2');
+    self::assertSame(['The header', 1], [$two['title'], $two['revision']]);
+    self::assertSame("Words before a heading.\n\n## The header\n", $two['body'], 'the open run\'s spec, and not the run before it that left none');
+    self::assertSame(['ticket-1', 'ticket-2'], array_column(array_reverse($this->cockpit->specs->list($project, TRUE)), 'spec'), 'nothing is kept for a ticket the project lacks, or for no ticket');
+
+    // A second time over the same folder: no revision, and it says so.
+    $again = $this->cockpit(['spec:read', 'demo', $dir]);
+    self::assertSame(0, $again['exit'], $again['err']);
+    self::assertSame($skipped . 'demo: 3 run(s) with a spec, nothing changed' . $beside, $again['out']);
+    self::assertSame(3, $this->rows('spec_revisions'));
+
+    self::assertSame($before, self::listing($dir), 'every file under the folder is as it was');
+
+    // A spec a supervisor sent since is the latest; read again, the older
+    // runs' specs stay where they are and the latest run's ends the spec.
+    $this->cockpit->specs->keep($project, 'TICKET-1', "# The footer\n\nChanged in a session.\n", '', 'run-999999999999', $this->agent($project));
+    $after = $this->cockpit(['spec:read', 'demo', $dir]);
+    self::assertStringContainsString("TICKET-1: kept as the spec ticket-1, revision 4 (run-000000000000).\n", $after['out']);
+    self::assertStringContainsString('demo: 1 spec revision(s) kept, 2 as they were', $after['out']);
+  }
+
+  /**
+   * The command `spec:read` refuses what it cannot read, and a path out.
+   */
+  public function testSpecReadNeedsProjectAndDroostFolder(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'Footer', 'feature');
+    $dir = $this->droostFolder();
+    $plain = $this->folder();
+    file_put_contents($plain . '/notes.txt', "one\n");
+
+    $noProject = $this->cockpit(['spec:read', 'nowhere', $dir]);
+    $noFolder = $this->cockpit(['spec:read', 'demo', $plain]);
+    $noDir = $this->cockpit(['spec:read', 'demo', $plain . '/gone']);
+
+    self::assertSame([1, ''], [$noProject['exit'], $noProject['out']]);
+    self::assertStringContainsString('nowhere', $noProject['err']);
+    $looked = " has no droost folder: looked for droost/droost-workflow and .droost-workflow.\n";
+    self::assertSame([1, ''], [$noFolder['exit'], $noFolder['out']]);
+    self::assertSame($plain . $looked, $noFolder['err']);
+    self::assertSame(1, $noDir['exit']);
+    self::assertSame($plain . '/gone' . $looked, $noDir['err']);
+    self::assertSame(0, $this->rows('specs'));
+
+    // The folder as droost named it before, whose run names a spec outside
+    // the project, then a link to one, then a file of its own.
+    $outside = $this->folder();
+    file_put_contents($outside . '/secret.md', "# Not the project's\n");
+    mkdir($plain . '/.droost-workflow');
+    $run = static fn (string $spec): string => (string) json_encode([
+      'run_id' => 'run-222222222222',
+      'work_item' => ['id' => 'TICKET-1'],
+      'spec_path' => $spec,
+    ]);
+    $none = "demo: 0 run(s) with a spec, nothing changed; 1 run(s) that name no ticket or have no spec file.\n";
+    foreach (['../' . basename($outside) . '/secret.md', $outside . '/secret.md', '.droost-workflow/link.md'] as $path) {
+      file_put_contents($plain . '/.droost-workflow/run.json', $run($path));
+      @symlink($outside . '/secret.md', $plain . '/.droost-workflow/link.md');
+      $read = $this->cockpit(['spec:read', 'demo', $plain]);
+      self::assertSame([0, $none], [$read['exit'], $read['out']], $path);
+    }
+    self::assertSame(0, $this->rows('specs'));
+    file_put_contents($plain . '/.droost-workflow/spec.md', "# Its own\n");
+    file_put_contents($plain . '/.droost-workflow/run.json', $run($plain . '/.droost-workflow/spec.md'));
+    $read = $this->cockpit(['spec:read', 'demo', $plain]);
+    self::assertSame("TICKET-1: kept as the spec ticket-1, revision 1 (run-222222222222).\ndemo: 1 spec revision(s) kept, 0 as they were.\n", $read['out'], $read['err']);
+  }
+
+  /**
    * With no directory named, the cockpit's own project directory is read.
    */
   public function testDiffReadsCockpitsProjectDirectory(): void {

@@ -610,6 +610,88 @@ final class PagesTest extends CockpitTestCase {
   }
 
   /**
+   * A run's spec kept for a ticket is listed, and linked from its ticket.
+   */
+  public function testKeptSpecIsListedAndLinkedFromItsTicket(): void {
+    $demo = Demo::fill($this->cockpit);
+    $project = $demo['project'];
+    $this->browser->loginUser($demo['person']);
+    $links = static fn (Crawler $crawler, string $selector): array => $crawler->filter($selector)->each(
+      static fn (Crawler $a): string => $a->attr('href') . ' ' . trim((string) preg_replace('/\s+/', ' ', $a->text())),
+    );
+
+    // TICKET-2 builds no spec and has a run's question open; before a spec
+    // is kept for it nothing links to one.
+    $crawler = $this->browser->request('GET', '/questions');
+    self::assertSame([], array_filter($links($crawler, 'form.question a'), static fn (string $link): bool => str_contains($link, '/specs/ticket-2')));
+
+    $this->cockpit->specs->keep($project, 'TICKET-2', "# The footer on mobile\n\nThe footer clears the content at 320 pixels.\n", '', 'run-2b6e0d95a1c3', $demo['agent']);
+    $this->cockpit->specs->keep($project, 'TICKET-2', "# The footer on mobile\n\nThe footer clears the content at 360 pixels.\n", '', 'run-2b6e0d95a1c3', $demo['agent']);
+
+    // The Specs page lists it, as a draft at its second revision.
+    $crawler = $this->browser->request('GET', '/p/harbour/specs');
+    self::assertResponseIsSuccessful();
+    $row = $crawler->filter('table.table tbody tr')->reduce(static fn (Crawler $tr): bool => str_contains($tr->text(), 'ticket-2'));
+    self::assertCount(1, $row);
+    self::assertMatchesRegularExpression('/^The footer on mobile ticket-2 Draft 2 site-agent/', trim((string) preg_replace('/\s+/', ' ', $row->text())));
+
+    // Its two revisions are compared on its page.
+    $this->browser->request('GET', '/p/harbour/specs/ticket-2/diff?from=1&to=2');
+    self::assertResponseIsSuccessful();
+    self::assertSelectorTextContains('.diff__line--add', '360 pixels');
+    self::assertSelectorTextContains('.diff__line--del', '320 pixels');
+    $crawler = $this->browser->request('GET', '/p/harbour/specs/ticket-2?revision=1');
+    self::assertSelectorTextContains('.prose', '320 pixels');
+    self::assertStringContainsString('from the droost run run-2b6e0d95a1c3', $crawler->filter('aside')->text());
+
+    // The spec's page lists the ticket it is kept for.
+    $crawler = $this->browser->request('GET', '/p/harbour/specs/ticket-2');
+    self::assertContains('/p/harbour/tickets/TICKET-2 TICKET-2', $links($crawler, 'aside a'));
+    self::assertStringContainsString('Kept for a ticket', $crawler->filter('aside')->text());
+
+    // The ticket's page shows it, and its open question links to it.
+    $crawler = $this->browser->request('GET', '/p/harbour/tickets/TICKET-2');
+    self::assertResponseIsSuccessful();
+    self::assertContains('/p/harbour/specs/ticket-2 The footer on mobile', $links($crawler, 'a'));
+    self::assertStringContainsString('Kept from a droost run of this ticket', $crawler->text());
+    $crawler = $this->browser->request('GET', '/questions');
+    self::assertContains('/p/harbour/specs/ticket-2 Read the spec: The footer on mobile', $links($crawler, 'form.question .question__about a'));
+
+    // A ticket that names the spec it builds shows that one, and not one
+    // kept under its key.
+    $this->cockpit->specs->keep($project, 'TICKET-1', "# The listing, from a run\n\nTwelve to a page.\n", '', 'run-7f3a9c21d4e8', $demo['agent']);
+    $crawler = $this->browser->request('GET', '/p/harbour/tickets/TICKET-1');
+    $shown = $links($crawler, 'a');
+    self::assertContains('/p/harbour/specs/news-listing News listing', $shown);
+    self::assertSame([], array_filter($shown, static fn (string $link): bool => str_contains($link, '/specs/ticket-1')));
+    self::assertStringNotContainsString('Kept from a droost run', $crawler->text());
+    $crawler = $this->browser->request('GET', '/p/harbour/specs/ticket-1');
+    self::assertStringNotContainsString('Kept for a ticket', $crawler->filter('aside')->text(), 'TICKET-1 builds another spec');
+    self::assertSame('news-listing', $this->cockpit->specs->of($this->cockpit->tickets->entity($project, 'TICKET-1'))?->slug);
+  }
+
+  /**
+   * A project's Specs page with no spec says where a run's spec comes from.
+   */
+  public function testEmptySpecsPageSaysWhereSpecsComeFrom(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->cockpit->projects->create('empty', 'Empty');
+    $this->browser->loginUser($demo['person']);
+
+    $crawler = $this->browser->request('GET', '/p/empty/specs');
+    self::assertResponseIsSuccessful();
+    $words = trim((string) preg_replace('/\s+/', ' ', $crawler->filter('main')->text()));
+    self::assertStringContainsString('No spec yet.', $words);
+    self::assertStringContainsString('A droost run\'s spec is kept here when its supervisor sends it, under its ticket\'s key.', $words);
+    self::assertStringContainsString('For the runs that are over, or a run with no supervisor, cockpit spec:read empty <the project\'s folder>', $words);
+    self::assertStringContainsString('ddev cockpit spec:read', $words);
+
+    // A project that has specs does not say it.
+    $crawler = $this->browser->request('GET', '/p/harbour/specs');
+    self::assertStringNotContainsString('spec:read', $crawler->text());
+  }
+
+  /**
    * A seat is made on the page and its token shown once; only an admin may.
    */
   public function testAdminMakesSeat(): void {

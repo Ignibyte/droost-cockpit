@@ -108,7 +108,7 @@ files out and keeps the database volume.
 | Page | What a person does there |
 |---|---|
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the open to-dos that are overdue or due within 24 hours when there are any, the runs under way, the agents, and what happened lately. Each of these is a section under a heading, one under another at the page's whole width. A click on a section's heading, or Enter or Space with the focus on it, folds the section shut and opens it again; what is folded is as the person left it the next time they open the Dashboard in that browser, and a folded section goes on being refreshed. It has no form: a limit is set on a project's Settings page, or by an admin on the Projects page |
-| **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. Each one says what it is about and what there is to read before answering, in links that say what they open: the ticket by its key and title, *Read the spec* with the spec's title when the ticket builds a spec the cockpit holds, *The run: its phases and gates*, and the seat's *session: what the agent did*. A key the cockpit holds no ticket for is words, not a link. A run's question says so when the agent's session on the same ticket waits on a question too, and links to that one: its answer is the one that reaches the agent. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
+| **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. Each one says what it is about and what there is to read before answering, in links that say what they open: the ticket by its key and title, *Read the spec* with the spec's title when the ticket builds a spec the cockpit holds or one is kept for it from a droost run, *The run: its phases and gates*, and the seat's *session: what the agent did*. A key the cockpit holds no ticket for is words, not a link. A run's question says so when the agent's session on the same ticket waits on a question too, and links to that one: its answer is the one that reaches the agent. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent, sets what one session of it may cost, and removes a seat on its page. Below the agents, on the same page, is Activity (`/agents#activity`): the four logs, a tab each, for every project of theirs or the one they choose: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, piece of research, page, to-do, seat and project removed, in which project, by whom, when and why. The address chooses the log and the project (`/agents?log=removed&project=harbour#activity`), and never the agents shown. Activity has no page and no link of its own: `/activity`, the address it had, leads to this part with the log and the project it was asked with |
 | **Pages** | reads the cockpit's long writing in Markdown: notes (a working document: where a piece of work stands, a comparison, a plan to read), research (what was found when something was looked into) and reports (a summary, a table of figures, a chart), which a seat wrote through a tool or a person wrote here. The link opens the list of the pages of their projects and of every project, the newest written first, each with its kind, its summary, its project, who wrote it and its revision; a row of tabs narrows it to one kind (`/pages?kind=note`, `research` or `report`). A page has an address of its own, `/pages/<id>`, which can be linked to, and shows its summary, where its content came from, and its content as it was written: text, lists, links and tables, and each component drawn in the place of the block that names it, for the person who is reading: a chart as a drawing with its figures in a table under it, one ticket, a project's tickets in one state. What that person may not see, a ticket of a project they are not in, is one line that says there is nothing to show. Writes a new page of any kind, one of research starting with research's headings; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved and what was typed still in the form, when someone rewrote it after the form was opened. Every save keeps the version before: under the content the page lists every version it had, and each opens as it stood, marked as an earlier one. Removes one. The addresses scratchpads and research had lead here: `/scratchpad` and `/research` to the list of that kind, and `/scratchpad/<id>` and `/research/<id>` to the page that one was carried to. With `COCKPIT_PAGES=0` the cockpit has no such pages and none of these addresses |
 | **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
@@ -117,7 +117,7 @@ files out and keeps the database volume.
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue and releases it; sees how many are being worked and what today has cost against the project's limits, which are set on its Settings page |
 | **Settings** | a project's own, the last link of its bar, at `/p/<project>/settings`: sets the project's two limits, how many of its tickets are worked at once and what a day may cost, and sees who last changed them. What is set there is that project's and no other's; the cockpit has no Settings page for all projects |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
-| **Specs** | writes and edits specs; every change is a revision; compares revisions; approves; retires one, or removes one made by mistake |
+| **Specs** | writes and edits specs; every change is a revision; compares revisions; approves; retires one, or removes one made by mistake. A droost run's spec is listed here under its ticket's key once it was kept ([Specs, and diffs](#specs-and-diffs)), and its page names that ticket; with no spec yet the page says where a run's spec comes from and names `spec:read` |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry. The project's wiki pages are on a card of their own, "Wiki", each by its title and with when it was read; the project's other files are under "The project's documents". A wiki page opens with its title, its path, when it was read and the date droost wrote on it, and its text as Markdown, without the block droost writes at its head. The search finds a wiki page by its words and names it by its title, and the kind `wiki` finds wiki pages only |
 | **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project. When the cockpit's environment names a Jira account, an admin sets there that the project's tickets are read from Jira, or stops it. On the Projects page itself an admin adds a project and sets the limits over all projects |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
@@ -520,6 +520,33 @@ one or a new revision of one, a seat included; every revision is kept and
 says who wrote it. A spec that changes is a draft again, and approving it is
 a manager's. A ticket can name the spec it builds.
 
+A project's specs come from three places: a person writes one on the Specs
+page, a seat writes one with `spec_save`, and a droost run's spec is kept
+when it is sent. droost writes a run's spec to a file in the project's
+checkout, in a folder git ignores (`droost/droost-workflow`), and moves it
+to `history` there when the run is over; it sends the cockpit the run's
+events and not the spec. So the cockpit keeps a copy:
+
+- The supervisor sends the spec of its session's ticket when a turn ends
+  ([docs/supervisor-api.md](docs/supervisor-api.md)).
+- `ddev cockpit spec:read` in the project, or
+  `cockpit spec:read <project> <dir>`, brings in the spec of the open run
+  and of every run in `history`, the oldest first. It is how the specs of
+  runs that are over get in, and the spec of a run no supervisor hosts. It
+  prints a line for each spec it kept and a total, names a run whose ticket
+  the project does not hold, and writes nothing in the folder. Run again,
+  it adds nothing.
+- `PUT /work-items/v1/items/{id}/spec` takes one from anywhere.
+
+A run's spec is kept under its ticket's key in lower case (`emt-477`), so a
+ticket has one such spec however many runs it has: each change is a
+revision whose note names the run, and the same text sent again adds none.
+It is a draft, as every spec a seat writes is. The ticket is not made to
+build it: its page and its questions find it by its name, and the queue
+does not hold the ticket until it is approved. A ticket that names a spec
+it builds shows that one. Approving a kept spec sends nothing to droost:
+the yes a run waits for is the answer to its plan hold.
+
 A ticket's **diff** is the change its work has made to the code, as the
 project last sent it: `ddev cockpit ticket:diff <ticket>` reads the
 project's checkout, the runner sends it after each command, and
@@ -843,7 +870,7 @@ mode `droost ticket list`, `show` and `new` ask the cockpit, `droost ticket
 move` is refused ("move tickets in the cockpit"), and every event a run
 writes is posted here.
 
-Eight routes under `/work-items/v1` are this cockpit's own, which `/v1`
+Nine routes under `/work-items/v1` are this cockpit's own, which `/v1`
 allows a server to add (and four more for the supervisor, in
 [docs/supervisor-api.md](docs/supervisor-api.md)):
 
@@ -854,6 +881,7 @@ allows a server to add (and four more for the supervisor, in
 | POST | `/items/{id}/comments` | `{"text"}`: a line on the ticket's log |
 | POST | `/items/{id}/release` | `{"reason"}`: the seat lets go of a ticket it holds |
 | PUT | `/items/{id}/diff` | `{"diff", "base", "head"}`: the change the work has made |
+| PUT | `/items/{id}/spec` | `{"body", "title", "run"}`: the spec a droost run wrote for the ticket, kept under the ticket's key; answers `{"spec", "revision", "changed"}`. With no `title` it is the body's first heading, or the ticket's key. 404 for a ticket the project does not hold, 400 for an empty body, 413 over 1 MiB |
 | GET | `/answers` | the answers given here that the project has not taken, each with `by_person` |
 | POST | `/answers/{id}/delivered` | the project took one |
 | PUT | `/documents` | `{"documents": [{"path", "body"}], "prune"}`: the project's own files |
@@ -1367,6 +1395,12 @@ the host after `setup` writes it in the container.
   so a droost run in a Drupal site cannot be worked in one yet.
 - **Landing a worktree.** The supervisor never merges a ticket's branch or
   removes its worktree; a person does both with git.
+- **droost sending a run's spec itself.** A run a person starts by hand in
+  a terminal, with no supervisor, sends its events and nothing else: its
+  spec reaches the cockpit when `spec:read` is run. For droost to send it,
+  droost/workflow would call `PUT /items/{id}/spec` when its plan passes
+  and when the run is archived, which is a change to droost and to the
+  contract it shares with the cockpit (TICKET-91).
 - **New files in the runner's diff and `ticket:diff`.** Both are
   `git diff` and leave out the files git does not track, which the
   supervisor's diff holds (TICKET-55).

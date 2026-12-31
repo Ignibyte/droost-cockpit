@@ -1877,6 +1877,62 @@ that a wiki page, once read, was one path in a list among every other file.
   runs the cockpit. Turned down for now: reading a branch with git
   (`--ref`), which is a ticket of its own if the difference shows.
 
+- **Who keeps a run's spec: the cockpit keeps a copy** (2026-12-30,
+  TICKET-88). The owner: "specs not showing on projects", and "im not
+  seeing any specs anywhere. i think that droost may remove them or is that
+  a thing we decide?" It is a thing we decide. droost removes nothing: it
+  writes a run's spec to a file in the project's checkout, in a folder git
+  ignores (`droost/droost-workflow`), and moves it to `history` there when
+  the run is over. It sends the cockpit the run's events, and no event
+  holds a spec's text. His cockpit held the runs of four projects and no
+  spec, and his disk held 52 specs. The one way a spec was lost was taking
+  down the worktree it was in. The owner chose that the cockpit keeps a
+  copy.
+  - *droost keeps its file.* The run reads its spec there, so nothing in
+    the checkout is written, moved or deleted. The cockpit's is a copy,
+    and it outlives the worktree.
+  - *Turned down: droost keeps it and the page says so.* Nothing to build
+    but words, and the Specs page stays empty for every project droost
+    works on, a run's spec is read by opening a file in the checkout that
+    ran it, and it is gone with its worktree.
+  - *Named for the ticket.* The spec's short name is the ticket's key in
+    lower case, so a ticket has one spec however many runs it has, each
+    change a revision whose note names the run. A name from the run's id
+    was turned down: a spec for every run, and no way from a ticket to
+    "its spec". The same text sent again adds no revision, so a supervisor
+    may send at every turn's end and `spec:read` may be run twice.
+  - *Found by its name, and it does not hold the queue.* The ticket is not
+    made to build the kept spec (`Ticket::$spec` stays empty). A spec a
+    seat writes is a draft, and a ready ticket that builds a draft is held
+    until a person approves it; a run's spec is written by the run that is
+    already working the ticket, so holding the ticket for it would stop
+    the run's own ticket, and every ticket a second run is wanted on. The
+    owner chose this. The ticket's page, its questions and the spec's page
+    find the pair by the name. A ticket that names a spec it builds shows
+    that one.
+  - *Approving it sends nothing to droost.* The yes a run waits for is the
+    answer to its plan hold, on the Questions page. A kept spec that a
+    person approved is a draft again when the run sends a changed one, as
+    with any new revision.
+  - *Three ways in.* The supervisor sends the spec of its session's ticket
+    when a turn ends, as it sends the diff, and a refusal does not end the
+    session. `cockpit spec:read <project> <dir>` reads the open run and
+    every archived run, the oldest first: for the runs that are over and
+    for a run no supervisor hosts. `PUT /work-items/v1/items/{id}/spec`
+    takes one from anywhere. No new MCP tool: `spec_save` writes a
+    revision already.
+  - *`spec:read` a second time adds nothing.* A ticket run twice has two
+    texts, and the first is no longer the spec's text once the second is
+    kept. So an earlier run's text that is already a revision is left, and
+    the latest run's text is what the spec ends at.
+  - *What is read is held to the folder.* A spec's path that leads out of
+    the project's folder, and a link, are not read, by the supervisor or
+    by the command; a file over 1 MiB or not UTF-8 text is not sent.
+  - *Not built: droost sending it.* A run started by hand with no
+    supervisor sends only events. droost calling the address when its plan
+    passes and when a run is archived is a change to droost/workflow and
+    the contract, and is a ticket in the backlog (TICKET-91).
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -1993,8 +2049,11 @@ as the smallest thing that keeps a person in charge:
   *session: what the agent did*.
   - *Only what the cockpit holds is linked.* The spec is the one the
     ticket builds, on the Specs page. A run's first event may name a spec
-    file in the project's checkout; the cockpit does not hold that file,
-    so nothing links to it. A key no ticket has (a run of a project whose
+    file in the project's checkout; on 2026-12-17 the cockpit did not hold
+    that file, so nothing linked to it. Since 2026-12-30 it keeps a copy
+    under the ticket's key once the spec is sent, and a ticket that builds
+    no spec links to that one ("Who keeps a run's spec", below, TICKET-88).
+    A key no ticket has (a run of a project whose
     tickets live elsewhere) is words: it used to be a link to a page that
     was not found.
   - *A session has no run of its own in the cockpit,* only a ticket. Its
