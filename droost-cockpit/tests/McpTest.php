@@ -608,4 +608,64 @@ final class McpTest extends CockpitTestCase {
     self::assertSame(1, $this->cockpit->queue->overAllLimits()['at_once']);
   }
 
+  /**
+   * A wiki page is read whole, found as a document that is a wiki page.
+   */
+  public function testWikiPageIsReadWholeAndFoundAsWiki(): void {
+    $one = $this->project('one');
+    $two = $this->project('two');
+    $whole = "---\ntitle: News listing\ntimestamp: 2026-12-01T09:30:00Z\nsources:\n  - hash: 3f2a9c51\n---\n# harbour_news\n\nNewest first by its lighthouse date.\n";
+    $this->cockpit->knowledge->putDocument($one, 'docs/wiki/modules/news.md', $whole);
+    $this->cockpit->knowledge->putDocument($one, 'AGENTS.md', "# Rules\n\nThe lighthouse is on every page.\n");
+    $this->cockpit->knowledge->putDocument($one, 'droost/wiki/map.yml', "landmark: lighthouse\n");
+    $this->cockpit->knowledge->add($one, 'fact', 'The lighthouse', 'The lighthouse is the logo.', '', 'agent');
+    $this->cockpit->specs->save($one, 'lighthouse-page', 'Lighthouse page', 'A page about the lighthouse.', $this->manager());
+    $agent = $this->agent($one);
+
+    $read = $this->tool($agent, 'document_read', ['path' => 'docs/wiki/modules/news.md']);
+    self::assertFalse($read['error'], $read['text']);
+    self::assertSame($whole, $read['data']['body'], 'the block at its head included');
+
+    $found = $this->tool($agent, 'knowledge_search', ['query' => 'lighthouse'])['data']['found'];
+    self::assertIsArray($found);
+    self::assertCount(5, $found);
+    $hits = array_column(array_filter($found, static fn (mixed $hit): bool => is_array($hit) && ($hit['kind'] ?? NULL) === 'document'), NULL, 'path');
+    self::assertSame(['document', 'docs/wiki/modules/news.md', 'News listing', TRUE], self::pick($hits['docs/wiki/modules/news.md'], 'kind', 'path', 'title', 'wiki'));
+    self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', self::words(self::dig($hits, 'docs/wiki/modules/news.md', 'synced_at')));
+    self::assertFalse(self::dig($hits, 'AGENTS.md', 'wiki'));
+    self::assertFalse(self::dig($hits, 'droost/wiki/map.yml', 'wiki'));
+
+    $wiki = $this->tool($agent, 'knowledge_search', ['query' => 'lighthouse', 'kind' => 'wiki'])['data']['found'];
+    self::assertIsArray($wiki);
+    self::assertSame(['docs/wiki/modules/news.md'], array_column($wiki, 'path'), 'wiki pages only: no entry, no spec, no other document');
+    self::assertSame(['document'], array_column($wiki, 'kind'));
+    $kinds = self::dig($this->rpc($agent, 'tools/list'), 'result', 'tools');
+    self::assertIsArray($kinds);
+    $search = array_column($kinds, NULL, 'name')['knowledge_search'];
+    self::assertContains('wiki', (array) self::dig($search, 'inputSchema', 'properties', 'kind', 'enum'));
+
+    // A seat bound to another project is refused when it names this one,
+    // and searching its own finds none of this one's.
+    foreach ([$this->agent($two, 'agent-two'), $this->manager('bound', $two)] as $outsider) {
+      $asks = [
+        ['knowledge_search', ['project' => 'one', 'query' => 'lighthouse', 'kind' => 'wiki']],
+        ['document_read', ['project' => 'one', 'path' => 'docs/wiki/modules/news.md']],
+      ];
+      foreach ($asks as [$tool, $arguments]) {
+        $refused = $this->tool($outsider, $tool, $arguments);
+        self::assertTrue($refused['error'], $tool);
+        self::assertSame(sprintf('the seat %s is not in the project one.', $outsider->name), $refused['text']);
+      }
+      self::assertSame([], $this->tool($outsider, 'knowledge_search', ['query' => 'lighthouse'])['data']['found']);
+      self::assertTrue($this->tool($outsider, 'document_read', ['path' => 'docs/wiki/modules/news.md'])['error']);
+    }
+
+    // A page the project no longer has.
+    $this->cockpit->knowledge->pruneDocuments($one, ['AGENTS.md']);
+    $gone = $this->tool($agent, 'document_read', ['path' => 'docs/wiki/modules/news.md']);
+    self::assertTrue($gone['error']);
+    self::assertSame('the project has sent no document docs/wiki/modules/news.md.', $gone['text']);
+    self::assertSame([], $this->tool($agent, 'knowledge_search', ['query' => 'lighthouse', 'kind' => 'wiki'])['data']['found']);
+  }
+
 }

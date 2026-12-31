@@ -2,17 +2,17 @@
 {% import '_icons.html.twig' as icons %}
 {% import '_ui.html.twig' as ui %}
 {% block title %}Knowledge{% endblock %}
-{% block subtitle %}{{ project.name }} · what seats and people wrote down, and the project's own documents{% endblock %}
+{% block subtitle %}{{ project.name }} · what seats and people wrote down, the project's wiki and its own documents{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Knowledge</span>{% endblock %}
 {% block actions %}<a class="btn btn--primary" href="{{ path('cockpit_knowledge_new', {project: project.slug}) }}">{{ icons.icon('plus') }} Write something down</a>{% endblock %}
 {% block body %}
   <form class="form form--inline" method="get">
     <label class="visually-hidden" for="q">Search</label>
-    <input class="input" id="q" name="q" value="{{ q }}" placeholder="Search entries, specs and documents">
+    <input class="input" id="q" name="q" value="{{ q }}" placeholder="Search entries, specs, the wiki and documents">
     <label class="visually-hidden" for="kind">Kind</label>
     <select class="select" id="kind" name="kind">
       <option value="">Every kind</option>
-      {% for one in kinds|merge(['spec', 'document']) %}<option{{ kind == one ? ' selected' }}>{{ one }}</option>{% endfor %}
+      {% for one in kinds|merge(['spec', 'wiki', 'document']) %}<option{{ kind == one ? ' selected' }}>{{ one }}</option>{% endfor %}
     </select>
     <button class="btn" type="submit">Search</button>
   </form>
@@ -24,9 +24,10 @@
           <tbody>
           {% for hit in found %}
             <tr>
-              <td class="nowrap"><span class="badge badge--muted">{{ hit.kind }}</span></td>
+              <td class="nowrap"><span class="badge badge--muted">{{ hit.kind == 'document' and hit.wiki ? 'wiki' : hit.kind }}</span></td>
               <td>
-                {% if hit.kind == 'document' %}<a class="mono" href="{{ path('cockpit_project_document', {project: hit.project, path: hit.path}) }}">{{ hit.path }}</a>
+                {% if hit.kind == 'document' and hit.wiki %}<a href="{{ path('cockpit_project_document', {project: hit.project, path: hit.path}) }}">{{ hit.title }}</a>
+                {% elseif hit.kind == 'document' %}<a class="mono" href="{{ path('cockpit_project_document', {project: hit.project, path: hit.path}) }}">{{ hit.path }}</a>
                 {% elseif hit.kind == 'spec' %}<a href="{{ path('cockpit_spec', {project: hit.project, spec: hit.spec}) }}">{{ hit.title }}</a>
                 {% else %}<a href="{{ path('cockpit_knowledge_entry', {project: project.slug, id: hit.id}) }}">{{ hit.title }}</a>{% endif %}
                 <div class="muted">{{ hit.excerpt }}</div>
@@ -61,6 +62,21 @@
           <div class="card__body">{{ ui.empty('Nothing written down yet.', 'A fact, a decision and its reason, a runbook, a note: what the next agent should not have to find out again.') }}</div>
         {% endif %}
       </div>
+      <div class="stack">
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">Wiki</div>{% if wiki %}<div class="card__actions muted">{{ wiki|length }}</div>{% endif %}</div>
+        {% if wiki %}
+          <table class="table table--compact">
+            <tbody>
+            {% for page in wiki %}
+              <tr><td><a href="{{ path('cockpit_project_document', {project: project.slug, path: page.path}) }}">{{ page.title }}</a></td><td class="table__num muted nowrap">read {{ page.synced_at|ago }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('No wiki page has been read.', 'cockpit project:sync reads a project\'s wiki from droost/wiki/ and docs/wiki/.') }}</div>
+        {% endif %}
+      </div>
       <div class="card card--flush">
         <div class="card__header"><div class="card__title">The project's documents</div></div>
         {% if documents %}
@@ -74,6 +90,7 @@
         {% else %}
           <div class="card__body">{{ ui.empty('The project has sent none.', 'cockpit project:sync sends its AGENTS.md, droost wiki and lever file.') }}</div>
         {% endif %}
+      </div>
       </div>
     </div>
   {% endif %}

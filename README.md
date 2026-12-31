@@ -118,7 +118,7 @@ files out and keeps the database volume.
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue; sets how many tickets are worked at once and what a day may cost |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
 | **Specs** | writes and edits specs; every change is a revision; compares revisions; approves; retires one, or removes one made by mistake |
-| **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
+| **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry. The project's wiki pages are on a card of their own, "Wiki", each by its title and with when it was read; the project's other files are under "The project's documents". A wiki page opens with its title, its path, when it was read and the date droost wrote on it, and its text as Markdown, without the block droost writes at its head. The search finds a wiki page by its words and names it by its title, and the kind `wiki` finds wiki pages only |
 | **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project. When the cockpit's environment names a Jira account, an admin sets there that the project's tickets are read from Jira, or stops it |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
 | **Extensions** | what is plugged in to this cockpit |
@@ -530,6 +530,38 @@ tracked files; files git ignores are left out, and a binary new file or one
 over 256 KiB is named with none of its contents. The runner's diff and
 `ticket:diff` show a new file once git knows of it (`git add`).
 
+## A project's documents and its wiki
+
+A project's **documents** are its own files as the cockpit last read them.
+Nothing reads them by itself: they reach the cockpit when someone runs
+
+```bash
+cockpit project:sync <project> <directory>
+```
+
+which reads the project's directory, keeps each file and forgets the ones
+that are gone. It reads `AGENTS.md`, `CLAUDE.md`, `README.md`,
+`droost/droost.yml` and `droost.yml` at the root, and under `droost/wiki`,
+`droost/intake` and `docs`, however deep, each file that ends `.md`,
+`.yml`, `.yaml` or `.txt`, is no link and is no larger than 1 MiB. It reads
+the files on disk, so what the cockpit shows is the branch the checkout is
+on. In a ddev project `ddev cockpit project:sync` runs it for the project's
+own folder, and `ddev cockpit setup` (`cockpit setup --dir`) runs it too.
+A seat may send the files itself, with `PUT /documents` (below).
+
+A **wiki page** is a document that is a Markdown file under `droost/wiki/`,
+where droost writes a project's wiki, or under `docs/wiki/`, where it wrote
+one before. The Knowledge page lists the wiki pages apart from the other
+documents and names each by the `title` of the block droost writes at its
+head, or by its first heading, or by its path. The page of one draws its
+text and not that block; `document_read` gives the file whole, the block
+included.
+
+Each document says when it was last read, whether or not its text had
+changed, so a page that says an hour was read an hour ago. To keep a
+project's wiki current the command is run again: by hand, or by a timer of
+whoever runs the cockpit. The cockpit has no timer of its own for it.
+
 ## The MCP tools
 
 Every seat has the ones that read. A manager's seat starts with
@@ -561,6 +593,12 @@ is.
 `jira_read` is there only when the cockpit's environment names a Jira
 account ([Tickets from Jira](#tickets-from-jira)); it reads Jira and writes
 the cockpit's tickets.
+
+`knowledge_search` takes a `kind`: `fact`, `decision`, `runbook` or `note`
+for entries of that kind, `spec` for specs, `document` for the projects'
+documents, and `wiki` for the documents that are wiki pages. A document's
+hit has the kind `document`, its `path`, its `title`, `wiki` (whether it is
+a wiki page) and `synced_at` (when it was last read).
 
 A page is the cockpit's long writing: something that is read as a whole and
 come back to, where a knowledge entry is short and is superseded. It has a
@@ -1333,6 +1371,14 @@ the host after `setup` writes it in the container.
 - **Components in a page.** A page's content is fixed words and charts
   from figures written into it. A block drawn by code from what is so when
   the page is read is TICKET-83.
+- **A wiki read from a branch, from a page or by a tool, or edited
+  here.** `project:sync` reads the files on disk, so the wiki shown is that
+  of the branch the checkout is on: there is no `--ref` that reads another
+  branch with git. The cockpit reads a project's folder from its command
+  line only: no page, no tool and no timer of its own reads one, and
+  `project:sync` needs the directory named, one project at a time. A wiki
+  page is not edited on the cockpit: the file is the project's, and the
+  cockpit shows what it read.
 - **Erasing for good.** Nothing is deleted through a page, a tool or the
   command, apart from documents a project no longer has and an item a
   person removes from their own vault: a removed thing's rows, a project's
