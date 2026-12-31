@@ -53,8 +53,9 @@ final class PagesTest extends CockpitTestCase {
     self::assertStringContainsString("frame-ancestors 'none'", $policy);
     self::assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
     preg_match_all('#<script>(.*?)</script>#s', (string) $response->getContent(), $inline);
-    // Two: the theme's, and the one for the links' names.
-    self::assertCount(2, $inline[1]);
+    // Three on the Dashboard: the theme's, the one for the links' names,
+    // and the one that shuts the sections the person folded.
+    self::assertCount(3, $inline[1]);
     foreach ($inline[1] as $script) {
       self::assertStringContainsString("'sha256-" . base64_encode(hash('sha256', $script, TRUE)) . "'", $policy);
     }

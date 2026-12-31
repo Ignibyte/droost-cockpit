@@ -1602,6 +1602,53 @@ page as something only a seat writes.
 - *One switch.* `COCKPIT_PAGES` turns off the pages, the tools and the old
   addresses. `COCKPIT_RESEARCH` is no longer read.
 
+**Each section of the Dashboard folds, and no two share a row**
+(2026-12-30, TICKET-84). The owner asked for sections that fold and for no
+50/50 grids: five of the six panels asked for half the page, and the tables
+in them had half the room. Each panel is now a section under a heading, one
+under another at the whole width, and the browser's own `details` folds it:
+the heading is reached by Tab, answers Enter and Space, and folds with
+scripts off. The script only remembers.
+
+- *The fold is kept in the browser, by person.* The cockpit keeps two
+  choices of this kind already, the theme and the links' names, and both
+  are in `localStorage`. Which sections are shut is the same kind of thing:
+  how one screen is drawn, and nothing another seat or person reads. It is
+  a list of ids under `cockpit.fold.<username>`, so two people who sign in
+  in one browser do not change each other's Dashboard, and nothing is sent
+  to the cockpit when a section is folded. Turned down: the person's
+  record, which would need a column, a migration, a route that writes and
+  its place among what each kind of caller may reach, to remember which
+  boxes are shut. What is lost: a fold does not follow a person to another
+  browser, as the theme does not.
+- *Shut before paint.* The page's script is deferred, so a section kept
+  shut would be drawn open first. A third inline script, printed after the
+  sections and allowed by its hash as the other two are, shuts them as the
+  page is read.
+- *A title is a second interface.* A panel's HTML is its own, several
+  cards or a card with no title, so the heading cannot be read out of it.
+  A new method on `DashboardPanelInterface` would stop every extension's
+  panel from loading, against "Extensions keep their interfaces".
+  `DashboardPanelTitleInterface` has the one method, the cockpit's own
+  panels implement it, and a panel that does not is headed by its id made
+  readable.
+- *`width()` stays and lays nothing out.* Taking it out of the interface
+  is harmless to a class that still has it, but the interface and the
+  extensions in use would then disagree for no gain. The cockpit's own
+  panels answer `full`. The grids inside a section (the two totals over
+  all projects, a project's five states) stay: they wrap by the width they
+  have.
+- *The focus on a heading does not hold the refresh.* A refresh waits
+  while the focus is inside the part, so that what a person is typing is
+  not taken from under them. A click on a heading leaves the focus on it,
+  and would have held the Dashboard still until the person clicked
+  elsewhere. A heading is not something being worked in: the swap goes on,
+  and the focus is put back on the same heading. The fresh copy is sent
+  open, so it is folded as the page is before the two are compared: a
+  folded section is still refreshed, and stays folded.
+- *The limits form is a section outside the part that refreshes*, as it
+  was a card outside it, so what is typed in it stays.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

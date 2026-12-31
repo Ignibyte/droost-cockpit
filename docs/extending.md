@@ -203,7 +203,8 @@ there, so the tool and the rule say one thing.
 
 | Interface (`Droost\Cockpit\Extension\…`) | What it adds |
 |---|---|
-| `DashboardPanelInterface` | a panel on the dashboard: `id()`, `weight()`, `width()` (`full`, `half`, `third`), `render(?Project)` |
+| `DashboardPanelInterface` | a panel on the dashboard: `id()`, `weight()`, `width()`, `render(?Project)`. A panel is shown as a section that folds, under a heading, with its HTML under it; the section's id is `panel-<id>`. Every panel has the dashboard's whole width, one under another: `width()` is still asked for, so that a panel written with `full`, `half` or `third` loads as it is, and what it answers lays nothing out. A panel that answers `NULL` has no section |
+| `DashboardPanelTitleInterface` | beside `DashboardPanelInterface`, optional: `title()` gives the words of the section's heading, shown as text. A panel that does not implement it is headed by its id, with its dashes as spaces and its first letter a capital: `release-note` is "Release note" |
 | `TicketPanelInterface` | a panel beside a ticket: `weight()`, `render(Ticket)`; `NULL` to show nothing for that ticket |
 | `HealthCheckInterface` | one more thing looked at to say how an agent is: `check(Seat)` answers a `HealthFinding` (ok, warn or danger, and a line), or `NULL` |
 | `ReadinessCheckInterface` | one more thing looked at before a ticket starts: `check(Ticket)` answers a `ReadinessFinding` (`pass`, `fail` with what a person does about it, or `wait` for what will pass by itself and needs nobody), or `NULL` |

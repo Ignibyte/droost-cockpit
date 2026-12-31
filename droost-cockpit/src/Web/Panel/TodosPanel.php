@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Web\Panel;
 use Droost\Cockpit\Domain\Todos;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Extension\DashboardPanelTitleInterface;
 use Droost\Cockpit\Web\Workbench;
 use Twig\Environment;
 
@@ -15,7 +16,7 @@ use Twig\Environment;
  *
  * It is on the dashboard only when there is one.
  */
-final class TodosPanel implements DashboardPanelInterface {
+final class TodosPanel implements DashboardPanelInterface, DashboardPanelTitleInterface {
 
   /**
    * How many minutes ahead a to-do is due soon: a day.
@@ -38,6 +39,13 @@ final class TodosPanel implements DashboardPanelInterface {
   /**
    * {@inheritdoc}
    */
+  public function title(): string {
+    return 'To-dos';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function weight(): int {
     return 15;
   }
@@ -46,7 +54,7 @@ final class TodosPanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function width(): string {
-    return 'half';
+    return 'full';
   }
 
   /**

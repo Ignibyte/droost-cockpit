@@ -172,8 +172,9 @@
 
         <!-- ============ Dashboard ============ -->
         <h2 class="section-title" id="dashboard">Dashboard</h2>
+        <!-- sections one under another; each folds from its heading (the browser's own details), and the last is shown shut -->
         <div class="dashboard">
-          <section class="dashboard__panel dashboard__panel--full">
+          <section class="dashboard__panel" id="sg-panel-projects"><details class="dashboard__fold" open><summary class="dashboard__heading">Projects</summary>
             <div class="card">
               <div class="card__header"><div class="card__title">Harbour News</div><div class="card__actions"><a href="#tickets">Tickets</a></div></div>
               <div class="card__body">
@@ -187,8 +188,8 @@
                 </div>
               </div>
             </div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--half">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-questions"><details class="dashboard__fold" open><summary class="dashboard__heading">Questions</summary>
             <div class="card">
               <div class="card__header"><div class="card__title">Waiting on you</div><div class="card__actions"><a href="#question">All questions</a></div></div>
               <div class="card__body stack">
@@ -206,9 +207,9 @@
                 </div>
               </div>
             </div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--half">
-            <!-- two cards in one panel: the grid's gap is between them -->
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-agents"><details class="dashboard__fold" open><summary class="dashboard__heading">Agents</summary>
+            <!-- two cards in one section: the gap is between them -->
             <div class="card card--flush">
               <div class="card__header"><div class="card__title">Agents</div><div class="card__actions"><a href="#agents">All</a></div></div>
               <table class="table table--compact">
@@ -221,16 +222,16 @@
             <div class="card">
               <div class="card__body"><div class="empty"><div class="empty__title">No run needs a look.</div></div></div>
             </div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--third">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-runs"><details class="dashboard__fold" open><summary class="dashboard__heading">Runs</summary>
             <div class="card"><div class="card__header"><div class="card__title">Runs</div></div><div class="card__body"><span class="badge badge--running">running</span> 3 <span class="muted">· 41 this week</span></div></div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--third">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-specs"><details class="dashboard__fold" open><summary class="dashboard__heading">Specs</summary>
             <div class="card"><div class="card__header"><div class="card__title">Specs</div></div><div class="card__body"><span class="badge badge--draft">draft</span> 2 <span class="muted">· 9 approved</span></div></div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--third">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-knowledge"><details class="dashboard__fold"><summary class="dashboard__heading">Knowledge</summary>
             <div class="card"><div class="card__header"><div class="card__title">Knowledge</div></div><div class="card__body">18 entries <span class="muted">· 3 new this week</span></div></div>
-          </section>
+          </details></section>
         </div>
 
         <!-- ============ Table + aside ============ -->
