@@ -125,7 +125,7 @@ final class SpecController extends WebController {
       $this->fromOurForm($request, 'remove');
       $removed = $this->attempt(
         fn () => $this->cockpit->specs->remove($in->id, $entity->slug, $this->person(), self::field($request, 'reason')),
-        sprintf('The spec %s is removed. The Removed log under Activity says so.', $entity->slug),
+        sprintf('The spec %s is removed. The Removed log on the Agents page says so.', $entity->slug),
       );
       return $removed
         ? $this->redirectToRoute('cockpit_specs', ['project' => $in->slug], Response::HTTP_SEE_OTHER)

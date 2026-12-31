@@ -89,7 +89,6 @@ final class PagesTest extends CockpitTestCase {
       'Dashboard',
       'Questions',
       'Agents',
-      'Activity',
       'Pages',
       'To-do',
       'Vault',
@@ -132,10 +131,10 @@ final class PagesTest extends CockpitTestCase {
       '/agents' => 'site-agent',
       '/agents/site-agent' => 'TICKET-1, build, attempt 2',
       '/agents/new' => 'Make the seat',
-      '/activity' => 'handed it to site-agent',
-      '/activity?log=runs' => 'phase.attempted',
-      '/activity?log=people' => 'No password has been changed yet.',
-      '/activity?log=removed' => 'Nothing has been removed.',
+      '/agents?project=harbour' => 'handed it to site-agent',
+      '/agents?log=runs' => 'phase.attempted',
+      '/agents?log=people' => 'No password has been changed yet.',
+      '/agents?log=removed' => 'Nothing has been removed.',
       '/p/harbour/tickets/TICKET-3/remove' => 'Its id, TICKET-3, is never given to another ticket.',
       '/p/harbour/specs/news-listing/remove' => 'Its 2 revisions, and who wrote each, are kept.',
       '/agents/site-agent/remove' => 'Its name, site-agent, is free for a new seat.',
@@ -278,6 +277,155 @@ final class PagesTest extends CockpitTestCase {
   }
 
   /**
+   * Activity is the lower part of the Agents page, and has no page.
+   *
+   * The address chooses the log and its project. The address Activity had
+   * leads there for good, with the log and the project it was asked with.
+   */
+  public function testActivityIsBelowTheAgents(): void {
+    $demo = Demo::fill($this->cockpit);
+    $this->browser->loginUser($demo['person']);
+    $hrefs = static fn (Crawler $page): array => $page->filter('#activity .tabs__tab')->each(static fn (Crawler $tab): string => trim($tab->text()) . ' ' . $tab->attr('href'));
+    $active = static fn (Crawler $page): array => $page->filter('#activity .tabs__tab.is-active')->each(static fn (Crawler $tab): string => trim($tab->text()));
+
+    // The agents first, then the part headed Activity: its tabs, the
+    // choice of project and the log are inside it, and not above the page.
+    $crawler = $this->browser->request('GET', '/agents');
+    self::assertResponseIsSuccessful();
+    $html = (string) $this->browser->getResponse()->getContent();
+    $agents = strpos($html, 'id="agents"');
+    $activity = strpos($html, 'id="activity"');
+    self::assertIsInt($agents);
+    self::assertIsInt($activity);
+    self::assertLessThan($activity, $agents, 'the agents come before the activity');
+    self::assertCount(1, $crawler->filter('.page-body > #agents + section#activity'));
+    self::assertSame('Activity', trim($crawler->filter('#activity > h2')->text()));
+    self::assertCount(1, $crawler->filter('#activity #activity-log .timeline'));
+    self::assertCount(4, $crawler->filter('.tabs__tab'), 'the tabs are the part\'s own');
+    self::assertSame('Agents', trim($crawler->filter('.page-title')->text()));
+    self::assertSame([
+      'Tickets /agents#activity',
+      'Run events /agents?log=runs#activity',
+      'People /agents?log=people#activity',
+      'Removed /agents?log=removed#activity',
+    ], $hrefs($crawler));
+    self::assertSame(['Tickets'], $active($crawler));
+    self::assertSame('Every project', trim($crawler->filter('#activity-of')->text()));
+    self::assertStringContainsString('handed it to site-agent', $crawler->filter('#activity-log')->text());
+    // The choice of project: theirs, sent to the page at the part.
+    $form = $crawler->filter('#activity form');
+    self::assertSame(['get', '/agents#activity'], [$form->attr('method'), $form->attr('action')]);
+    self::assertSame(['Every project', 'Harbour Lights'], $form->filter('#project option')->each(static fn (Crawler $option): string => $option->text()));
+    self::assertCount(0, $form->filter('input[name="log"]'), 'the ticket log is the one with no name');
+
+    // Each log by its name, its tab marked, with what it holds.
+    $logs = [
+      'runs' => ['Run events', 'phase.attempted'],
+      'people' => ['People', 'No password has been changed yet.'],
+      'removed' => ['Removed', 'Nothing has been removed.'],
+    ];
+    foreach ($logs as $log => [$tab, $words]) {
+      $crawler = $this->browser->request('GET', '/agents?log=' . $log);
+      self::assertResponseIsSuccessful();
+      self::assertSame([$tab], $active($crawler), $log);
+      self::assertStringContainsString($words, $crawler->filter('#activity-log')->text(), $log);
+      self::assertStringNotContainsString('handed it to site-agent', $crawler->filter('#activity-log')->text(), $log);
+      self::assertSame($log === 'people' ? 'Everyone who signs in' : 'Every project', trim($crawler->filter('#activity-of')->text()));
+      // The People log is of no project: it has nothing to choose.
+      self::assertCount($log === 'people' ? 0 : 1, $crawler->filter('#activity form'), $log);
+      if ($log !== 'people') {
+        self::assertSame($log, $crawler->filter('#activity form input[type="hidden"][name="log"]')->attr('value'));
+        self::assertSame('/agents#activity', $crawler->filter('#activity form')->attr('action'));
+      }
+      self::assertSame(['desk', 'laptop-runner', 'site-agent'], $crawler->filter('#agents tbody tr td:first-child a')->each(static fn (Crawler $seat): string => $seat->text()), $log);
+    }
+
+    // A log the page does not have is the ticket log, and refuses nothing.
+    $crawler = $this->browser->request('GET', '/agents?log=everything');
+    self::assertResponseIsSuccessful();
+    self::assertSame(['Tickets'], $active($crawler));
+    self::assertStringContainsString('handed it to site-agent', $crawler->filter('#activity-log')->text());
+
+    // A project chosen is named, selected, and kept by every tab but People.
+    $crawler = $this->browser->request('GET', '/agents?log=removed&project=harbour');
+    self::assertResponseIsSuccessful();
+    self::assertSame('Harbour Lights', trim($crawler->filter('#activity-of')->text()));
+    self::assertSame(['Harbour Lights'], $crawler->filter('#project option[selected]')->each(static fn (Crawler $option): string => $option->text()));
+    self::assertSame(['Removed'], $active($crawler));
+    self::assertSame([
+      'Tickets /agents?project=harbour#activity',
+      'Run events /agents?log=runs&project=harbour#activity',
+      'People /agents?log=people#activity',
+      'Removed /agents?log=removed&project=harbour#activity',
+    ], $hrefs($crawler));
+    // Neither part names an address to ask again: each asks for this one,
+    // with its log and its project, and takes its own part from the answer.
+    self::assertSame(['agents', 'activity-log'], $crawler->filter('[data-refresh]')->each(static fn (Crawler $part): string => (string) $part->attr('id')));
+    self::assertCount(0, $crawler->filter('[data-refresh-url]'));
+    self::assertCount(1, $crawler->filter('#activity-log #removed, #activity-log .empty'));
+    // Sent, the form asks for the log that was shown and the project chosen.
+    $sent = $crawler->filter('#activity form')->form(['project' => 'harbour']);
+    self::assertSame('GET', $sent->getMethod());
+    self::assertStringEndsWith('/agents?log=removed&project=harbour#activity', $sent->getUri());
+    // A project that is not one of theirs is none named.
+    $crawler = $this->browser->request('GET', '/agents?log=runs&project=nowhere');
+    self::assertResponseIsSuccessful();
+    self::assertSame('Every project', trim($crawler->filter('#activity-of')->text()));
+    self::assertStringContainsString('phase.attempted', $crawler->filter('#activity-log')->text());
+    self::assertStringNotContainsString('nowhere', (string) $this->browser->getResponse()->getContent());
+
+    // The Dashboard's panel of what happened lately leads to the part.
+    $crawler = $this->browser->request('GET', '/');
+    self::assertSame(['/agents#activity'], $crawler->filter('a')->reduce(static fn (Crawler $a): bool => trim($a->text()) === 'All activity')->each(static fn (Crawler $a): string => (string) $a->attr('href')));
+    self::assertCount(0, $crawler->filter('a[href^="/activity"]'));
+
+    // The address Activity had shows no log: it leads to the part, for
+    // good, with the log and the project it was asked with.
+    $leads = [
+      '/activity' => '/agents#activity',
+      '/activity?log=runs' => '/agents?log=runs#activity',
+      '/activity?log=people' => '/agents?log=people#activity',
+      '/activity?log=removed' => '/agents?log=removed#activity',
+      '/activity?project=harbour' => '/agents?project=harbour#activity',
+      '/activity?log=removed&project=harbour' => '/agents?log=removed&project=harbour#activity',
+      '/activity?log=everything' => '/agents#activity',
+      '/activity?log=everything&project=harbour' => '/agents?project=harbour#activity',
+      '/activity?log=tickets' => '/agents#activity',
+    ];
+    foreach ($leads as $from => $to) {
+      $this->browser->request('GET', $from);
+      self::assertResponseRedirects($to, 301, $from);
+      $body = (string) $this->browser->getResponse()->getContent();
+      self::assertStringNotContainsString('timeline', $body, $from . ' shows no log');
+      self::assertStringNotContainsString('site-agent', $body, $from . ' shows no log');
+    }
+    $this->browser->request('GET', '/activity?log=removed&project=harbour');
+    $crawler = $this->browser->followRedirect();
+    self::assertResponseIsSuccessful();
+    self::assertSame(['Removed'], $active($crawler));
+    self::assertSame('Harbour Lights', trim($crawler->filter('#activity-of')->text()));
+
+    // Someone shown no seat still has the part, below the words that say so.
+    $this->cockpit->projects->create('pier', 'Pier Shop', 'The shop.', 'git@example.test:pier/shop.git');
+    $this->browser->loginUser($this->member('kit', 'Kit', 'pier'));
+    $crawler = $this->browser->request('GET', '/agents?log=runs');
+    self::assertResponseIsSuccessful();
+    self::assertCount(0, $crawler->filter('#agents'));
+    self::assertCount(1, $crawler->filter('.page-body > .empty + section#activity'));
+    self::assertStringContainsString('No seat in your projects.', $crawler->filter('.page-body > .empty')->text());
+    self::assertSame(['Run events'], $active($crawler));
+    self::assertSame(['Every project', 'Pier Shop'], $crawler->filter('#project option')->each(static fn (Crawler $option): string => $option->text()));
+    self::assertStringContainsString('No run has sent an event yet.', $crawler->filter('#activity-log')->text());
+
+    // Signed out, the old address answers as every page does: sign in.
+    $this->browser->restart();
+    foreach (['/activity', '/activity?log=removed&project=harbour', '/agents?log=removed'] as $path) {
+      $this->browser->request('GET', $path);
+      self::assertResponseRedirects('/login', 302, $path);
+    }
+  }
+
+  /**
    * Each part that refreshes names the topics it shows, for the stream.
    *
    * It keeps its own seconds, which the page asks on when it has no stream.
@@ -289,16 +437,21 @@ final class PagesTest extends CockpitTestCase {
     $second = Demo::second($this->cockpit, $demo['person']);
     $this->browser->loginUser($demo['person']);
     $session = $second['session'];
+    // The Agents page has two parts: the agents, and the log below them.
+    $agents = [
+      'agents' => ['15', 'agents sessions tickets runs'],
+      'activity-log' => ['20', 'tickets runs'],
+    ];
     $parts = [
       '/' => ['dashboard' => ['15', 'tickets runs questions agents sessions']],
       '/p/harbour/tickets?view=board' => ['board' => ['20', 'tickets']],
       '/p/harbour/queue' => ['queue-now' => ['15', 'tickets sessions'], 'queue-list' => ['15', 'tickets sessions']],
       '/p/harbour/runs' => ['runs' => ['15', 'runs']],
       '/p/harbour/runs/run-7f3a9c21d4e8' => ['run' => ['10', 'runs questions']],
-      '/agents' => ['agents' => ['15', 'agents sessions tickets runs']],
+      '/agents' => $agents,
+      '/agents?log=runs&project=harbour' => $agents,
       '/agents/site-agent' => ['agent' => ['15', 'agents sessions tickets runs']],
       '/sessions/' . $session => ['session' => ['5', 'sessions questions journal:' . $session]],
-      '/activity' => ['activity' => ['20', 'tickets runs']],
       '/questions' => ['questions' => ['15', 'questions sessions']],
     ];
     $cursor = self::service(Changes::class)->cursor();
@@ -503,7 +656,7 @@ final class PagesTest extends CockpitTestCase {
       '/p/harbour/tickets',
       '/p/harbour/specs/news-listing',
       '/p/harbour/knowledge/4',
-      '/activity',
+      '/agents',
       '/',
     ];
     foreach ($pages as $path) {

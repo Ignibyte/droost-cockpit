@@ -294,13 +294,13 @@ final class TicketController extends WebController {
       $this->fromOurForm($request, 'remove');
       $removed = $this->attempt(
         fn () => $this->cockpit->tickets->remove($in->id, $ticket->key, $this->person(), self::field($request, 'reason')),
-        sprintf('%s is removed. The Removed log under Activity says so.', $ticket->key),
+        sprintf('%s is removed. The Removed log on the Agents page says so.', $ticket->key),
       );
       return $removed
         ? $this->redirectToRoute('cockpit_tickets', ['project' => $in->slug], Response::HTTP_SEE_OTHER)
         : $this->redirectToRoute('cockpit_ticket', ['project' => $in->slug, 'key' => $ticket->key], Response::HTTP_SEE_OTHER);
     }
-    $goes = ['It leaves the board, the list, the queue, the Activity page and the Dashboard, and every tool\'s and program\'s answer. Its page answers "not found".'];
+    $goes = ['It leaves the board, the list, the queue, the activity on the Agents page and the Dashboard, and every tool\'s and program\'s answer. Its page answers "not found".'];
     if ($ticket->assignee !== NULL) {
       $goes[] = sprintf('%s lets go of it.', $ticket->assignee->name);
     }

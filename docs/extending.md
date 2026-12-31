@@ -231,7 +231,7 @@ A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
 `x`, `clock`, `alert`, `diff`, `link`, `search`, `chevron-right`,
 `chevron-down`, `sun`, `moon`, `menu`, `external`, `edit`, `play`,
 `pause`, `refresh`, `copy`, `contrast`, `names`, `default`. The cockpit's
-own entries use `dashboard`, `questions`, `agents`, `activity`,
+own entries use `dashboard`, `questions`, `agents`,
 `pages`, `todo`, `vault`, `projects`, `user`,
 `extensions`, `tickets`,
 `queue`, `runs`, `specs`, `knowledge` and `settings`, each once: two

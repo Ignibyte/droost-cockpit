@@ -150,7 +150,7 @@ this markup. Gin is GPL-2.0-or-later, as this is.
 **Links across the top, not down the side.** The cockpit is mostly read in
 a pane beside a conversation in a desktop app, where a column of links
 would take a quarter of the width. So the links are two bars: the
-cockpit's own (Dashboard, Questions, Agents, Activity, Scratchpad,
+cockpit's own (Dashboard, Questions, Agents, Scratchpad,
 Projects, Extensions, and People for an admin: a link that answers 403 is not shown),
 and under it the current project's (Tickets, Queue, Runs,
 Specs, Knowledge, About), with the project's name or the switch at its
@@ -354,7 +354,7 @@ to be logged, and neither log could hold it: a ticket-log row must have a
 ticket, and a run event is a run's. So `person_log` is a table of its own
 with the ticket log's shape (when, who did it, whether a person did, what
 kind, about whom), read by `Domain\People` and shown as the third tab of
-Activity to everyone signed in, so a person sees what was done to their own
+Activity, which is the lower part of the Agents page, to everyone signed in, so a person sees what was done to their own
 sign-in without asking an admin. It has a kind, so later kinds can join
 it. It holds no password and no hash. `cockpit user:password` writes to it
 too, as `operator`: a log of password changes that missed the ones made at
@@ -1125,7 +1125,8 @@ function; nothing in it is new, and all of it is libsodium.
   Removed log would otherwise hold the item's name for everyone who reads
   it. What MySQL's own files (its undo and binary logs) and a backup still
   hold after that is the sealed bytes, and is outside the cockpit.
-- *No line in any log.* The Activity page's logs are read by other people,
+- *No line in any log.* The logs under Activity, on the Agents page, are
+  read by other people,
   and the people's log shows its entries of no project to everyone. An
   item's name is its person's as much as its value is, so adding, showing
   and removing write nothing anywhere. Turned down: a log of the person's
@@ -1601,6 +1602,42 @@ page as something only a seat writes.
   list of notes, which is where `/scratchpad` leads.
 - *One switch.* `COCKPIT_PAGES` turns off the pages, the tools and the old
   addresses. `COCKPIT_RESEARCH` is no longer read.
+
+**Activity is part of the Agents page** (2026-12-30). The owner asked for
+Activity below the agents. It had a page and a link of its own; it is the
+lower part of the Agents page now, the four logs under the table of
+agents, and the bar has one link fewer. What agents did is read beside
+which agents there are.
+
+- *The address is the Agents page's, with the two words Activity read.*
+  `/agents?log=runs&project=harbour#activity`: `log` chooses the log,
+  `project` narrows it, and `#activity`, the part's own name, puts it in
+  view, so a tab or the choice of project lands on the part and not at
+  the top of the page. Turned down: tabs that change the log with a
+  script and keep no address, since a log could then not be linked to,
+  reloaded or read with scripts off; and words of their own
+  (`activity_log`), since no other part of the page reads `log` or
+  `project`.
+- *The choice of project narrows the logs, never the agents.* The table
+  shows the seats the person is shown, whatever the address names. One
+  choice that changed both was turned down: the table has no such choice
+  today, and a seat of every project is of no one project.
+- *The log is a part of its own.* The table updates itself every 15
+  seconds and the log (`activity-log`) every 20, as each did; the tabs
+  and the choice of project are outside both, so a person choosing is not
+  interrupted. Each part asks for the page's own address, so it keeps the
+  log and the project.
+- *`/activity` leads there, for good.* It answers 301 to
+  `/agents#activity`, as the addresses scratchpads and research had do,
+  and carries a `log` the page has and the `project` it was asked with. It
+  shows nobody a log. Turned down: answering "not found", which breaks an
+  address a person kept for no gain.
+- *Who sees what did not change.* The logs are read from the same
+  services with the same arguments: a person's own projects, the People
+  log's lines of no project, the Removed lines that are theirs to read. A
+  project in the address that is not the person's is read as none named.
+- *No way to fold it shut, and nothing shortened.* The page is as long as
+  the two were together.
 
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.

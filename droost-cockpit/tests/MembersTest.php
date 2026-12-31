@@ -443,7 +443,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertCount(1, $crawler->filter('#panel-agents a[href="/agents/desk"]'));
     self::assertSame('3', trim($crawler->filter('.topbar .nav__count')->text()));
     self::assertCount(2, $this->browser->request('GET', '/projects')->filter('.page-body tbody tr'));
-    self::assertSame(['Every project', 'Harbour Lights', 'Quayside Kiosk'], $this->browser->request('GET', '/activity')->filter('#project option')->each(static fn (Crawler $option): string => $option->text()));
+    self::assertSame(['Every project', 'Harbour Lights', 'Quayside Kiosk'], $this->browser->request('GET', '/agents')->filter('#project option')->each(static fn (Crawler $option): string => $option->text()));
     self::assertSame(['desk', 'kiosk-agent', 'laptop-runner', 'site-agent'], $names($this->browser->request('GET', '/agents')));
     $session = '/sessions/' . $second['session'];
     foreach (['/agents/desk', '/p/harbour/queue', '/p/quayside/queue', $session, '/p/quayside/tickets/MOOR-1'] as $path) {
@@ -467,7 +467,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertStringContainsString('No seat named desk.', $theirs);
     self::assertStringContainsString('No seat named nobody.', (string) $this->browser->getResponse()->getContent());
     // Where the desk did something, its name is words and not a link.
-    foreach (['/p/harbour/tickets/TICKET-2', '/p/harbour/tickets/TICKET-2?tab=history', '/p/harbour/queue', '/activity'] as $path) {
+    foreach (['/p/harbour/tickets/TICKET-2', '/p/harbour/tickets/TICKET-2?tab=history', '/p/harbour/queue', '/agents'] as $path) {
       $crawler = $this->browser->request('GET', $path);
       self::assertResponseIsSuccessful($path);
       self::assertCount(0, $crawler->filter('a[href="/agents/desk"]'), $path);
@@ -505,7 +505,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertSame(4, $this->rows('person_log'));
 
     // An admin reads them all, the newest first.
-    $crawler = $this->browser->request('GET', '/activity?log=people');
+    $crawler = $this->browser->request('GET', '/agents?log=people');
     self::assertSame([
       'Chad (person) took kit out of Quayside Kiosk',
       'Chad (person) let rae into Harbour Lights',
@@ -516,21 +516,22 @@ final class MembersTest extends CockpitTestCase {
 
     // A member reads those of their project, and of no other.
     $this->browser->loginUser($rae);
-    self::assertSame(['Chad (person) let rae into Harbour Lights'], self::log($this->browser->request('GET', '/activity?log=people')));
+    self::assertSame(['Chad (person) let rae into Harbour Lights'], self::log($this->browser->request('GET', '/agents?log=people')));
     $this->browser->loginUser($sam);
     self::assertSame([
       'Chad (person) took kit out of Quayside Kiosk',
       'operator let sam into Quayside Kiosk',
       'operator let kit into Quayside Kiosk',
-    ], self::log($this->browser->request('GET', '/activity?log=people')));
+    ], self::log($this->browser->request('GET', '/agents?log=people')));
     // Kit, taken out, reads none of them, their own included; nor does
     // someone who was never in a project.
     foreach ([$kit, $pat] as $outside) {
       $this->browser->loginUser($outside);
-      $crawler = $this->browser->request('GET', '/activity?log=people');
+      $crawler = $this->browser->request('GET', '/agents?log=people');
       self::assertResponseIsSuccessful();
       self::assertSame([], self::log($crawler));
-      self::assertSelectorTextContains('.empty', 'nobody was let into a project or taken out of one');
+      // Shown no seat either, the page has two such notes: this is the log's.
+      self::assertSelectorTextContains('#activity .empty', 'nobody was let into a project or taken out of one');
     }
     // A password changed is of no project: it is read as before.
     $this->cockpit->people->set('kit', bin2hex(random_bytes(8)), new Operator());
@@ -538,7 +539,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertSame([
       'operator set the password of kit at the command line',
       'Chad (person) let rae into Harbour Lights',
-    ], self::log($this->browser->request('GET', '/activity?log=people')));
+    ], self::log($this->browser->request('GET', '/agents?log=people')));
 
     // A change that is refused adds no entry.
     $harbour = $this->cockpit->projects->bySlug('harbour');
@@ -718,7 +719,7 @@ final class MembersTest extends CockpitTestCase {
   }
 
   /**
-   * The People log as the Activity page shows it, a line to an entry.
+   * The People log as the Agents page shows it, a line to an entry.
    *
    * @return list<string>
    *   Who did it and what, the newest first.

@@ -188,7 +188,7 @@ final class PeopleTest extends CockpitTestCase {
     // No page asked for afterwards shows it.
     $this->browser->getCookieJar()->clear();
     $this->browser->loginUser($chad);
-    foreach (['/people', '/activity?log=people', '/activity', '/account', '/'] as $path) {
+    foreach (['/people', '/agents?log=people', '/agents', '/account', '/'] as $path) {
       $this->browser->request('GET', $path);
       self::assertResponseIsSuccessful();
       self::assertStringNotContainsString($password, (string) $this->browser->getResponse()->getContent(), $path . ' does not show the password');
@@ -325,7 +325,7 @@ final class PeopleTest extends CockpitTestCase {
     // Lee is not an admin, and reads what was done to their own sign-in.
     $this->browser->getCookieJar()->clear();
     $this->signIn('lee', $made);
-    $crawler = $this->browser->request('GET', '/activity');
+    $crawler = $this->browser->request('GET', '/agents');
     $tab = $crawler->filter('.tabs__tab')->reduce(static fn ($a): bool => trim($a->text()) === 'People');
     self::assertCount(1, $tab);
     $crawler = $this->browser->click($tab->link());
@@ -374,7 +374,7 @@ final class PeopleTest extends CockpitTestCase {
     $this->cockpit->people->set('chad', self::secret('second'), new Operator());
 
     $this->browser->loginUser($chad);
-    $crawler = $this->browser->request('GET', '/activity?log=people');
+    $crawler = $this->browser->request('GET', '/agents?log=people');
     self::assertResponseIsSuccessful();
     self::assertSame('operator', trim($crawler->filter('#activity .timeline__actor')->text()));
     self::assertStringContainsString('set the password of chad at the command line', (string) preg_replace('/\s+/', ' ', $crawler->filter('#activity .timeline__body')->text()));

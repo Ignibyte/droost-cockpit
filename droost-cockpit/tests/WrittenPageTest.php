@@ -1044,7 +1044,7 @@ final class WrittenPageTest extends CockpitTestCase {
     }
     $crawler = $this->browser->request('GET', '/pages');
     self::assertSame(['Older'], $crawler->filter('#pages tbody td:first-child a')->each(static fn (Crawler $link): string => $link->text()));
-    $crawler = $this->browser->request('GET', '/activity?log=removed');
+    $crawler = $this->browser->request('GET', '/agents?log=removed');
     self::assertStringContainsString(sprintf('removed the page %d News this month', $id), $crawler->filter('#removed .timeline__item')->text());
     self::assertStringContainsString('Asked twice.', $crawler->filter('#removed .timeline__item')->text());
   }
@@ -1083,7 +1083,7 @@ final class WrittenPageTest extends CockpitTestCase {
       $crawler = $browser->request('GET', '/');
       self::assertSame(200, $browser->getResponse()->getStatusCode());
       $links = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn (Crawler $label): string => $label->text());
-      self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'To-do', 'Vault'], array_slice($links, 0, 6), 'the bar has no Pages link');
+      self::assertSame(['Dashboard', 'Questions', 'Agents', 'To-do', 'Vault'], array_slice($links, 0, 5), 'the bar has no Pages link');
       self::assertCount(0, $crawler->filter('a[href^="/pages"]'));
       foreach ([$desk, $agent] as $seat) {
         $names = array_keys($this->tools($seat));
@@ -1149,8 +1149,8 @@ final class WrittenPageTest extends CockpitTestCase {
 
     $crawler = $this->browser->request('GET', '/');
     $links = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn (Crawler $label): string => $label->text());
-    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Activity', 'Pages', 'To-do'], array_slice($links, 0, 6));
-    $link = $crawler->filter('.topbar .nav__link')->eq(4);
+    self::assertSame(['Dashboard', 'Questions', 'Agents', 'Pages', 'To-do'], array_slice($links, 0, 5));
+    $link = $crawler->filter('.topbar .nav__link')->eq(3);
     self::assertSame('/pages', $link->attr('href'));
     self::assertCount(1, $link->filter('svg.icon--pages'), 'its icon is its own');
     self::assertCount(1, $crawler->filter('.masthead svg.icon--pages'), 'and no other entry has it');
@@ -1838,7 +1838,7 @@ final class WrittenPageTest extends CockpitTestCase {
       ['page', (string) $ids['report'], 'The report', 'at revision 1'],
     ], array_map(array_values(...), $logged), 'each is in the removals log as a page, whatever its kind');
 
-    $crawler = $this->browser->request('GET', '/activity?log=removed');
+    $crawler = $this->browser->request('GET', '/agents?log=removed');
     self::assertResponseIsSuccessful();
     $lines = $crawler->filter('#removed .timeline__item .timeline__body')->each(static fn (Crawler $line): string => $line->text());
     self::assertCount(5, $lines);

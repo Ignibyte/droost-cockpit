@@ -35,7 +35,6 @@ final class CoreNav implements NavProviderInterface {
     yield new NavItem('Dashboard', 'cockpit_dashboard', [], 'dashboard', '', 0);
     yield new NavItem('Questions', 'cockpit_questions', [], 'questions', '', 10, $open > 0 ? $open : NULL, 'cockpit_question');
     yield new NavItem('Agents', 'cockpit_agents', [], 'agents', '', 20, NULL, 'cockpit_agent');
-    yield new NavItem('Activity', 'cockpit_activity', [], 'activity', '', 30);
     if ($this->pages->on()) {
       // Turned off, Pages have no address, so nobody is shown the link.
       yield new NavItem('Pages', 'cockpit_pages', [], 'pages', '', 40, NULL, 'cockpit_page');

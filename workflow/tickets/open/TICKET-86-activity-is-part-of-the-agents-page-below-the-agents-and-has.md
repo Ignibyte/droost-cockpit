@@ -1,6 +1,6 @@
 ---
 title: Activity is part of the Agents page, below the agents, and has no link of its own
-status: ready
+status: review
 ticket_number: 86
 type: feature
 priority: 24

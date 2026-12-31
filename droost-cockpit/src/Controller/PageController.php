@@ -181,7 +181,7 @@ final class PageController extends WebController {
       $this->fromOurForm($request, 'remove');
       $removed = $this->attempt(
         fn () => $this->cockpit->pages->remove($page->id, $this->person(), self::field($request, 'reason')),
-        sprintf('The page “%s” is removed. The Removed log under Activity says so.', $page->title),
+        sprintf('The page “%s” is removed. The Removed log on the Agents page says so.', $page->title),
       );
       return $removed
         ? $this->redirectToRoute('cockpit_pages', [], Response::HTTP_SEE_OTHER)

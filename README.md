@@ -109,8 +109,7 @@ files out and keeps the database volume.
 |---|---|
 | **Dashboard** | sees the queue of each project they are in in one line, with how many tickets are being worked there and what today has cost there; once, over all projects, the same two numbers against the cockpit's limits; the questions waiting, the open to-dos that are overdue or due within 24 hours when there are any, the runs under way, the agents, and what happened lately. An admin sets the limits over all projects here |
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. Each one says what it is about and what there is to read before answering, in links that say what they open: the ticket by its key and title, *Read the spec* with the spec's title when the ticket builds a spec the cockpit holds, *The run: its phases and gates*, and the seat's *session: what the agent did*. A key the cockpit holds no ticket for is words, not a link. A run's question says so when the agent's session on the same ticket waits on a question too, and links to that one: its answer is the one that reaches the agent. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
-| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent, sets what one session of it may cost, and removes a seat on its page |
-| **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, piece of research, page, to-do, seat and project removed, in which project, by whom, when and why |
+| **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent, sets what one session of it may cost, and removes a seat on its page. Below the agents, on the same page, is Activity (`/agents#activity`): the four logs, a tab each, for every project of theirs or the one they choose: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, piece of research, page, to-do, seat and project removed, in which project, by whom, when and why. The address chooses the log and the project (`/agents?log=removed&project=harbour#activity`), and never the agents shown. Activity has no page and no link of its own: `/activity`, the address it had, leads to this part with the log and the project it was asked with |
 | **Pages** | reads the cockpit's long writing in Markdown: notes (a working document: where a piece of work stands, a comparison, a plan to read), research (what was found when something was looked into) and reports (a summary, a table of figures, a chart), which a seat wrote through a tool or a person wrote here. The link opens the list of the pages of their projects and of every project, the newest written first, each with its kind, its summary, its project, who wrote it and its revision; a row of tabs narrows it to one kind (`/pages?kind=note`, `research` or `report`). A page has an address of its own, `/pages/<id>`, which can be linked to, and shows its summary, where its content came from, and its content as it was written: text, lists, links and tables, and each chart as a drawing with its figures in a table under it. Writes a new page of any kind, one of research starting with research's headings; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved and what was typed still in the form, when someone rewrote it after the form was opened. Every save keeps the version before: under the content the page lists every version it had, and each opens as it stood, marked as an earlier one. Removes one. The addresses scratchpads and research had lead here: `/scratchpad` and `/research` to the list of that kind, and `/scratchpad/<id>` and `/research/<id>` to the page that one was carried to. With `COCKPIT_PAGES=0` the cockpit has no such pages and none of these addresses |
 | **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
 | **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
@@ -162,7 +161,8 @@ tab is the Droost symbol (`public/droost-symbol.png`): the Droost
 project's own logo, GPL-2.0-or-later as the cockpit is.
 
 The parts of a page that change (the board, the queue, the runs, a run,
-the agents, a session, the activity, the questions) are told as things
+the agents and the activity below them, a session, the questions) are told
+as things
 happen. Each open page listens to one small stream, `/live`, which says
 within about a second that something of a kind it shows changed in one of
 your projects, never what; the page then fetches that part again. While it
@@ -187,8 +187,8 @@ in a project is yes or no: whoever is in it does there everything a person
 does. To whoever is not in it the project is not there: its pages answer
 404, as a project the cockpit does not have would, and nothing of it is in
 a list, a count or a search. Each letting in and taking out is an entry in
-the Activity page's People log, which the project's members and the admins
-read.
+the People log on the Agents page, which the project's members and the
+admins read.
 
 **An admin** (`user:add <name> --admin`) is in every project without being
 let into any, and is the only one who lets people in and out, makes seats,
@@ -202,8 +202,8 @@ the one they have. An admin gives a new one to someone who has lost theirs,
 on the **People** page: the cockpit makes the password, shows it on that
 answer once and keeps only its hash, and the admin hands it on.
 `ddev cockpit user:password <name>` sets one from the host. Each of the
-three is an entry in the Activity page's People log, which everyone signed
-in reads: when, whose password, and who did it, never the password.
+three is an entry in the People log on the Agents page, which everyone
+signed in reads: when, whose password, and who did it, never the password.
 (A password is of no project. The entries about who was let into a project
 are read by that project's members and the admins.) A
 changed password signs the person out of every other browser; the one they
@@ -229,8 +229,8 @@ the sign-in form, which says one sentence for all three; five of those
 from one address and the next waits a quarter of an hour, as five wrong
 passwords do. A good link signs the person in exactly as the form does and
 goes to the dashboard. It does not open their Vault: the vault password is
-asked as before. The Activity page's People log says a link was made, for
-whom, and that it was used, never the token, and the cockpit's own logs
+asked as before. The People log on the Agents page says a link was made,
+for whom, and that it was used, never the token, and the cockpit's own logs
 are written with the token taken out. Two places are outside the cockpit
 and keep the address: the access log of a web server in front of it, and
 the browser's history. By then the link is used up, or runs out within

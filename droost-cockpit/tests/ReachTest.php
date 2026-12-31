@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Tests\Support\Demo;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -230,12 +231,18 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_todos', 'GET', ['all' => '1'], [], 200);
     $ask('cockpit_todo_new', 'GET', [], [], 200);
     $ask('cockpit_vault', 'GET', [], [], 200);
-    $ask('cockpit_activity', 'GET', [], [], 200);
-    $ask('cockpit_activity', 'GET', ['log' => 'runs'], [], 200);
-    $ask('cockpit_activity', 'GET', ['log' => 'people'], [], 200);
-    $ask('cockpit_activity', 'GET', ['project' => $second['slug']], [], 200);
-    $ask('cockpit_activity', 'GET', ['project' => $second['slug'], 'log' => 'runs'], [], 200);
+    // The address Activity had shows nobody a log: it only leads on.
+    $ask('cockpit_activity', 'GET', [], [], 301, 301);
+    $ask('cockpit_activity', 'GET', ['project' => $second['slug'], 'log' => 'runs'], [], 301, 301);
+    // The logs are on the Agents page, which answers whatever project the
+    // address names: one that is not theirs is read as none named.
     $ask('cockpit_agents', 'GET', [], [], 200);
+    $ask('cockpit_agents', 'GET', ['log' => 'runs'], [], 200);
+    $ask('cockpit_agents', 'GET', ['log' => 'people'], [], 200);
+    $ask('cockpit_agents', 'GET', ['log' => 'removed'], [], 200);
+    $ask('cockpit_agents', 'GET', ['project' => $second['slug']], [], 200);
+    $ask('cockpit_agents', 'GET', ['project' => $second['slug'], 'log' => 'runs'], [], 200);
+    $ask('cockpit_agents', 'GET', ['project' => $second['slug'], 'log' => 'removed'], [], 200);
     $ask('cockpit_agent', 'GET', ['name' => 'site-agent'], [], 200);
     $ask('cockpit_projects', 'GET', [], [], 200);
     $ask('cockpit_extensions', 'GET', [], [], 200);
@@ -430,14 +437,35 @@ final class ReachTest extends CockpitTestCase {
     $crawler = $this->browser->request('GET', '/questions/record');
     self::assertSame(['Harbour Lights'], $crawler->filter('#record-project option')->each(static fn ($option): string => $option->text()));
     self::assertCount(0, $crawler->filter('#record tbody tr'));
-    $crawler = $this->browser->request('GET', '/activity');
+    $crawler = $this->browser->request('GET', '/agents');
     self::assertSame(['Every project', 'Harbour Lights'], $crawler->filter('#project option')->each(static fn ($option): string => $option->text()));
     // Named in the address, it is read as no project named: theirs.
-    $crawler = $this->browser->request('GET', '/activity?project=quayside');
-    self::assertSelectorTextContains('.page-subtitle', 'Every project');
+    $own = $crawler->filter('#activity .timeline__item')->each(static fn (Crawler $item): string => $item->text());
+    $crawler = $this->browser->request('GET', '/agents?project=quayside');
+    self::assertResponseIsSuccessful();
+    self::assertSame('Every project', trim($crawler->filter('#activity-of')->text()));
     self::assertGreaterThan(5, $crawler->filter('#activity .timeline__item')->count());
-    $crawler = $this->browser->request('GET', '/agents');
-    self::assertSame(['laptop-runner', 'site-agent'], $crawler->filter('#agents tbody tr td:first-child a')->each(static fn ($seat): string => $seat->text()));
+    self::assertSame($own, $crawler->filter('#activity .timeline__item')->each(static fn (Crawler $item): string => $item->text()), 'the log is of their own projects');
+    self::assertCount(0, $crawler->filter('#project option[selected]'));
+    // The table of agents is theirs whatever log and project are named.
+    $seats = static fn (Crawler $page): array => $page->filter('#agents tbody tr td:first-child a')->each(static fn (Crawler $seat): string => $seat->text());
+    $addresses = [
+      '/agents',
+      '/agents?project=quayside',
+      '/agents?log=runs&project=quayside',
+      '/agents?log=people',
+      '/agents?log=removed&project=harbour',
+      '/agents?log=none',
+    ];
+    foreach ($addresses as $path) {
+      $crawler = $this->browser->request('GET', $path);
+      self::assertResponseIsSuccessful($path);
+      self::assertSame(['laptop-runner', 'site-agent'], $seats($crawler), $path . ' shows their seats');
+      $html = strtolower((string) $this->browser->getResponse()->getContent());
+      foreach (Demo::SECOND_WORDS as $word) {
+        self::assertStringNotContainsString($word, $html, $path . ' holds nothing of the other project');
+      }
+    }
     $crawler = $this->browser->request('GET', '/projects');
     self::assertCount(1, $crawler->filter('.page-body tbody tr'));
 

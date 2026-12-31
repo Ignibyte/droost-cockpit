@@ -762,9 +762,9 @@ final class VaultTest extends CockpitTestCase {
 
     $crawler = $this->browser->request('GET', '/');
     $links = $crawler->filter('.masthead > .topbar .nav__label')->each(static fn ($label): string => $label->text());
-    $bar = ['Dashboard', 'Questions', 'Agents', 'Activity', 'Pages', 'To-do', 'Vault'];
-    self::assertSame($bar, array_slice($links, 0, 7));
-    self::assertSame('/vault', $crawler->filter('.topbar .nav__link')->eq(6)->attr('href'));
+    $bar = ['Dashboard', 'Questions', 'Agents', 'Pages', 'To-do', 'Vault'];
+    self::assertSame($bar, array_slice($links, 0, 6));
+    self::assertSame('/vault', $crawler->filter('.topbar .nav__link')->eq(5)->attr('href'));
     self::assertSame(['Dashboard'], $crawler->filter('.masthead [aria-current="page"]')->each(static fn ($link): string => trim($link->text())));
 
     $crawler = $this->browser->request('GET', '/vault');
@@ -1216,7 +1216,7 @@ final class VaultTest extends CockpitTestCase {
     // The cockpit's other pages, while the item is there.
     $ask('the dashboard', 'GET', '/');
     foreach (['tickets', 'runs', 'people', 'removed'] as $log) {
-      $ask('the Activity page, ' . $log, 'GET', '/activity?log=' . $log);
+      $ask('the Agents page, the log ' . $log, 'GET', '/agents?log=' . $log);
     }
     $ask('the pages\' stream', 'GET', '/live?topics=tickets,runs,questions,agents,sessions');
     $ask('a search of what is known', 'GET', '/p/demo/knowledge?q=' . rawurlencode($name));
