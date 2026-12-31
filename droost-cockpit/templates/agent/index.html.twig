@@ -30,4 +30,5 @@
   {% else %}
     {{ is_granted('ROLE_ADMIN') ? ui.empty('No seat yet.', 'An agent or a desktop app needs a seat, and its token, to talk to the cockpit.') : ui.empty('No seat in your projects.', 'A person is shown the seats of the projects they are in.') }}
   {% endif %}
+  {{ include('agent/_activity.html.twig') }}
 {% endblock %}

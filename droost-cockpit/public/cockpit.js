@@ -29,6 +29,9 @@
  *                              every few seconds without fetching again. What a person
  *                              typed or chose in a form inside it is put into the fresh
  *                              copy. Fires "cockpit:refresh" on the new element.
+ *                              The focus on the heading of a section that folds (below)
+ *                              does not make the swap wait: it is put back on the same
+ *                              heading afterwards.
  *   [data-live="topics"]       beside data-refresh: the kinds of thing the part shows
  *                              (tickets, runs, questions, agents, sessions,
  *                              journal:<a session's id>), separated by spaces. The page
@@ -45,6 +48,16 @@
  *   [data-autosubmit]          on a select or any other form control: submit its form
  *                              when its value changes.
  *   tr[data-href]              a click on the row follows the link.
+ *   [data-fold="username"]     around the Dashboard's sections. A section is a
+ *                              .dashboard__panel with an id "panel-<id>", whose first
+ *                              child is a details.dashboard__fold: the browser folds it
+ *                              from its summary, and this file only remembers. The ids
+ *                              of the sections that are shut are kept as a JSON list in
+ *                              "cockpit.fold.<username>", so each person who signs in in
+ *                              a browser has their own. A kept value that is no list is
+ *                              read as none shut. Nothing is sent to the cockpit. A
+ *                              fresh copy from a refresh is folded as the page is before
+ *                              the two are compared.
  *
  * Before paint. A deferred script runs after the first paint, so a stored dark
  * theme would flash. One inline snippet prevents that, in <head>, before the
@@ -54,6 +67,10 @@
  * A second one does the same for the links' names, which would otherwise be
  * drawn after the icons alone:
  *     <script>try{if(localStorage.getItem('cockpit.links')==='names')document.documentElement.setAttribute('data-links','names')}catch(e){}</script>
+ *
+ * A third is printed on the Dashboard, after its sections, and shuts the ones
+ * the person folded, which would otherwise be drawn open first:
+ *     <script>try{var f=document.querySelector('[data-fold]'),k=JSON.parse(localStorage.getItem('cockpit.fold.'+f.getAttribute('data-fold')));if(Array.isArray(k))k.forEach(function(i){var s=document.getElementById('panel-'+i),d=s&&s.firstElementChild;if(d&&d.className==='dashboard__fold')d.open=false})}catch(e){}</script>
  *
  * They are optional: without them this file applies the same state when it
  * runs. The app prints those strings under its content security policy, so
@@ -74,6 +91,7 @@
   var THEME_KEY = 'cockpit.theme';
   var THEMES = ['auto', 'light', 'dark'];
   var LINKS_KEY = 'cockpit.links';
+  var FOLD_KEY = 'cockpit.fold.';
 
   var store = {
     get: function (key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
@@ -298,6 +316,86 @@
     );
   }
 
+  /* Sections that fold ------------------------------------------------------ */
+
+  // The key a person's folds are kept under, or null on a page with none.
+  function foldKey() {
+    var around = doc.querySelector('[data-fold]');
+    var who = around ? around.getAttribute('data-fold') : '';
+    return who ? FOLD_KEY + who : null;
+  }
+
+  // The ids of the sections the person folded shut. A kept value that is
+  // not a list of ids is none.
+  function folded() {
+    var key = foldKey();
+    var list = null;
+    try { list = key ? JSON.parse(store.get(key)) : null; } catch (e) { list = null; }
+    return Array.isArray(list) ? list.filter(function (id) { return typeof id === 'string'; }) : [];
+  }
+
+  // A section's fold: its first child, a details.dashboard__fold.
+  function foldOf(section) {
+    var first = section ? section.firstElementChild : null;
+    return first && first.tagName === 'DETAILS' && first.classList.contains('dashboard__fold') ? first : null;
+  }
+
+  // Every section that folds inside a part, the part itself included.
+  function sectionsOf(scope) {
+    var found = all('.dashboard__panel', scope).filter(foldOf);
+    if (scope !== doc && scope.classList && scope.classList.contains('dashboard__panel') && foldOf(scope)) { found.unshift(scope); }
+    return found;
+  }
+
+  function sectionId(section) {
+    return section.id.indexOf('panel-') === 0 ? section.id.slice(6) : '';
+  }
+
+  // Whether an element is the heading of a section that folds.
+  function isHeading(node) {
+    return !!node && node.tagName === 'SUMMARY' && !!foldOf(closest(node, '.dashboard__panel')) && node.parentNode === foldOf(closest(node, '.dashboard__panel'));
+  }
+
+  // Shuts the sections the person folded: what the inline script does as
+  // the page is read, done again here for a page that came without it.
+  function foldAsKept() {
+    var shut = folded();
+    if (!shut.length) { return; }
+    sectionsOf(doc).forEach(function (section) {
+      if (shut.indexOf(sectionId(section)) > -1) { foldOf(section).open = false; }
+    });
+  }
+
+  // Folds a fresh copy as the page is: a section the page has is shut or
+  // open as it is there, and one the page did not have is as it was kept.
+  function foldAs(fresh, current) {
+    var shut = null;
+    sectionsOf(fresh).forEach(function (section) {
+      var now = null;
+      sectionsOf(current).forEach(function (one) { if (one.id === section.id) { now = one; } });
+      if (now) { foldOf(section).open = foldOf(now).open; return; }
+      if (shut === null) { shut = folded(); }
+      foldOf(section).open = shut.indexOf(sectionId(section)) < 0;
+    });
+  }
+
+  // Keeps a section's fold when it is folded or opened. The list is read
+  // again each time, so a second tab's folds are not lost; an id of a
+  // section that is not on the page now stays in it.
+  doc.addEventListener('toggle', function (event) {
+    var fold = event.target;
+    var section = fold && fold.parentNode;
+    var key = foldKey();
+    if (!key || !section || !section.classList || !section.classList.contains('dashboard__panel') || foldOf(section) !== fold) { return; }
+    var id = sectionId(section);
+    if (!id) { return; }
+    var shut = folded();
+    var at = shut.indexOf(id);
+    if (fold.open === (at < 0)) { return; }
+    if (fold.open) { shut.splice(at, 1); } else { shut.push(id); }
+    store.set(key, JSON.stringify(shut));
+  }, true);
+
   /* Clicks, submits, keys --------------------------------------------------- */
 
   doc.addEventListener('click', function (event) {
@@ -371,8 +469,11 @@
   // How long a swap held back by focus or a selection waits to try again.
   var HELD_FOR = 3000;
 
+  // A person is working in a part while the focus or a selection is in it.
+  // The focus on a section's heading is not work: a click that folds a
+  // section leaves it there, and swap() puts it back.
   function busyInside(el) {
-    if (el.contains(doc.activeElement) && doc.activeElement !== doc.body) { return true; }
+    if (el.contains(doc.activeElement) && doc.activeElement !== doc.body && !isHeading(doc.activeElement)) { return true; }
     var selection = window.getSelection && window.getSelection();
     return !!selection && !selection.isCollapsed && el.contains(selection.anchorNode);
   }
@@ -472,7 +573,11 @@
     window.clearTimeout(held[id]);
     delete held[id];
     var current = doc.getElementById(id);
-    if (!current || fresh.outerHTML === current.outerHTML) { return; }
+    if (!current) { return; }
+    // A section a person shut is sent open: fold the fresh copy as the
+    // page is before the two are compared.
+    foldAs(fresh, current);
+    if (fresh.outerHTML === current.outerHTML) { return; }
     if (busyInside(current)) {
       held[id] = window.setTimeout(function () { swap(id, fresh); }, HELD_FOR);
       return;
@@ -480,10 +585,18 @@
     var kept = typed(current);
     var offsets = scrolled(current);
     var count = all('*', current).length + 1;
+    var active = doc.activeElement;
+    var heading = current.contains(active) && isHeading(active) ? closest(active, '.dashboard__panel').id : '';
     var next = doc.importNode(fresh, true);
     current.replaceWith(next);
     retype(next, kept);
     restoreScroll(next, offsets, count);
+    if (heading) {
+      // The focus was on a section's heading: it is on the same one again.
+      sectionsOf(next).forEach(function (section) {
+        if (section.id === heading) { foldOf(section).querySelector('summary').focus({ preventScroll: true }); }
+      });
+    }
     next.dispatchEvent(new window.CustomEvent('cockpit:refresh', { bubbles: true, detail: { id: id } }));
   }
 
@@ -608,6 +721,7 @@
     labelLinksToggles();
 
     startNavs();
+    foldAsKept();
 
     all('[data-refresh][id]').forEach(function (node) { schedule(node.id); });
     live.cursor = doc.body.getAttribute('data-live-cursor') || '';

@@ -12,6 +12,7 @@ use Droost\Cockpit\Mcp\Server;
 use Droost\Cockpit\Tests\Support\Demo;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -40,7 +41,7 @@ final class RemovingTest extends CockpitTestCase {
     $this->browser->loginUser($rae);
 
     // Pages that show it before: the words looked for after are there.
-    $where = ['/p/harbour/tickets', '/p/harbour/tickets?view=list', '/p/harbour/queue', '/activity', '/'];
+    $where = ['/p/harbour/tickets', '/p/harbour/tickets?view=list', '/p/harbour/queue', '/agents', '/'];
     foreach ($where as $path) {
       $this->browser->request('GET', $path);
       self::assertStringContainsString('TICKET-5', $this->page(), $path . ' shows the ticket before it is removed');
@@ -330,12 +331,12 @@ final class RemovingTest extends CockpitTestCase {
     $this->browser->loginUser($admin);
 
     // Work under way refuses it, and the project's seat still works.
-    $crawler = $this->browser->request('GET', '/p/quayside');
-    $this->browser->click($crawler->filter('.page-actions a.btn--danger')->link());
+    $crawler = $this->browser->request('GET', '/p/quayside/settings');
+    $this->browser->click($crawler->filter('#remove a.btn--danger')->link());
     self::assertSelectorTextContains('#remove', 'kiosk-agent');
     $before = $this->everything();
     $this->browser->submitForm('Remove it', ['reason' => 'The kiosk closed.']);
-    self::assertResponseRedirects('/p/quayside');
+    self::assertResponseRedirects('/p/quayside/settings#remove');
     $this->browser->followRedirect();
     self::assertSame(sprintf('Quayside Kiosk has work under way: MOOR-1 is in progress, and session %d is open. Move its tickets on or back to the queue, and stop its sessions, first.', $second['session']), trim($this->browser->getCrawler()->filter('.flash--error')->text()));
     self::assertSame($before, $this->everything());
@@ -362,6 +363,8 @@ final class RemovingTest extends CockpitTestCase {
     // Its pages, its sessions' and its seats' pages are not there.
     $gone = [
       '/p/quayside',
+      '/p/quayside/skills',
+      '/p/quayside/settings',
       '/p/quayside/tickets',
       '/p/quayside/tickets/MOOR-1',
       '/p/quayside/specs/mooring-pass-layout',
@@ -388,9 +391,9 @@ final class RemovingTest extends CockpitTestCase {
       '/questions/record?retired=1',
       '/agents',
       '/agents/desk',
-      '/activity',
-      '/activity?log=runs',
-      '/activity?log=people',
+      '/agents',
+      '/agents?log=runs',
+      '/agents?log=people',
       '/p/harbour/knowledge?q=passes',
       '/p/harbour/tickets?q=passes',
       '/extensions',
@@ -453,12 +456,12 @@ final class RemovingTest extends CockpitTestCase {
     $things = [
       '/p/harbour/tickets/TICKET-3' => '/p/harbour/tickets/TICKET-3/remove',
       '/p/harbour/specs/news-listing' => '/p/harbour/specs/news-listing/remove',
-      '/scratchpad/1' => '/scratchpad/1/remove',
-      '/research/1' => '/research/1/remove',
       '/pages/1' => '/pages/1/remove',
+      '/pages/2' => '/pages/2/remove',
+      '/pages/3' => '/pages/3/remove',
       '/todo' => '/todo/1/remove',
       '/agents/desk' => '/agents/desk/remove',
-      '/p/harbour' => '/projects/harbour/remove',
+      '/p/harbour/settings' => '/projects/harbour/remove',
     ];
     foreach ($things as $page => $remove) {
       $crawler = $this->browser->request('GET', $page);
@@ -531,9 +534,9 @@ final class RemovingTest extends CockpitTestCase {
       $asks = [
         'a ticket' => fn () => $this->cockpit->tickets->remove($project, 'TICKET-3', $seat),
         'a spec' => fn () => $this->cockpit->specs->remove($project, 'news-listing', $seat),
-        'a scratchpad' => fn () => $this->cockpit->scratchpads->remove(1, $seat),
-        'a piece of research' => fn () => $this->cockpit->research->remove(1, $seat),
-        'a page' => fn () => $this->cockpit->pages->remove(1, $seat),
+        'a note' => fn () => $this->cockpit->pages->remove(1, $seat),
+        'a piece of research' => fn () => $this->cockpit->pages->remove(2, $seat),
+        'a report' => fn () => $this->cockpit->pages->remove(3, $seat),
         'a to-do' => fn () => $this->cockpit->todos->remove(1, $seat),
         'a seat' => fn () => $this->cockpit->seats->revoke('laptop-runner', $seat),
         'a project' => fn () => $this->cockpit->projects->remove('harbour', $seat),
@@ -572,7 +575,7 @@ final class RemovingTest extends CockpitTestCase {
     self::assertSame(5, $this->rows('removals'));
 
     $this->browser->loginUser($admin);
-    $crawler = $this->browser->request('GET', '/activity?log=removed');
+    $crawler = $this->browser->request('GET', '/agents?log=removed');
     self::assertResponseIsSuccessful();
     self::assertSame([
       'Chad (person) removed the project quayside Quayside Kiosk · ended kiosk-agent “The kiosk closed.”',
@@ -581,19 +584,80 @@ final class RemovingTest extends CockpitTestCase {
       'Rae (person) removed the spec gallery-carousel Gallery carousel · in harbour · with 1 revision “Not this year.”',
       'Rae (person) removed the ticket TICKET-3 Programme: filter by day · in harbour “Filed twice.”',
     ], self::lines($crawler->filter('#removed .timeline__item')->each(static fn ($item): string => $item->filter('.timeline__actor')->text() . ' ' . $item->filter('.timeline__body')->text())));
-    $crawler = $this->browser->request('GET', '/activity?log=removed&project=harbour');
+    $crawler = $this->browser->request('GET', '/agents?log=removed&project=harbour');
     self::assertCount(3, $crawler->filter('#removed .timeline__item'));
 
     // Someone in one project reads the lines of its tickets, specs and
     // seats; no project's own removal, and no seat of no project.
     $this->browser->loginUser($rae);
-    $crawler = $this->browser->request('GET', '/activity?log=removed');
+    $crawler = $this->browser->request('GET', '/agents?log=removed');
     self::assertCount(3, $crawler->filter('#removed .timeline__item'));
     $page = strtolower($this->page());
     foreach (['quayside', 'kiosk', 'spare-desk'] as $word) {
       self::assertStringNotContainsString($word, $page);
     }
     self::assertSame([], $this->cockpit->removals->latest($this->person('ann', 'Ann'), []));
+  }
+
+  /**
+   * What is said of a removal names the Agents page, where the log is.
+   *
+   * Activity has no page: no message and no page says it has.
+   */
+  public function testRemovalSaysWhereTheRemovedLogIs(): void {
+    $demo = Demo::fill($this->cockpit);
+    $project = $demo['project'];
+    $todo = self::whole($this->cockpit->todos->add($project, 'Written twice', '', '', [], $demo['agent'])['id']);
+    $page = self::whole($this->cockpit->pages->write($project, 'note', 'News this month', '', '', 'The news.', $demo['agent'])['id']);
+    $this->cockpit->specs->save($project, '', 'Gallery carousel', 'A carousel of festival photographs.', $demo['agent']);
+    $this->browser->loginUser($demo['person']);
+
+    // The page that asks says where the reason goes, and what it leaves.
+    $crawler = $this->browser->request('GET', '/agents/laptop-runner/remove');
+    self::assertStringContainsString('It goes on the Removed log on the Agents page, with your name.', $crawler->filter('form#remove')->text());
+    self::assertStringContainsString('It leaves the list of agents and every tool\'s list of seats.', $crawler->filter('main')->text());
+    $crawler = $this->browser->request('GET', '/p/harbour/tickets/TICKET-3/remove');
+    self::assertStringContainsString('It leaves the board, the list, the queue, the activity on the Agents page and the Dashboard', $crawler->filter('main')->text());
+
+    $removes = [
+      '/p/harbour/tickets/TICKET-3/remove' => 'TICKET-3 is removed. The Removed log on the Agents page says so.',
+      '/p/harbour/specs/gallery-carousel/remove' => 'The spec gallery-carousel is removed. The Removed log on the Agents page says so.',
+      '/todo/' . $todo . '/remove' => 'The to-do “Written twice” is removed. The Removed log on the Agents page says so.',
+      '/pages/' . $page . '/remove' => 'The page “News this month” is removed. The Removed log on the Agents page says so.',
+    ];
+    foreach ($removes as $path => $said) {
+      $crawler = $this->browser->request('GET', $path);
+      self::assertResponseIsSuccessful($path);
+      self::assertStringContainsString('It goes on the Removed log on the Agents page, with your name.', $crawler->filter('form#remove')->text(), $path);
+      $this->browser->submit($crawler->filter('form#remove button[type=submit]')->form(['reason' => 'Not wanted.']));
+      self::assertTrue($this->browser->getResponse()->isRedirection(), $path);
+      $crawler = $this->browser->followRedirect();
+      self::assertSame([$said], $crawler->filter('.flash')->each(static fn (Crawler $flash): string => trim($flash->text())), $path);
+    }
+    // And the log is where they say: four lines, on the Agents page.
+    self::assertCount(4, $this->browser->request('GET', '/agents?log=removed')->filter('#activity #removed .timeline__item'));
+
+    // No template and no controller sends a person to a page of Activity.
+    $root = dirname(__DIR__);
+    $read = 0;
+    foreach (['src', 'templates'] as $under) {
+      foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $under, \FilesystemIterator::SKIP_DOTS)) as $file) {
+        self::assertInstanceOf(\SplFileInfo::class, $file);
+        $text = (string) file_get_contents($file->getPathname());
+        $read++;
+        foreach (['the Activity page', 'under Activity', 'Activity page\'s'] as $words) {
+          // The controller of the old address says what it had, and only it.
+          if (str_ends_with($file->getPathname(), 'ActivityController.php')) {
+            continue;
+          }
+          self::assertStringNotContainsString($words, $text, $file->getPathname() . ' says "' . $words . '"');
+        }
+        if (!str_ends_with($file->getPathname(), 'ActivityController.php')) {
+          self::assertStringNotContainsString('cockpit_activity', $text, $file->getPathname() . ' links to the address Activity had');
+        }
+      }
+    }
+    self::assertGreaterThan(100, $read);
   }
 
   /**

@@ -6,7 +6,7 @@ namespace Droost\Cockpit\Web;
 
 use Droost\Cockpit\Controller\VaultController;
 use Droost\Cockpit\Domain\Jira;
-use Droost\Cockpit\Domain\Research;
+use Droost\Cockpit\Domain\Pages;
 use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Mcp\Tools;
 use Symfony\Component\Console\CommandLoader\CommandLoaderInterface;
@@ -45,6 +45,7 @@ final class Actions {
     'deciding' => 'Approving a spec or a plan and accepting a ticket as done are the person\'s decisions. The tool named beside it records their word; no seat decides for them.',
     'credentials' => 'Signing in and out, a person\'s own password, letting an app in and ending its connection prove who a person is: a seat that could do them could become a person.',
     'removing' => 'A person removes, from a page that asks once more. The rule refuses every actor that is not a person, so no tool removes.',
+    'told' => 'What an agent is told is a person\'s to change. A person writes an edit of a project\'s AGENTS.md or CLAUDE.md on its Skills page, or withdraws one; the rule refuses every actor that is not a person, so no tool does either, and a person puts the edit into the checkout themselves.',
     'browser' => 'It changes only which project this person\'s browser has open, and keeps nothing: a tool names its project in each call.',
     'program' => 'It is not a page: a program calls it with a seat\'s token (the MCP endpoint, the work-items API, an app\'s sign-in).',
   ];
@@ -65,8 +66,8 @@ final class Actions {
    * The tools a line of the cockpit's environment turns off, and the line.
    */
   private const SWITCHED = [
-    'research_write' => 'COCKPIT_RESEARCH=0',
-    'research_rewrite' => 'COCKPIT_RESEARCH=0',
+    'page_write' => 'COCKPIT_PAGES=0',
+    'page_rewrite' => 'COCKPIT_PAGES=0',
   ];
 
   /**
@@ -84,7 +85,7 @@ final class Actions {
     private readonly Tools $tools,
     #[Autowire(service: 'console.command_loader')]
     private readonly CommandLoaderInterface $commands,
-    private readonly Research $research,
+    private readonly Pages $pages,
     private readonly Jira $jira,
   ) {}
 
@@ -99,7 +100,7 @@ final class Actions {
       $this->router->getRouteCollection(),
       array_keys($this->tools->catalog()),
       array_values($this->commands->getNames()),
-      ($this->research->on() ? [] : self::SWITCHED) + ($this->jira->available() ? [] : self::NEEDS_JIRA),
+      ($this->pages->on() ? [] : self::SWITCHED) + ($this->jira->available() ? [] : self::NEEDS_JIRA),
     );
   }
 

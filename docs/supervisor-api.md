@@ -120,7 +120,8 @@ version.
 
 The reasons are looked at in that order, and `why` is the first that holds:
 the seat's own, then the project's, then the cockpit's over all projects. An
-admin sets the limits over all projects on the Dashboard; no seat sets them.
+admin sets the limits over all projects on the Projects page; no seat sets
+them.
 
 The cockpit decides one request at a time over all projects: a request made
 while another is being decided, for a seat of any project, waits for it. Of
@@ -449,3 +450,22 @@ These are its own business, and the cockpit only sees their results:
   repository is left out; nothing is written to the index. Reading stops
   once the diff is past 1 MiB, and a diff past it is sent cut to one byte
   over, so the cockpit keeps the first 1 MiB and marks it cut.
+- It sends the spec of the ticket's droost run (`PUT /items/{id}/spec`,
+  `{"body", "run"}`) when a turn ends, after the diff. It reads droost's
+  record of the run in the folder the session works in, and at the top of
+  its checkout when that is another folder: `droost/droost-workflow/run.json`,
+  or `.droost-workflow/run.json` as droost named the folder before. When the
+  record names the session's ticket (`work_item.id`) and a spec file
+  (`spec_path`, from the project's folder or whole), that file's text is
+  sent with the run's id (`run_id`). When no run is open, it is the archived
+  copy of the ticket's latest run, `history/<run>.spec.md` beside
+  `history/<run>.json`, the latest by `started_at`. The cockpit keeps it
+  under the ticket's key and answers `{"spec", "revision", "changed"}`; a
+  text the cockpit took is not sent again until it changes. Nothing is
+  sent, and the session goes on, when the folder has no droost record, when
+  the open run is on another ticket or on none, when the path leads outside
+  the folder or is a link, and when the file is empty, not UTF-8 text or
+  over 1 MiB; a file over 1 MiB is said once, as an `error` event. A
+  cockpit that refuses the spec, or does not answer, does not end the
+  session: the spec is sent again when the next turn ends. Nothing in the
+  folder is written, moved or deleted.

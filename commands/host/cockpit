@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #ddev-generated
 ## Description: The Droost Cockpit: tickets, runs, specs and agents for this project
-## Usage: cockpit [setup|connect|skills|open|status|user:add|user:login|seat:add|seat:list|ticket:list|ticket:import|ticket:diff|project:sync|help] [args]
+## Usage: cockpit [setup|connect|skills|open|status|user:add|user:login|seat:add|seat:list|ticket:list|ticket:import|ticket:diff|spec:read|project:sync|project:edited|help] [args]
 ## Example: "ddev cockpit setup", "ddev cockpit open", "ddev cockpit connect", "ddev cockpit ticket:diff TICKET-3"
 
 # Runs the cockpit's command in the cockpit's container. Some commands are
@@ -100,9 +100,20 @@ case "$command" in
     shift
     cockpit ticket:diff "$project" "$ticket" --dir=/project "$@"
     ;;
+  spec:read)
+    # The specs of this project's own droost runs, read where its code is.
+    cockpit spec:read "$project" /project
+    ;;
   project:sync)
     cockpit project:sync "$project" /project
     facts
+    ;;
+  project:edited)
+    # The edit that waits for AGENTS.md or CLAUDE.md, on stdout and nothing
+    # else: ddev cockpit project:edited AGENTS.md > AGENTS.md. It is the
+    # person's shell that writes the file.
+    file="${1:?name the file: ddev cockpit project:edited AGENTS.md > AGENTS.md}"
+    docker exec -i "$container" php /app/bin/cockpit project:edited "$project" "$file"
     ;;
   ticket:list)
     cockpit ticket:list "$project" "$@"

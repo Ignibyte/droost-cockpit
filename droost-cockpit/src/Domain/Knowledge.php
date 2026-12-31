@@ -6,10 +6,13 @@ namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Entity\Document;
+use Droost\Cockpit\Entity\DocumentEdit;
 use Droost\Cockpit\Entity\KnowledgeEntry;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Event\KnowledgeAdded;
 use Droost\Cockpit\Support\Time;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * What the seats know, shared: the cockpit's memory across agents.
@@ -20,10 +23,19 @@ use Droost\Cockpit\Support\Time;
  * droost wiki, its lever file. An entry is never rewritten: a newer one
  * supersedes it, and both stay. Specs are their own thing (Specs), and a
  * search finds them too.
+ *
+ * A wiki page is a document, told by its path alone: a Markdown file under
+ * one of the folders droost writes a wiki in. Its title and the date droost
+ * wrote on it are read from its text when it is listed or opened.
  */
 final class Knowledge {
 
   public const KINDS = ['fact', 'decision', 'runbook', 'note'];
+
+  /**
+   * The folders a project's wiki is in: droost's now, and its older one.
+   */
+  public const WIKI_FOLDERS = ['droost/wiki/', 'docs/wiki/'];
 
   public function __construct(private readonly Unit $unit) {}
 
@@ -155,14 +167,15 @@ final class Knowledge {
    *   One project or some (their own and the cockpit-wide entries), or NULL
    *   for all.
    * @param string|null $kind
-   *   One kind of entry, or `document` for documents only, or `spec` for
-   *   specs only.
+   *   One kind of entry, or `document` for documents only, `wiki` for the
+   *   documents that are wiki pages only, or `spec` for specs only.
    * @param int $limit
    *   At most this many.
    *
    * @return list<array<string, mixed>>
    *   What was found, each with an excerpt; entries that were superseded are
-   *   left out, and so are removed specs and what removed projects held.
+   *   left out, and so are removed specs and what removed projects held. A
+   *   document's hit says whether it is a wiki page and has its title.
    */
   public function search(string $query, int|array|null $projectId = NULL, ?string $kind = NULL, int $limit = 20): array {
     $query = trim($query);
@@ -171,7 +184,7 @@ final class Knowledge {
     // finds no project's.
     $in = $projectId === NULL ? '' : ' IN (' . ($projectId === [] ? 'NULL' : implode(', ', array_map(intval(...), (array) $projectId))) . ')';
     $found = [];
-    if ($kind !== 'document' && $kind !== 'spec') {
+    if ($kind !== 'document' && $kind !== 'wiki' && $kind !== 'spec') {
       $where = ['k.superseded_by IS NULL', 'p.removed_at IS NULL'];
       $params = [];
       if ($projectId !== NULL) {
@@ -202,11 +215,16 @@ final class Knowledge {
         ];
       }
     }
-    if ($query !== '' && ($kind === NULL || $kind === '' || $kind === 'document')) {
+    if ($query !== '' && ($kind === NULL || $kind === '' || $kind === 'document' || $kind === 'wiki')) {
       $params = [];
       $where = ['p.removed_at IS NULL'];
       if ($projectId !== NULL) {
         $where[] = 'd.project_id' . $in;
+      }
+      if ($kind === 'wiki') {
+        // The rule of isWiki(), in the statement: the folders are constants.
+        $where[] = "d.path LIKE '%.md'";
+        $where[] = '(' . implode(' OR ', array_map(static fn (string $folder): string => "d.path LIKE '" . $folder . "%'", self::WIKI_FOLDERS)) . ')';
       }
       [$match, $order] = self::match($query, ['d.path', 'd.body'], $params);
       $rows = $this->unit->em->getConnection()->fetchAllAssociative(
@@ -215,11 +233,17 @@ final class Knowledge {
         $params,
       );
       foreach ($rows as $row) {
+        $path = self::text($row['path'] ?? NULL);
+        $body = self::text($row['body'] ?? NULL);
+        $wiki = self::isWiki($path);
+        $page = $wiki ? self::page($path, $body) : NULL;
         $found[] = [
           'kind' => 'document',
           'project' => self::text($row['project'] ?? NULL),
-          'path' => self::text($row['path'] ?? NULL),
-          'excerpt' => self::excerpt(self::text($row['body'] ?? NULL), $query),
+          'path' => $path,
+          'title' => $page === NULL ? $path : $page['title'],
+          'wiki' => $wiki,
+          'excerpt' => self::excerpt($page === NULL ? $body : $page['text'], $query),
           'synced_at' => self::text($row['synced_at'] ?? NULL),
         ];
       }
@@ -257,13 +281,108 @@ final class Knowledge {
   }
 
   /**
+   * Whether a document is a page of the project's wiki.
+   *
+   * @param string $path
+   *   The document's path inside the project.
+   *
+   * @return bool
+   *   TRUE for a Markdown file under one of WIKI_FOLDERS.
+   */
+  public static function isWiki(string $path): bool {
+    if (!str_ends_with($path, '.md')) {
+      return FALSE;
+    }
+    foreach (self::WIKI_FOLDERS as $folder) {
+      if (str_starts_with($path, $folder)) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * A wiki page read from its text: its title, its date and what is drawn.
+   *
+   * At a page's head droost writes a block between `---` lines: its title,
+   * the date it was written, and the files it was written from. The block
+   * is bookkeeping and is not part of the text that is drawn. A block that
+   * is not YAML is left out of the text all the same, and gives no title.
+   *
+   * @param string $path
+   *   The page's path, its name when nothing else names it.
+   * @param string $body
+   *   The file, whole.
+   *
+   * @return array{title: string, written: \DateTimeImmutable|null, text: string}
+   *   The title (the block's, else the first heading, else the path), the
+   *   block's `timestamp` when it is a time, and the text without the block.
+   */
+  public static function page(string $path, string $body): array {
+    $text = $body;
+    $block = [];
+    if (preg_match('/\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\z)/ms', $body, $head) === 1) {
+      $text = substr($body, strlen($head[0]));
+      try {
+        $parsed = Yaml::parse($head[1], Yaml::PARSE_DATETIME);
+      }
+      catch (ParseException) {
+        $parsed = NULL;
+      }
+      $block = is_array($parsed) ? $parsed : [];
+    }
+    $title = is_scalar($block['title'] ?? NULL) ? trim((string) $block['title']) : '';
+    if ($title === '' && preg_match('/^#{1,6}[ \t]+(.+?)[ \t#]*$/m', $text, $heading) === 1) {
+      $title = trim($heading[1]);
+    }
+    $written = $block['timestamp'] ?? NULL;
+    if (is_string($written)) {
+      $written = Time::parse($written);
+    }
+    elseif (is_int($written)) {
+      $written = new \DateTimeImmutable('@' . $written);
+    }
+    return [
+      'title' => $title === '' ? $path : mb_substr($title, 0, 255),
+      'written' => $written instanceof \DateTimeInterface ? \DateTimeImmutable::createFromInterface($written) : NULL,
+      'text' => $text,
+    ];
+  }
+
+  /**
+   * The wiki pages a project has sent, by path.
+   *
+   * @return list<array{path: string, title: string, written: \DateTimeImmutable|null, synced_at: string}>
+   *   Each page, without its text.
+   */
+  public function wikiPages(int $projectId): array {
+    $pages = [];
+    foreach ($this->documentEntities($projectId) as $document) {
+      if (self::isWiki($document->path)) {
+        $page = self::page($document->path, $document->body);
+        $pages[] = [
+          'path' => $document->path,
+          'title' => $page['title'],
+          'written' => $page['written'],
+          'synced_at' => Time::text($document->syncedAt),
+        ];
+      }
+    }
+    return $pages;
+  }
+
+  /**
    * Keeps a project's document as the project now has it.
+   *
+   * Its time is when it was last read or sent, changed or not, so a page
+   * says how old the reading is and not how old its last change.
    *
    * @return bool
    *   Whether it changed.
    */
   public function putDocument(int $projectId, string $path, string $body): bool {
     $path = ltrim(trim($path), '/');
+    $this->landed($projectId, $path, $body);
     if ($path === '' || strlen($path) > 255 || str_contains($path, '..')) {
       throw CockpitError::invalid('a document needs its path inside the project.');
     }
@@ -276,6 +395,8 @@ final class Knowledge {
     }
     $document = $this->unit->em->getRepository(Document::class)->findOneBy(['project' => $project, 'path' => $path]);
     if ($document !== NULL && $document->sha === hash('sha256', $body)) {
+      $document->syncedAt = Time::now();
+      $this->unit->atomic(static fn () => NULL);
       return FALSE;
     }
     if ($document === NULL) {
@@ -356,6 +477,26 @@ final class Knowledge {
       throw CockpitError::notFound(sprintf('the project has sent no document %s.', $path));
     }
     return ['path' => $document->path, 'synced_at' => Time::text($document->syncedAt), 'body' => $document->body];
+  }
+
+  /**
+   * Marks a person's edit of a file as in the project.
+   *
+   * When the project sends AGENTS.md or CLAUDE.md with exactly the text of
+   * the edit that waits for it (DocumentEdits), the edit waits no longer.
+   */
+  private function landed(int $projectId, string $path, string $body): void {
+    if (!in_array($path, DocumentEdits::PATHS, TRUE)) {
+      return;
+    }
+    $edit = $this->unit->em->getRepository(DocumentEdit::class)->findOneBy([
+      'project' => $projectId,
+      'path' => $path,
+      'state' => DocumentEdit::WAITING,
+    ]);
+    if ($edit !== NULL && $edit->project->removedAt === NULL && $edit->sha === hash('sha256', $body)) {
+      $this->unit->atomic(static fn () => $edit->end(DocumentEdit::LANDED));
+    }
   }
 
   /**

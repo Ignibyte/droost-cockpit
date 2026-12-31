@@ -16,7 +16,7 @@ use Droost\Cockpit\Extension\ToolProviderInterface;
  * account, and not otherwise: a cockpit no project of which can read Jira
  * has no tool of it. No tool says which account a project uses, and none
  * takes a site, a user or a token: an admin sets the account on the
- * project's page or with `cockpit project:jira`.
+ * project's Settings page or with `cockpit project:jira`.
  */
 final class JiraTools implements ToolProviderInterface {
 

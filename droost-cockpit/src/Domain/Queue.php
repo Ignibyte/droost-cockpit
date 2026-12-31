@@ -80,6 +80,8 @@ final class Queue {
    *   The projects, for the limits over all of them.
    * @param iterable<\Droost\Cockpit\Extension\ReadinessCheckInterface> $checks
    *   What is looked at before a ticket starts.
+   * @param \Droost\Cockpit\Domain\Extensions $extensions
+   *   Which projects an extension that is for projects is on for.
    */
   public function __construct(
     private readonly Unit $unit,
@@ -89,6 +91,7 @@ final class Queue {
     private readonly Projects $projects,
     #[AutowireIterator('cockpit.readiness_check')]
     private readonly iterable $checks,
+    private readonly Extensions $extensions,
   ) {}
 
   /**
@@ -100,6 +103,10 @@ final class Queue {
   public function readiness(Ticket $ticket): array {
     $findings = [];
     foreach ($this->checks as $check) {
+      // An extension that is off for the ticket's project is not asked.
+      if (!$this->extensions->asked($check, $ticket->project)) {
+        continue;
+      }
       $finding = $check->check($ticket);
       if ($finding !== NULL) {
         $findings[] = $finding;
@@ -293,7 +300,7 @@ final class Queue {
    */
   public function setOverAll(array $changes, ActorInterface $by): array {
     if (!$by instanceof User || !$by->isAdmin()) {
-      throw CockpitError::forbidden('the limits over all projects are an admin\'s: an admin sets them on the Dashboard, and no seat sets them.');
+      throw CockpitError::forbidden('the limits over all projects are an admin\'s: an admin sets them on the Projects page, and no seat sets them.');
     }
     $atOnce = NULL;
     if (array_key_exists('at_once', $changes)) {

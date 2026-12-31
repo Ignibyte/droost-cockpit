@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Domain\Extensions;
+use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Extension\DashboardPanelTitleInterface;
 use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -16,7 +19,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * The dashboard: every panel the cockpit and its extensions have.
  *
- * It is also where an admin sets the limits over all projects.
+ * The limits over all projects are posted here, from the form an admin has
+ * on the Projects page.
  */
 final class DashboardController extends WebController {
 
@@ -29,12 +33,15 @@ final class DashboardController extends WebController {
    *   Which project is being looked at.
    * @param iterable<\Droost\Cockpit\Extension\DashboardPanelInterface> $panels
    *   The panels.
+   * @param \Droost\Cockpit\Domain\Extensions $extensions
+   *   Which projects an extension that is for projects is on for.
    */
   public function __construct(
     Cockpit $cockpit,
     Workbench $workbench,
     #[AutowireIterator('cockpit.dashboard_panel')]
     private readonly iterable $panels,
+    private readonly Extensions $extensions,
   ) {
     parent::__construct($cockpit, $workbench);
   }
@@ -46,24 +53,38 @@ final class DashboardController extends WebController {
   public function index(): Response {
     $panels = [];
     foreach ($this->panels as $panel) {
-      $panels[] = $panel;
+      // An extension that is on for none of the person's projects is not
+      // asked.
+      if ($this->extensions->askedFor($panel, $this->person())) {
+        $panels[] = $panel;
+      }
     }
     usort($panels, static fn ($a, $b): int => $a->weight() <=> $b->weight());
     $rendered = [];
     foreach ($panels as $panel) {
       $html = $panel->render(NULL);
       if ($html !== NULL) {
-        $rendered[] = ['id' => $panel->id(), 'width' => $panel->width(), 'html' => $html];
+        $rendered[] = ['id' => $panel->id(), 'title' => self::heading($panel), 'html' => $html];
       }
     }
     return $this->render('dashboard/index.html.twig', [
       'panels' => $rendered,
-      'over_all' => $this->cockpit->queue->overAllLimits(),
     ]);
   }
 
   /**
-   * Sets the limits over all projects. An admin's.
+   * What a panel's section is headed.
+   *
+   * The title the panel gives, when it gives one. Otherwise its id, with
+   * its dashes as spaces and its first letter a capital.
+   */
+  public static function heading(DashboardPanelInterface $panel): string {
+    $title = $panel instanceof DashboardPanelTitleInterface ? trim($panel->title()) : '';
+    return $title !== '' ? $title : ucfirst(trim(str_replace('-', ' ', $panel->id())));
+  }
+
+  /**
+   * Sets the limits over all projects. An admin's, on the Projects page.
    */
   #[Route('/limits', name: 'cockpit_limits', methods: ['POST'])]
   #[Does(ticket: 'TICKET-80')]
@@ -74,7 +95,7 @@ final class DashboardController extends WebController {
       'at_once' => self::whole(self::field($request, 'at_once')),
       'day_budget_usd' => self::amount(self::field($request, 'day_budget_usd')),
     ], $this->person()), 'The limits over all projects are saved.');
-    return $this->redirectToRoute('cockpit_dashboard', [], Response::HTTP_SEE_OTHER);
+    return $this->redirectToRoute('cockpit_projects', [], Response::HTTP_SEE_OTHER);
   }
 
   /**

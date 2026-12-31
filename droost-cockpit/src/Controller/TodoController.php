@@ -134,7 +134,7 @@ final class TodoController extends WebController {
       $this->fromOurForm($request, 'remove');
       $this->attempt(
         fn () => $this->cockpit->todos->remove($todo->id, $this->person(), self::field($request, 'reason')),
-        sprintf('The to-do “%s” is removed. The Removed log under Activity says so.', $todo->title),
+        sprintf('The to-do “%s” is removed. The Removed log on the Agents page says so.', $todo->title),
       );
       return $this->redirectToRoute('cockpit_todos', [], Response::HTTP_SEE_OTHER);
     }

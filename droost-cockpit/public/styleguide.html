@@ -100,7 +100,7 @@
           <li class="nav__item"><a class="nav__link" href="#run"><svg class="icon icon--runs nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h8.5a3 3 0 0 1 0 6h-7a3 3 0 0 0 0 6H17"/></svg><span class="nav__label">Runs</span></a></li>
           <li class="nav__item"><a class="nav__link" href="#prose"><svg class="icon icon--specs nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h3.5"/></svg><span class="nav__label">Specs</span></a></li>
           <li class="nav__item"><a class="nav__link" href="#prose"><svg class="icon icon--knowledge nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 6.5C10.5 5 8 4.5 4 4.5a1 1 0 0 0-1 1V18a1 1 0 0 0 1 1c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1c-4 0-6.5.5-8 2z"/><path d="M12 6.5V21"/></svg><span class="nav__label">Knowledge</span></a></li>
-          <li class="nav__item"><a class="nav__link" href="#forms"><svg class="icon icon--settings nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg><span class="nav__label">About</span></a></li>
+          <li class="nav__item"><a class="nav__link" href="#forms"><svg class="icon icon--skills nav__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 3.5l1.6 4.4 4.4 1.6-4.4 1.6L11 15.5l-1.6-4.4L5 9.5l4.4-1.6z"/><path d="M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/><path d="M5.5 16.5v4M3.5 18.5h4"/></svg><span class="nav__label">Skills</span></a></li>
         </ul>
       </nav>
       <button type="button" class="nav__arrow nav__arrow--end" data-nav-arrow="end" aria-label="Scroll on to the links after these" title="Scroll on to the links after these" hidden><svg class="icon icon--chevron-right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg></button>
@@ -172,8 +172,9 @@
 
         <!-- ============ Dashboard ============ -->
         <h2 class="section-title" id="dashboard">Dashboard</h2>
+        <!-- sections one under another; each folds from its heading (the browser's own details), and the last is shown shut -->
         <div class="dashboard">
-          <section class="dashboard__panel dashboard__panel--full">
+          <section class="dashboard__panel" id="sg-panel-projects"><details class="dashboard__fold" open><summary class="dashboard__heading">Projects</summary>
             <div class="card">
               <div class="card__header"><div class="card__title">Harbour News</div><div class="card__actions"><a href="#tickets">Tickets</a></div></div>
               <div class="card__body">
@@ -187,8 +188,8 @@
                 </div>
               </div>
             </div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--half">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-questions"><details class="dashboard__fold" open><summary class="dashboard__heading">Questions</summary>
             <div class="card">
               <div class="card__header"><div class="card__title">Waiting on you</div><div class="card__actions"><a href="#question">All questions</a></div></div>
               <div class="card__body stack">
@@ -206,9 +207,9 @@
                 </div>
               </div>
             </div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--half">
-            <!-- two cards in one panel: the grid's gap is between them -->
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-agents"><details class="dashboard__fold" open><summary class="dashboard__heading">Agents</summary>
+            <!-- two cards in one section: the gap is between them -->
             <div class="card card--flush">
               <div class="card__header"><div class="card__title">Agents</div><div class="card__actions"><a href="#agents">All</a></div></div>
               <table class="table table--compact">
@@ -221,16 +222,16 @@
             <div class="card">
               <div class="card__body"><div class="empty"><div class="empty__title">No run needs a look.</div></div></div>
             </div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--third">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-runs"><details class="dashboard__fold" open><summary class="dashboard__heading">Runs</summary>
             <div class="card"><div class="card__header"><div class="card__title">Runs</div></div><div class="card__body"><span class="badge badge--running">running</span> 3 <span class="muted">· 41 this week</span></div></div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--third">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-specs"><details class="dashboard__fold" open><summary class="dashboard__heading">Specs</summary>
             <div class="card"><div class="card__header"><div class="card__title">Specs</div></div><div class="card__body"><span class="badge badge--draft">draft</span> 2 <span class="muted">· 9 approved</span></div></div>
-          </section>
-          <section class="dashboard__panel dashboard__panel--third">
+          </details></section>
+          <section class="dashboard__panel" id="sg-panel-knowledge"><details class="dashboard__fold"><summary class="dashboard__heading">Knowledge</summary>
             <div class="card"><div class="card__header"><div class="card__title">Knowledge</div></div><div class="card__body">18 entries <span class="muted">· 3 new this week</span></div></div>
-          </section>
+          </details></section>
         </div>
 
         <!-- ============ Table + aside ============ -->
@@ -811,6 +812,33 @@ ddev exec vendor/bin/phpunit web/modules/custom/harbour_news</code></pre>
         </div>
 
         <!-- ============ Empty ============ -->
+        <h2 class="section-title" id="pages">Pages</h2>
+        <nav class="tabs" aria-label="Kinds of page">
+          <a class="tabs__tab is-active" href="#pages" aria-current="page">All</a>
+          <a class="tabs__tab" href="#pages">Note</a>
+          <a class="tabs__tab" href="#pages">Research</a>
+          <a class="tabs__tab" href="#pages">Report</a>
+        </nav>
+        <div class="card card--flush">
+          <table class="table">
+            <thead><tr><th>Page</th><th>Kind</th><th>About</th><th>By</th><th class="table__num">Revision</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><a href="#pages">Where the news listing stands</a><div class="muted page__summary">The listing is built. One check of the pager is still failing.</div></td>
+                <td><span class="badge">Note</span></td><td>harbour</td><td>site-agent</td><td class="table__num">3</td>
+              </tr>
+              <tr>
+                <td><a href="#pages">Which crop the old site used</a></td>
+                <td><span class="badge">Research</span></td><td>harbour</td><td>site-agent</td><td class="table__num">1</td>
+              </tr>
+              <tr>
+                <td><a href="#pages">News published each week</a></td>
+                <td><span class="badge">Report</span></td><td>every project</td><td>desk</td><td class="table__num">2</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <h2 class="section-title" id="empty">Empty</h2>
         <div class="grid grid--2">
           <div class="empty">
@@ -866,6 +894,8 @@ ddev exec vendor/bin/phpunit web/modules/custom/harbour_news</code></pre>
           <li class="sg-icon"><svg class="icon icon--activity" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg><code>activity</code></li>
           <li class="sg-icon"><svg class="icon icon--extensions" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 3.5v7M13.75 7h7"/></svg><code>extensions</code></li>
           <li class="sg-icon"><svg class="icon icon--settings" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg><code>settings</code></li>
+          <li class="sg-icon"><svg class="icon icon--skills" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 3.5l1.6 4.4 4.4 1.6-4.4 1.6L11 15.5l-1.6-4.4L5 9.5l4.4-1.6z"/><path d="M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/><path d="M5.5 16.5v4M3.5 18.5h4"/></svg><code>skills</code></li>
+          <li class="sg-icon"><svg class="icon icon--gear" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.28 5.28l1.77 1.77M16.95 16.95l1.77 1.77M5.28 18.72l1.77-1.77M16.95 7.05l1.77-1.77"/></svg><code>gear</code></li>
           <li class="sg-icon"><svg class="icon icon--user" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c.8-3.6 4-5.5 8-5.5s7.2 1.9 8 5.5"/></svg><code>user</code></li>
           <li class="sg-icon"><svg class="icon icon--logout" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3.5"/><path d="M15.5 16l4-4-4-4"/><path d="M19.5 12H9.5"/></svg><code>logout</code></li>
           <li class="sg-icon"><svg class="icon icon--plus" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><code>plus</code></li>

@@ -43,6 +43,8 @@ final class PageHeaders {
     'theme' => "try{var t=localStorage.getItem('cockpit.theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}",
     // The bars of links are icons, unless the person turned the names on.
     'links' => "try{if(localStorage.getItem('cockpit.links')==='names')document.documentElement.setAttribute('data-links','names')}catch(e){}",
+    // The Dashboard's sections a person folded shut, shut as the page is read.
+    'fold' => "try{var f=document.querySelector('[data-fold]'),k=JSON.parse(localStorage.getItem('cockpit.fold.'+f.getAttribute('data-fold')));if(Array.isArray(k))k.forEach(function(i){var s=document.getElementById('panel-'+i),d=s&&s.firstElementChild;if(d&&d.className==='dashboard__fold')d.open=false})}catch(e){}",
   ];
 
   /**

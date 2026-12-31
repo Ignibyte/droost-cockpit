@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Operator;
+use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Mcp\Server;
 
@@ -200,6 +201,7 @@ final class McpTest extends CockpitTestCase {
       'document_read',
       'knowledge_get',
       'knowledge_search',
+      'page_components',
       'page_get',
       'page_list',
       'project_get',
@@ -207,12 +209,8 @@ final class McpTest extends CockpitTestCase {
       'queue_get',
       'record_list',
       'request_list',
-      'research_get',
-      'research_list',
       'run_get',
       'run_list',
-      'scratchpad_get',
-      'scratchpad_list',
       'seat_list',
       'session_get',
       'session_list',
@@ -515,6 +513,74 @@ final class McpTest extends CockpitTestCase {
   }
 
   /**
+   * The tool queue_limits takes and refuses what it did (TICKET-85).
+   */
+  public function testQueueLimitsToolIsAsItWas(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+    $in = fn () => $this->cockpit->projects->entity($project);
+
+    // It holds and releases the queue.
+    $held = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'held' => TRUE]);
+    self::assertFalse($held['error'], $held['text']);
+    self::assertTrue($this->cockpit->queue->limits($in())['held']);
+    $verdict = $this->tool($desk, 'queue_get', ['project' => 'demo'])['data']['verdict'];
+    self::assertSame('The queue is held by desk (a seat): nothing starts until it is released.', $verdict);
+    $released = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'held' => FALSE]);
+    self::assertFalse($released['error'], $released['text']);
+    self::assertFalse($this->cockpit->queue->limits($in())['held']);
+
+    // It sets the two limits and the first words.
+    $set = $this->tool($desk, 'queue_limits', [
+      'project' => 'demo',
+      'at_once' => 4,
+      'day_budget_usd' => 12.5,
+      'first_prompt' => 'Build {ticket}.',
+    ]);
+    self::assertFalse($set['error'], $set['text']);
+    self::assertEquals([4, 12.5, 'Build {ticket}.'], [
+      self::dig($set['data'], 'at_once'),
+      self::dig($set['data'], 'day_budget_usd'),
+      self::dig($set['data'], 'first_prompt', 'text'),
+    ]);
+    $limits = $this->cockpit->queue->limits($in());
+    $now = self::pick($limits, 'held', 'at_once', 'day_budget_usd', 'changed_by');
+    self::assertSame([FALSE, 4, 12.5, 'desk (a seat)'], $now);
+
+    // It refuses a value outside the bounds in the rule's sentence, and
+    // the limit on one session's cost with the sentence that names the
+    // seat's; nothing changes.
+    $over = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'at_once' => 51]);
+    self::assertTrue($over['error']);
+    self::assertSame('how many at once is a whole number from 0 to 50; 0 is one each seat and no other limit.', $over['text']);
+    $run = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'run_budget_usd' => 3, 'day_budget_usd' => 40]);
+    self::assertSame([TRUE, Queue::NO_RUN_BUDGET], [$run['error'], $run['text']]);
+    self::assertStringContainsString('seat', Queue::NO_RUN_BUDGET);
+    self::assertSame($limits, $this->cockpit->queue->limits($in()));
+
+    // An agent's seat has no such tool, and the rule refuses it.
+    self::assertNotContains('queue_limits', array_column((array) self::dig($this->rpc($agent, 'tools/list'), 'result', 'tools'), 'name'));
+    $nine = ['project' => 'demo', 'at_once' => 9];
+    $asked = $this->rpc($agent, 'tools/call', ['name' => 'queue_limits', 'arguments' => $nine]);
+    self::assertTrue(isset($asked['error']) || self::dig($asked, 'result', 'isError') === TRUE, 'an agent\'s seat is refused the tool');
+    try {
+      $this->cockpit->queue->setLimits($in(), ['at_once' => 9], $agent);
+      self::fail('an agent\'s seat set a project\'s limits');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame('the queue\'s limits are a manager\'s: an agent\'s seat does not set them.', $refused->getMessage());
+    }
+    self::assertSame($limits, $this->cockpit->queue->limits($in()));
+
+    // What cockpit_check says of the limits over all projects: where an
+    // admin sets them now.
+    $tools = array_column((array) self::dig($this->rpc($desk, 'tools/list'), 'result', 'tools'), 'description', 'name');
+    self::assertStringContainsString('Only an admin sets those limits, on the Projects page.', self::words($tools['cockpit_check']));
+    self::assertStringNotContainsString('Dashboard', self::words($tools['cockpit_check']));
+  }
+
+  /**
    * The prompts are a manager's four and an agent's one.
    */
   public function testEachSeatHasItsPrompts(): void {
@@ -610,6 +676,66 @@ final class McpTest extends CockpitTestCase {
       self::assertSame(403, $refused->status);
     }
     self::assertSame(1, $this->cockpit->queue->overAllLimits()['at_once']);
+  }
+
+  /**
+   * A wiki page is read whole, found as a document that is a wiki page.
+   */
+  public function testWikiPageIsReadWholeAndFoundAsWiki(): void {
+    $one = $this->project('one');
+    $two = $this->project('two');
+    $whole = "---\ntitle: News listing\ntimestamp: 2026-12-01T09:30:00Z\nsources:\n  - hash: 3f2a9c51\n---\n# harbour_news\n\nNewest first by its lighthouse date.\n";
+    $this->cockpit->knowledge->putDocument($one, 'docs/wiki/modules/news.md', $whole);
+    $this->cockpit->knowledge->putDocument($one, 'AGENTS.md', "# Rules\n\nThe lighthouse is on every page.\n");
+    $this->cockpit->knowledge->putDocument($one, 'droost/wiki/map.yml', "landmark: lighthouse\n");
+    $this->cockpit->knowledge->add($one, 'fact', 'The lighthouse', 'The lighthouse is the logo.', '', 'agent');
+    $this->cockpit->specs->save($one, 'lighthouse-page', 'Lighthouse page', 'A page about the lighthouse.', $this->manager());
+    $agent = $this->agent($one);
+
+    $read = $this->tool($agent, 'document_read', ['path' => 'docs/wiki/modules/news.md']);
+    self::assertFalse($read['error'], $read['text']);
+    self::assertSame($whole, $read['data']['body'], 'the block at its head included');
+
+    $found = $this->tool($agent, 'knowledge_search', ['query' => 'lighthouse'])['data']['found'];
+    self::assertIsArray($found);
+    self::assertCount(5, $found);
+    $hits = array_column(array_filter($found, static fn (mixed $hit): bool => is_array($hit) && ($hit['kind'] ?? NULL) === 'document'), NULL, 'path');
+    self::assertSame(['document', 'docs/wiki/modules/news.md', 'News listing', TRUE], self::pick($hits['docs/wiki/modules/news.md'], 'kind', 'path', 'title', 'wiki'));
+    self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', self::words(self::dig($hits, 'docs/wiki/modules/news.md', 'synced_at')));
+    self::assertFalse(self::dig($hits, 'AGENTS.md', 'wiki'));
+    self::assertFalse(self::dig($hits, 'droost/wiki/map.yml', 'wiki'));
+
+    $wiki = $this->tool($agent, 'knowledge_search', ['query' => 'lighthouse', 'kind' => 'wiki'])['data']['found'];
+    self::assertIsArray($wiki);
+    self::assertSame(['docs/wiki/modules/news.md'], array_column($wiki, 'path'), 'wiki pages only: no entry, no spec, no other document');
+    self::assertSame(['document'], array_column($wiki, 'kind'));
+    $kinds = self::dig($this->rpc($agent, 'tools/list'), 'result', 'tools');
+    self::assertIsArray($kinds);
+    $search = array_column($kinds, NULL, 'name')['knowledge_search'];
+    self::assertContains('wiki', (array) self::dig($search, 'inputSchema', 'properties', 'kind', 'enum'));
+
+    // A seat bound to another project is refused when it names this one,
+    // and searching its own finds none of this one's.
+    foreach ([$this->agent($two, 'agent-two'), $this->manager('bound', $two)] as $outsider) {
+      $asks = [
+        ['knowledge_search', ['project' => 'one', 'query' => 'lighthouse', 'kind' => 'wiki']],
+        ['document_read', ['project' => 'one', 'path' => 'docs/wiki/modules/news.md']],
+      ];
+      foreach ($asks as [$tool, $arguments]) {
+        $refused = $this->tool($outsider, $tool, $arguments);
+        self::assertTrue($refused['error'], $tool);
+        self::assertSame(sprintf('the seat %s is not in the project one.', $outsider->name), $refused['text']);
+      }
+      self::assertSame([], $this->tool($outsider, 'knowledge_search', ['query' => 'lighthouse'])['data']['found']);
+      self::assertTrue($this->tool($outsider, 'document_read', ['path' => 'docs/wiki/modules/news.md'])['error']);
+    }
+
+    // A page the project no longer has.
+    $this->cockpit->knowledge->pruneDocuments($one, ['AGENTS.md']);
+    $gone = $this->tool($agent, 'document_read', ['path' => 'docs/wiki/modules/news.md']);
+    self::assertTrue($gone['error']);
+    self::assertSame('the project has sent no document docs/wiki/modules/news.md.', $gone['text']);
+    self::assertSame([], $this->tool($agent, 'knowledge_search', ['query' => 'lighthouse', 'kind' => 'wiki'])['data']['found']);
   }
 
 }

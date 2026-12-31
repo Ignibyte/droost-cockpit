@@ -548,7 +548,7 @@ final class LoginLinkTest extends CockpitTestCase {
     self::assertStringNotContainsString(hash('sha256', $token), $log);
 
     $this->browser->loginUser($this->cockpit->people->entity('rae'));
-    $this->browser->request('GET', '/activity?log=people');
+    $this->browser->request('GET', '/agents?log=people');
     self::assertResponseIsSuccessful();
     $page = (string) preg_replace('/\s+/', ' ', strip_tags((string) $this->browser->getResponse()->getContent()));
     self::assertStringContainsString('made a one-time sign-in link for rae at the command line', $page);

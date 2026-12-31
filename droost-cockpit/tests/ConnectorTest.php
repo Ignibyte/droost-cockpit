@@ -921,7 +921,7 @@ final class ConnectorTest extends CockpitTestCase {
       $entries[4]->body,
     ]);
     $this->browser->loginUser($rae);
-    $activity = $this->browser->request('GET', '/activity?log=people')->filter('#activity')->text();
+    $activity = $this->browser->request('GET', '/agents?log=people')->filter('#activity')->text();
     self::assertStringContainsString('Rae (person) let an app in: “Claude” from claude.ai, in the seat rae-claude', $activity);
     self::assertStringContainsString('Rae (person) ended a connection: “Claude Code” from claude.ai, in the seat rae-claude-code', $activity);
 

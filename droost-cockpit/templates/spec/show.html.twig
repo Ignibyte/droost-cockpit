@@ -53,6 +53,15 @@
           {% endfor %}
         </div>
       </div>
+      {% if kept %}
+        <div class="card">
+          <div class="card__header"><div class="card__title">Kept for a ticket</div></div>
+          <div class="card__body stack">
+            <div class="row"><a class="mono" href="{{ path('cockpit_ticket', {project: project.slug, key: kept.key}) }}">{{ kept.key }}</a> <span class="truncate">{{ kept.title }}</span> <span class="spacer"></span> {{ ui.badge(kept.status) }}</div>
+            <p class="field__help">This spec has the ticket's key as its short name: a droost run's spec for {{ kept.key }} is kept here, each change a revision.</p>
+          </div>
+        </div>
+      {% endif %}
     </aside>
   </div>
 {% endblock %}

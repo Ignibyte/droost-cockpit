@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -94,6 +95,33 @@ final class AddOnTest extends TestCase {
     $copied = self::copied($dockerfile);
     self::assertSame(['composer.json', 'composer.lock', 'src', 'vendor', 'templates'], $copied);
     self::assertSame(['composer.lock', 'vendor'], self::notBrought($copied, $brought));
+  }
+
+  /**
+   * The add-on's `ddev cockpit spec:read` reads the project's own folder.
+   */
+  public function testHostCommandReadsTheProjectsOwnSpecs(): void {
+    $script = dirname(__DIR__, 2) . '/commands/host/cockpit';
+    self::assertFileExists($script);
+    $bin = $this->folder();
+    // Docker's stand-in: the container is running, and what it is asked to
+    // run is written down.
+    file_put_contents($bin . '/docker', "#!/bin/sh\nif [ \"\$1\" = inspect ]; then echo true; exit 0; fi\n"
+      . "printf '%s\\n' \"\$*\" >> " . escapeshellarg($bin . '/asked') . "\n");
+    chmod($bin . '/docker', 0700);
+    $process = new Process(['bash', $script, 'spec:read'], NULL, [
+      'PATH' => $bin . ':' . getenv('PATH'),
+      'DDEV_SITENAME' => 'harbour',
+      'DDEV_PRIMARY_URL' => 'https://harbour.ddev.site',
+      'DDEV_APPROOT' => $bin,
+    ]);
+    $process->run();
+    self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+    self::assertSame(
+      "exec -i ddev-harbour-droost-cockpit php /app/bin/cockpit spec:read harbour /project\n",
+      (string) file_get_contents($bin . '/asked'),
+    );
+    self::assertStringContainsString('|spec:read|', (string) file_get_contents($script), 'the usage line names it');
   }
 
   /**

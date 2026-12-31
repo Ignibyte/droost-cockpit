@@ -15,7 +15,8 @@ use Symfony\Component\Process\Process;
  * Keeps a project's own account of itself: its documents and its facts.
  *
  * The documents are the files an agent reads in the project (AGENTS.md,
- * droost's wiki, its lever file). The facts are what `droost brief` says of
+ * droost's wiki, its lever file) and its Claude hooks, skills and commands.
+ * The facts are what `droost brief` says of
  * it: its Drupal and PHP versions, its custom code, its house rules.
  */
 final class ProjectSync {
@@ -24,6 +25,11 @@ final class ProjectSync {
    * The files at a project's root that are kept.
    */
   private const FILES = ['AGENTS.md', 'CLAUDE.md', 'README.md', 'droost/droost.yml', 'droost.yml'];
+
+  /**
+   * The project's Claude settings, where its hooks are.
+   */
+  private const SETTINGS = '.claude/settings.json';
 
   /**
    * The folders whose text files are kept, however deep.
@@ -87,6 +93,9 @@ final class ProjectSync {
         $paths[] = $file;
       }
     }
+    foreach ($this->claude($dir) as $file) {
+      $paths[] = $file;
+    }
     foreach (self::FOLDERS as $folder) {
       if (!is_dir($dir . '/' . $folder)) {
         continue;
@@ -112,6 +121,49 @@ final class ProjectSync {
     }
     $removed = $this->knowledge->pruneDocuments($project, $kept);
     $to->say(sprintf('%s: %d document(s), %d changed, %d removed.', $slug, count($kept), $changed, $removed));
+  }
+
+  /**
+   * The project's Claude files that are kept: its hooks, skills and commands.
+   *
+   * `.claude/settings.json`, each `.claude/skills/<name>/SKILL.md` and each
+   * `.md` file under `.claude/commands/`, however deep. Nothing else under
+   * `.claude` is kept (`settings.local.json` is a person's own), and nothing
+   * reached through a symlink: a link may lead out of the project.
+   *
+   * @param string $dir
+   *   The project's directory.
+   *
+   * @return list<string>
+   *   Their paths inside the project.
+   */
+  private function claude(string $dir): array {
+    $real = static fn (string $path): bool => !is_link($dir . '/' . $path);
+    if (!$real('.claude') || !is_dir($dir . '/.claude')) {
+      return [];
+    }
+    $paths = [];
+    if ($real(self::SETTINGS) && is_file($dir . '/' . self::SETTINGS)) {
+      $paths[] = self::SETTINGS;
+    }
+    if ($real('.claude/skills') && is_dir($dir . '/.claude/skills')) {
+      foreach (scandir($dir . '/.claude/skills') ?: [] as $name) {
+        $skill = '.claude/skills/' . $name;
+        if ($name !== '.' && $name !== '..' && $real($skill) && $real($skill . '/SKILL.md') && is_file($dir . '/' . $skill . '/SKILL.md')) {
+          $paths[] = $skill . '/SKILL.md';
+        }
+      }
+    }
+    if ($real('.claude/commands') && is_dir($dir . '/.claude/commands')) {
+      // The iterator does not go into a folder that is a link.
+      $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir . '/.claude/commands', \FilesystemIterator::SKIP_DOTS));
+      foreach ($files as $file) {
+        if ($file instanceof \SplFileInfo && !$file->isLink() && $file->isFile() && $file->getExtension() === 'md') {
+          $paths[] = substr($file->getPathname(), strlen($dir) + 1);
+        }
+      }
+    }
+    return $paths;
   }
 
   /**

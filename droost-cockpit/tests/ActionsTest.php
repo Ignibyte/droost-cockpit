@@ -45,35 +45,36 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_agent_new' => '|seat:add||',
     'cockpit_agent_remove' => '|seat:revoke||',
     'cockpit_agent_token' => '|seat:token||',
+    'cockpit_extension_off' => '|extension:off||',
+    'cockpit_extension_on' => '|extension:on||',
     'cockpit_knowledge_new' => 'knowledge_add|||',
     'cockpit_limits' => '|||TICKET-80',
     'cockpit_login' => '||credentials|',
     'cockpit_login_once' => '||credentials|',
     'cockpit_logout' => '||credentials|',
     'cockpit_oauth_authorize' => '||credentials|',
+    'cockpit_page_edit' => 'page_rewrite|||',
+    'cockpit_page_new' => 'page_write|||',
     'cockpit_page_remove' => '||removing|',
     'cockpit_person_password' => '|user:password||',
     'cockpit_project_add' => 'project_create|project:add||',
-    'cockpit_project_edit' => 'project_update|||',
-    'cockpit_project_first_prompt' => 'queue_limits|||',
-    'cockpit_project_jira' => '|project:jira||',
-    'cockpit_project_member_add' => '|member:add||',
-    'cockpit_project_member_remove' => '|member:remove||',
     'cockpit_project_remove' => '||removing|',
     'cockpit_question_answer' => 'question_answer||answering|',
     'cockpit_question_record_add' => 'record_save|||',
     'cockpit_question_record_retire' => 'record_save|||',
-    'cockpit_queue_limits' => 'queue_limits|||',
+    'cockpit_queue_hold' => 'queue_limits|||',
     'cockpit_queue_place' => 'queue_place|||',
     'cockpit_request_answer' => 'request_answer||answering|',
     'cockpit_request_overrule' => 'request_overrule|||',
-    'cockpit_research_edit' => 'research_rewrite|||',
-    'cockpit_research_new' => 'research_write|||',
-    'cockpit_research_remove' => '||removing|',
-    'cockpit_scratchpad_edit' => 'scratchpad_rewrite|||',
-    'cockpit_scratchpad_new' => 'scratchpad_write|||',
-    'cockpit_scratchpad_remove' => '||removing|',
     'cockpit_session_command' => 'session_command|||',
+    'cockpit_settings_about' => 'project_update|||',
+    'cockpit_settings_first_prompt' => 'queue_limits|||',
+    'cockpit_settings_jira' => '|project:jira||',
+    'cockpit_settings_limits' => 'queue_limits|||',
+    'cockpit_settings_member_add' => '|member:add||',
+    'cockpit_settings_member_remove' => '|member:remove||',
+    'cockpit_skills_edit' => '||told|',
+    'cockpit_skills_withdraw' => '||told|',
     'cockpit_spec_edit' => 'spec_save|||',
     'cockpit_spec_mark' => 'spec_mark||deciding|',
     'cockpit_spec_new' => 'spec_save|||',
@@ -317,7 +318,7 @@ final class ActionsTest extends CockpitTestCase {
     self::assertSame(
       'GET|POST /p/{project}/stand-in (route stand_in_silent, Droost\Cockpit\Tests\Support\ActionPages::silent) changes something and does not say what else does the same.'
       . ' Write a tool or a command that does it and name it beside the route: #[Does(tool: \'…\')] or #[Does(command: \'…\')].'
-      . ' If it stays a person\'s, name the exception: #[Does(except: \'…\')], one of vault, answering, deciding, credentials, removing, browser, program.'
+      . ' If it stays a person\'s, name the exception: #[Does(except: \'…\')], one of vault, answering, deciding, credentials, removing, told, browser, program.'
       . ' If it waits on a decision, name its ticket: #[Does(ticket: \'…\')].'
       . ' docs/extending.md says more under "Say what else does what a page does".',
       $look['problems'][0],
@@ -352,7 +353,7 @@ final class ActionsTest extends CockpitTestCase {
 
     self::assertSame([$at('noSuchTool') . ' names the tool ticket_teleport, and the cockpit has no such tool.'], $problems('noSuchTool'));
     self::assertSame([$at('noSuchCommand') . ' names the command ticket:teleport, and there is no `cockpit ticket:teleport`.'], $problems('noSuchCommand'));
-    self::assertSame([$at('noSuchException') . ' names the exception whim, which is not in the list (Actions::EXCEPTIONS): vault, answering, deciding, credentials, removing, browser, program.'], $problems('noSuchException'));
+    self::assertSame([$at('noSuchException') . ' names the exception whim, which is not in the list (Actions::EXCEPTIONS): vault, answering, deciding, credentials, removing, told, browser, program.'], $problems('noSuchException'));
     self::assertSame([$at('noSuchTicket') . ' names the ticket later, which is not a ticket\'s id (TICKET-80).'], $problems('noSuchTicket'));
     self::assertSame([$at('hollow') . ' has a #[Does] that names nothing: give it a tool, a command, an exception or a ticket.'], $problems('hollow'));
   }
@@ -364,7 +365,7 @@ final class ActionsTest extends CockpitTestCase {
     // Read as the check's source has it, and not as the analyser knows it.
     $list = new \ReflectionClassConstant(Actions::class, 'EXCEPTIONS')->getValue();
     self::assertIsArray($list);
-    self::assertSame(['vault', 'answering', 'deciding', 'credentials', 'removing', 'browser', 'program'], array_keys($list));
+    self::assertSame(['vault', 'answering', 'deciding', 'credentials', 'removing', 'told', 'browser', 'program'], array_keys($list));
     foreach ($list as $name => $reason) {
       self::assertGreaterThan(60, strlen(self::words($reason)), $name . ' says why');
     }
@@ -407,7 +408,7 @@ final class ActionsTest extends CockpitTestCase {
     }
     ksort($declared);
     self::assertSame(self::INVENTORY, $declared);
-    self::assertSame([5, 14], [$vault, $api]);
+    self::assertSame([5, 15], [$vault, $api]);
     // No tool and no command is named vault, or anything like it.
     $kernel = self::$kernel;
     self::assertNotNull($kernel);
@@ -663,7 +664,7 @@ final class ActionsTest extends CockpitTestCase {
     catch (CockpitError $error) {
       $refused = $error->getMessage();
     }
-    self::assertStringContainsString('no seat sets them', $refused);
+    self::assertSame('the limits over all projects are an admin\'s: an admin sets them on the Projects page, and no seat sets them.', $refused);
   }
 
   /**
@@ -676,7 +677,18 @@ final class ActionsTest extends CockpitTestCase {
     self::assertMatchesRegularExpression('#^POST +/p/\{project\}/tickets/\{key\}/move +tool ticket_move; excepted: deciding$#m', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/agents/\{name\}/agent +cockpit seat:agent$#m', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/limits +waits on TICKET-80$#m', $printed['out']);
+    // A project's limits are set on its Settings page and its queue is held
+    // on its Queue page: each is the tool queue_limits, and the address the
+    // two shared is gone.
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/settings/limits +tool queue_limits$#m', $printed['out']);
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/queue/hold +tool queue_limits$#m', $printed['out']);
+    self::assertStringNotContainsString('/p/{project}/queue/limits', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/vault/add +excepted: vault$#m', $printed['out']);
+    // What an agent is told is a person's to change: the two actions of
+    // a project's Skills page are that exception, and no tool does either.
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/skills/edit +excepted: told$#m', $printed['out']);
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/skills/withdraw +excepted: told$#m', $printed['out']);
+    self::assertStringContainsString("told: What an agent is told is a person's to change.", $printed['out']);
     foreach (Actions::EXCEPTIONS as $name => $reason) {
       self::assertStringContainsString($name . ': ' . $reason . "\n", $printed['out']);
     }
@@ -701,6 +713,31 @@ final class ActionsTest extends CockpitTestCase {
   }
 
   /**
+   * Turning an extension on or off for a project has a command, and no tool.
+   */
+  public function testTurningExtensionOnOrOffNamesItsCommand(): void {
+    $printed = $this->cockpit(['actions']);
+
+    self::assertSame([0, ''], [$printed['exit'], $printed['err']]);
+    self::assertMatchesRegularExpression('#^POST +/extensions/on +cockpit extension:on$#m', $printed['out']);
+    self::assertMatchesRegularExpression('#^POST +/extensions/off +cockpit extension:off$#m', $printed['out']);
+    $look = $this->check();
+    self::assertSame('|extension:on||', self::declared($look['actions']['cockpit_extension_on']));
+    self::assertSame('|extension:off||', self::declared($look['actions']['cockpit_extension_off']));
+
+    // It is an admin's or the operator's, as letting a person into a
+    // project is: no tool does it, and the cockpit has the tools it had.
+    $tools = self::service(Tools::class);
+    foreach (array_keys($tools->catalog()) as $name) {
+      self::assertStringNotContainsString('extension', $name);
+    }
+    $desk = $this->manager();
+    $names = array_column($tools->definitions($desk), 'name');
+    self::assertCount(53, $names, 'the cockpit\'s own and the one the stand-in extension for every project adds');
+    self::assertNotContains('office_hours', $names, 'the stand-in for some projects is off for every project');
+  }
+
+  /**
    * An extension's route is held to the check as the cockpit's own are.
    */
   public function testExtensionsRouteIsHeldToTheCheck(): void {
@@ -721,31 +758,31 @@ final class ActionsTest extends CockpitTestCase {
   }
 
   /**
-   * With Research off, its two actions are said to be off and do not fail.
+   * With Pages off, their two actions are said to be off and do not fail.
    */
-  public function testResearchTurnedOffIsNotFailure(): void {
-    $this->with('COCKPIT_RESEARCH', '0', function (): void {
-      self::assertFalse(self::service(Tools::class)->exists('research_write'));
+  public function testPagesTurnedOffIsNotFailure(): void {
+    $this->with('COCKPIT_PAGES', '0', function (): void {
+      self::assertFalse(self::service(Tools::class)->exists('page_write'));
 
       $look = self::service(Actions::class)->look();
 
       self::assertSame([], $look['problems']);
       $actions = array_column($look['actions'], NULL, 'route');
-      self::assertSame(['research_write' => 'COCKPIT_RESEARCH=0'], $actions['cockpit_research_new']['off']);
-      self::assertSame(['research_rewrite' => 'COCKPIT_RESEARCH=0'], $actions['cockpit_research_edit']['off']);
-      self::assertSame([], $actions['cockpit_scratchpad_new']['off']);
+      self::assertSame(['page_write' => 'COCKPIT_PAGES=0'], $actions['cockpit_page_new']['off']);
+      self::assertSame(['page_rewrite' => 'COCKPIT_PAGES=0'], $actions['cockpit_page_edit']['off']);
+      self::assertSame([], $actions['cockpit_todo_new']['off'] ?? [], 'and no other action is');
       $printed = $this->cockpit(['actions']);
       self::assertSame(0, $printed['exit']);
-      self::assertMatchesRegularExpression('#^GET\|POST +/research/new +tool research_write \(turned off: COCKPIT_RESEARCH=0\)$#m', $printed['out']);
+      self::assertMatchesRegularExpression('#^GET\|POST +/pages/new +tool page_write \(turned off: COCKPIT_PAGES=0\)$#m', $printed['out']);
     });
     // A tool that is gone for no such reason is a failure.
     $routes = self::service(RouterInterface::class)->getRouteCollection();
-    $tools = array_values(array_diff(array_keys(self::service(Tools::class)->catalog()), ['research_write']));
+    $tools = array_values(array_diff(array_keys(self::service(Tools::class)->catalog()), ['page_write']));
     $kernel = self::$kernel;
     self::assertNotNull($kernel);
     $gone = Actions::check($routes, $tools, array_keys(new Application($kernel)->all('cockpit')), Actions::NEEDS_JIRA);
     self::assertCount(1, $gone['problems']);
-    self::assertStringEndsWith('names the tool research_write, and the cockpit has no such tool.', $gone['problems'][0]);
+    self::assertStringEndsWith('names the tool page_write, and the cockpit has no such tool.', $gone['problems'][0]);
   }
 
   /**

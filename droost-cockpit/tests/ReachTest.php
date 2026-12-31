@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Tests\Support\Demo;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -36,7 +37,7 @@ final class ReachTest extends CockpitTestCase {
    *
    * Rae is in the first project (harbour) and Kit in the second (quayside).
    *
-   * @return array{demo: array{project: int, person: \Droost\Cockpit\Entity\User, desk: \Droost\Cockpit\Entity\Seat, agent: \Droost\Cockpit\Entity\Seat, token: string}, second: array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}, rae: \Droost\Cockpit\Entity\User, kit: \Droost\Cockpit\Entity\User}
+   * @return array{demo: array{project: int, person: \Droost\Cockpit\Entity\User, desk: \Droost\Cockpit\Entity\Seat, agent: \Droost\Cockpit\Entity\Seat, token: string}, second: array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, note: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}, rae: \Droost\Cockpit\Entity\User, kit: \Droost\Cockpit\Entity\User}
    *   The demo, the second project's things, and the two people.
    */
   private function scene(): array {
@@ -53,7 +54,7 @@ final class ReachTest extends CockpitTestCase {
   /**
    * What is asked of each route, for the second project.
    *
-   * @param array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int} $second
+   * @param array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, note: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int} $second
    *   The second project's things.
    *
    * @return list<array{route: string, method: string, parameters: array<array-key, mixed>, fields: array<array-key, mixed>, expect: int, admin: int}>
@@ -80,12 +81,18 @@ final class ReachTest extends CockpitTestCase {
     };
 
     // The second project's own pages and forms, under its slug.
-    $ask('cockpit_project', 'GET', $in);
-    $ask('cockpit_project_edit', 'POST', $in, ['name' => 'Renamed', 'repo' => '', 'description' => '']);
-    $ask('cockpit_project_first_prompt', 'POST', $in, ['first_prompt' => 'Do {ticket} now.']);
-    $ask('cockpit_project_jira', 'POST', $in, ['account' => 'main', 'jira_project' => 'SLIPPED']);
-    $ask('cockpit_project_member_add', 'POST', $in, ['person' => 'rae']);
-    $ask('cockpit_project_member_remove', 'POST', $in, ['person' => 'kit']);
+    // The project's own address leads an admin on to its Skills page.
+    $ask('cockpit_project', 'GET', $in, [], 404, 301);
+    $ask('cockpit_skills', 'GET', $in);
+    $ask('cockpit_skills_edit', 'POST', $in, ['path' => 'AGENTS.md', 'body' => 'Slipped in.', 'seen' => '0']);
+    $ask('cockpit_skills_withdraw', 'POST', $in, ['path' => 'AGENTS.md']);
+    // No edit waits in the second project, so an admin is told so.
+    $ask('cockpit_skills_edited', 'GET', $in + ['path' => 'AGENTS.md'], [], 404, 404);
+    $ask('cockpit_settings_about', 'POST', $in, ['name' => 'Renamed', 'repo' => '', 'description' => '']);
+    $ask('cockpit_settings_first_prompt', 'POST', $in, ['first_prompt' => 'Do {ticket} now.']);
+    $ask('cockpit_settings_jira', 'POST', $in, ['account' => 'main', 'jira_project' => 'SLIPPED']);
+    $ask('cockpit_settings_member_add', 'POST', $in, ['person' => 'rae']);
+    $ask('cockpit_settings_member_remove', 'POST', $in, ['person' => 'kit']);
     $ask('cockpit_tickets', 'GET', $in);
     $ask('cockpit_tickets', 'GET', $in + ['view' => 'list']);
     // No project here reads Jira, so an admin is told there is no such page.
@@ -106,7 +113,9 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_ticket_remove', 'POST', $ticket, ['reason' => 'From outside.']);
     $ask('cockpit_queue', 'GET', $in);
     $ask('cockpit_queue_place', 'POST', $in, ['ticket' => 'MOOR-2', 'where' => 'top']);
-    $ask('cockpit_queue_limits', 'POST', $in, ['hold' => '1']);
+    $ask('cockpit_queue_hold', 'POST', $in, ['hold' => '1']);
+    $ask('cockpit_settings', 'GET', $in);
+    $ask('cockpit_settings_limits', 'POST', $in, ['at_once' => '7', 'day_budget_usd' => '9']);
     $ask('cockpit_runs', 'GET', $in);
     $ask('cockpit_run', 'GET', $in + ['run' => $second['run']]);
     $ask('cockpit_specs', 'GET', $in);
@@ -137,31 +146,25 @@ final class ReachTest extends CockpitTestCase {
     $instead = ['project' => 'harbour', 'supersedes' => $second['entry']];
     $ask('cockpit_knowledge_new', 'GET', $instead, [], 404, 404);
     $ask('cockpit_knowledge_new', 'POST', $instead, $entry, 404, 404);
-    // A scratchpad is under no project's address: the second project's is
-    // not found by its number, and none is written into that project.
-    $pad = ['id' => $second['scratchpad']];
-    $text = ['title' => 'Retitled', 'summary' => '', 'source' => '', 'body' => 'Other words.'];
-    $ask('cockpit_scratchpad_show', 'GET', $pad);
-    $ask('cockpit_scratchpad_edit', 'GET', $pad);
-    $ask('cockpit_scratchpad_edit', 'POST', $pad, $text + ['revision' => '1']);
-    $ask('cockpit_scratchpad_remove', 'GET', $pad);
-    $ask('cockpit_scratchpad_remove', 'POST', $pad, ['reason' => 'From outside.']);
-    $ask('cockpit_scratchpad_new', 'POST', [], $text + ['project' => $second['slug']]);
-    // Nor is a piece of research: the second project's is not found by its
-    // number, and none is written into that project.
-    $piece = ['id' => $second['research']];
-    $parts = ['title' => 'Retitled', 'question' => 'Slipped in?', 'body' => 'Other words.'];
-    $ask('cockpit_research_show', 'GET', $piece);
-    $ask('cockpit_research_edit', 'GET', $piece);
-    $ask('cockpit_research_edit', 'POST', $piece, $parts + ['revision' => '1']);
-    $ask('cockpit_research_remove', 'GET', $piece);
-    $ask('cockpit_research_remove', 'POST', $piece, ['reason' => 'From outside.']);
-    $ask('cockpit_research_new', 'POST', [], $parts + ['project' => $second['slug']]);
+    // A page is under no project's address: the second project's note, its
+    // piece of research and its report are not found by their numbers, as
+    // they stand or as they stood, are not rewritten or removed, and none
+    // is written into that project.
+    $text = ['title' => 'Retitled', 'kind' => 'note', 'summary' => '', 'source' => '', 'content' => 'Other words.'];
+    foreach ([$second['note'], $second['research']] as $id) {
+      $ask('cockpit_page_show', 'GET', ['id' => $id]);
+      $ask('cockpit_page_edit', 'GET', ['id' => $id]);
+      $ask('cockpit_page_edit', 'POST', ['id' => $id], $text + ['revision' => '1']);
+      $ask('cockpit_page_remove', 'GET', ['id' => $id]);
+      $ask('cockpit_page_remove', 'POST', ['id' => $id], ['reason' => 'From outside.']);
+    }
+    $ask('cockpit_page_new', 'POST', [], $text + ['project' => $second['slug']]);
     // Nor is a page a seat wrote: the second project's is not found by its
     // number, as it stands or as it stood, and is not removed.
     $page = ['id' => $second['page']];
     $ask('cockpit_page_show', 'GET', $page);
     $ask('cockpit_page_version', 'GET', $page + ['revision' => 1]);
+    $ask('cockpit_page_edit', 'GET', $page);
     $ask('cockpit_page_remove', 'GET', $page);
     $ask('cockpit_page_remove', 'POST', $page, ['reason' => 'From outside.']);
     // Nor is a to-do: the second project's is not found by its number, to
@@ -212,6 +215,9 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_person_password', 'POST', ['username' => 'kit'], [], 403);
     $ask('cockpit_project_add', 'POST', [], ['slug' => 'slipped-in'], 403);
     $ask('cockpit_limits', 'POST', [], ['at_once' => '1', 'day_budget_usd' => ''], 403);
+    $turned = ['name' => 'regional', 'project' => $second['slug']];
+    $ask('cockpit_extension_on', 'POST', [], $turned, 403);
+    $ask('cockpit_extension_off', 'POST', [], $turned, 403);
 
     // The pages of no project, and those of the person's own: they answer,
     // and hold nothing of the second project.
@@ -219,22 +225,37 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_questions', 'GET', [], [], 200);
     $ask('cockpit_question_record', 'GET', [], [], 200);
     $ask('cockpit_question_record', 'GET', ['retired' => '1'], [], 200);
-    $ask('cockpit_scratchpad', 'GET', [], [], 200);
-    $ask('cockpit_scratchpads', 'GET', [], [], 200);
-    $ask('cockpit_scratchpad_new', 'GET', [], [], 200);
-    $ask('cockpit_research', 'GET', [], [], 200);
-    $ask('cockpit_research_new', 'GET', [], [], 200);
     $ask('cockpit_pages', 'GET', [], [], 200);
+    foreach (['note', 'research', 'report'] as $kind) {
+      $ask('cockpit_pages', 'GET', ['kind' => $kind], [], 200);
+    }
+    $ask('cockpit_page_new', 'GET', [], [], 200);
+    // The styles of a page's components are no project's: anyone's to read.
+    $ask('cockpit_page_components_css', 'GET', [], [], 200);
+    // The addresses scratchpads and research had lead to the Pages list,
+    // for anyone; and nothing in the demo was carried from either, so the
+    // address of one answers that there is none, an admin too.
+    $ask('cockpit_scratchpad', 'GET', [], [], 301, 301);
+    $ask('cockpit_scratchpads', 'GET', [], [], 301, 301);
+    $ask('cockpit_research', 'GET', [], [], 301, 301);
+    $ask('cockpit_carried', 'GET', ['from' => 'scratchpad', 'id' => 1], [], 404, 404);
+    $ask('cockpit_carried', 'GET', ['from' => 'research', 'id' => 1], [], 404, 404);
     $ask('cockpit_todos', 'GET', [], [], 200);
     $ask('cockpit_todos', 'GET', ['all' => '1'], [], 200);
     $ask('cockpit_todo_new', 'GET', [], [], 200);
     $ask('cockpit_vault', 'GET', [], [], 200);
-    $ask('cockpit_activity', 'GET', [], [], 200);
-    $ask('cockpit_activity', 'GET', ['log' => 'runs'], [], 200);
-    $ask('cockpit_activity', 'GET', ['log' => 'people'], [], 200);
-    $ask('cockpit_activity', 'GET', ['project' => $second['slug']], [], 200);
-    $ask('cockpit_activity', 'GET', ['project' => $second['slug'], 'log' => 'runs'], [], 200);
+    // The address Activity had shows nobody a log: it only leads on.
+    $ask('cockpit_activity', 'GET', [], [], 301, 301);
+    $ask('cockpit_activity', 'GET', ['project' => $second['slug'], 'log' => 'runs'], [], 301, 301);
+    // The logs are on the Agents page, which answers whatever project the
+    // address names: one that is not theirs is read as none named.
     $ask('cockpit_agents', 'GET', [], [], 200);
+    $ask('cockpit_agents', 'GET', ['log' => 'runs'], [], 200);
+    $ask('cockpit_agents', 'GET', ['log' => 'people'], [], 200);
+    $ask('cockpit_agents', 'GET', ['log' => 'removed'], [], 200);
+    $ask('cockpit_agents', 'GET', ['project' => $second['slug']], [], 200);
+    $ask('cockpit_agents', 'GET', ['project' => $second['slug'], 'log' => 'runs'], [], 200);
+    $ask('cockpit_agents', 'GET', ['project' => $second['slug'], 'log' => 'removed'], [], 200);
     $ask('cockpit_agent', 'GET', ['name' => 'site-agent'], [], 200);
     $ask('cockpit_projects', 'GET', [], [], 200);
     $ask('cockpit_extensions', 'GET', [], [], 200);
@@ -246,12 +267,17 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_live', 'GET', ['topics' => 'tickets,runs,questions,agents,sessions'], [], 200);
     $ask('release_calendar', 'GET', [], [], 200);
     $ask('release_calendar_project', 'GET', ['project' => 'harbour'], [], 200);
+    // The pages of the stand-in extension that is for projects: it is on
+    // for no project, so they are not there for anyone, an admin too.
+    $ask('regional_offices_project', 'GET', $in, [], 404, 404);
+    $ask('regional_offices', 'GET', [], [], 404, 404);
     $own = ['project' => 'harbour'];
-    $ask('cockpit_project', 'GET', $own, [], 200);
+    $ask('cockpit_skills', 'GET', $own, [], 200);
     $ask('cockpit_tickets', 'GET', $own + ['view' => 'list'], [], 200);
     $ask('cockpit_tickets', 'GET', $own + ['q' => 'passes'], [], 200);
     $ask('cockpit_ticket', 'GET', $own + ['key' => 'TICKET-1'], [], 200);
     $ask('cockpit_queue', 'GET', $own, [], 200);
+    $ask('cockpit_settings', 'GET', $own, [], 200);
     $ask('cockpit_runs', 'GET', $own, [], 200);
     $ask('cockpit_specs', 'GET', $own, [], 200);
     $ask('cockpit_knowledge', 'GET', $own, [], 200);
@@ -429,14 +455,35 @@ final class ReachTest extends CockpitTestCase {
     $crawler = $this->browser->request('GET', '/questions/record');
     self::assertSame(['Harbour Lights'], $crawler->filter('#record-project option')->each(static fn ($option): string => $option->text()));
     self::assertCount(0, $crawler->filter('#record tbody tr'));
-    $crawler = $this->browser->request('GET', '/activity');
+    $crawler = $this->browser->request('GET', '/agents');
     self::assertSame(['Every project', 'Harbour Lights'], $crawler->filter('#project option')->each(static fn ($option): string => $option->text()));
     // Named in the address, it is read as no project named: theirs.
-    $crawler = $this->browser->request('GET', '/activity?project=quayside');
-    self::assertSelectorTextContains('.page-subtitle', 'Every project');
+    $own = $crawler->filter('#activity .timeline__item')->each(static fn (Crawler $item): string => $item->text());
+    $crawler = $this->browser->request('GET', '/agents?project=quayside');
+    self::assertResponseIsSuccessful();
+    self::assertSame('Every project', trim($crawler->filter('#activity-of')->text()));
     self::assertGreaterThan(5, $crawler->filter('#activity .timeline__item')->count());
-    $crawler = $this->browser->request('GET', '/agents');
-    self::assertSame(['laptop-runner', 'site-agent'], $crawler->filter('#agents tbody tr td:first-child a')->each(static fn ($seat): string => $seat->text()));
+    self::assertSame($own, $crawler->filter('#activity .timeline__item')->each(static fn (Crawler $item): string => $item->text()), 'the log is of their own projects');
+    self::assertCount(0, $crawler->filter('#project option[selected]'));
+    // The table of agents is theirs whatever log and project are named.
+    $seats = static fn (Crawler $page): array => $page->filter('#agents tbody tr td:first-child a')->each(static fn (Crawler $seat): string => $seat->text());
+    $addresses = [
+      '/agents',
+      '/agents?project=quayside',
+      '/agents?log=runs&project=quayside',
+      '/agents?log=people',
+      '/agents?log=removed&project=harbour',
+      '/agents?log=none',
+    ];
+    foreach ($addresses as $path) {
+      $crawler = $this->browser->request('GET', $path);
+      self::assertResponseIsSuccessful($path);
+      self::assertSame(['laptop-runner', 'site-agent'], $seats($crawler), $path . ' shows their seats');
+      $html = strtolower((string) $this->browser->getResponse()->getContent());
+      foreach (Demo::SECOND_WORDS as $word) {
+        self::assertStringNotContainsString($word, $html, $path . ' holds nothing of the other project');
+      }
+    }
     $crawler = $this->browser->request('GET', '/projects');
     self::assertCount(1, $crawler->filter('.page-body tbody tr'));
 

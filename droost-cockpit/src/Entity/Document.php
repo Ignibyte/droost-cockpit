@@ -40,7 +40,7 @@ class Document {
   public int $bytes;
 
   /**
-   * When the project last sent it.
+   * When it was last read or sent, whether or not its text changed.
    */
   #[ORM\Column]
   public \DateTimeImmutable $syncedAt;

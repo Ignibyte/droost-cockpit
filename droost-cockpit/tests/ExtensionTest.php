@@ -230,6 +230,101 @@ final class ExtensionTest extends CockpitTestCase {
   }
 
   /**
+   * A class in a folder with its template and stylesheet is a component.
+   */
+  public function testFolderWithClassTemplateAndStylesheetIsComponentOfPage(): void {
+    $project = $this->project();
+    $agent = $this->agent($project);
+    $folder = __DIR__ . '/Extension/Stamp';
+    $holds = array_values(array_diff((array) scandir($folder), ['.', '..']));
+    self::assertSame(['StampComponent.php', 'stamp.css', 'stamp.html.twig'], $holds, 'the folder holds the class, the stylesheet and the template');
+    self::assertStringNotContainsString('Stamp', (string) file_get_contents(dirname(__DIR__) . '/config/services.yaml'), 'and it is on no list');
+
+    // A page that names it is saved, by a tool.
+    $content = "Before.\n\n```component stamp\n" . json_encode(['words' => '<b onclick="x()">Seen</b> & <script>noted</script>']) . "\n```\n\nAfter.";
+    $written = self::service(Server::class)->handle([
+      'jsonrpc' => '2.0',
+      'id' => 1,
+      'method' => 'tools/call',
+      'params' => [
+        'name' => 'page_write',
+        'arguments' => ['kind' => 'note', 'title' => 'Stamped', 'content' => $content],
+      ],
+    ], $agent);
+    self::assertFalse(self::dig($written, 'result', 'isError'), self::words(self::dig($written, 'result', 'content', 0, 'text')));
+
+    // It is drawn from its template, with the attributes and the reader.
+    $this->browser->loginUser($this->member('rae', 'Rae'));
+    $crawler = $this->browser->request('GET', '/pages/1');
+    self::assertResponseIsSuccessful();
+    $drawn = $crawler->filter('#page-content');
+    self::assertSame(['p', 'p', 'p'], $drawn->children()->each(static fn ($child): string => $child->nodeName()));
+    $stamp = $drawn->filter('p.stamp');
+    self::assertCount(1, $stamp, 'drawn from the template in its folder');
+    self::assertSame('Rae', $stamp->attr('data-by'), 'with who is reading');
+    self::assertSame('yes', $stamp->attr('data-person'));
+    // A word of an attribute that holds markup is drawn as text.
+    self::assertSame('<b onclick="x()">Seen</b> & <script>noted</script>', $stamp->text());
+    self::assertCount(0, $drawn->filter('b, script, [onclick]'));
+    self::assertStringContainsString('&lt;b onclick=&quot;x()&quot;&gt;Seen&lt;/b&gt; &amp; &lt;script&gt;', (string) $this->browser->getResponse()->getContent());
+
+    // Another reader, another stamp: it is drawn at each read.
+    $this->browser->loginUser($this->member('sam', 'Sam'));
+    self::assertSame('Sam', $this->browser->request('GET', '/pages/1')->filter('#page-content p.stamp')->attr('data-by'));
+
+    // Its attributes are held to what it takes when the page is saved.
+    try {
+      $this->cockpit->pages->write($project, 'note', 'T', '', '', "```component stamp\n{\"colour\": \"red\"}\n```", $agent);
+      self::fail('an attribute the extension\'s component does not take is refused');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame(
+        'component block 1 of the page, "stamp", cannot be drawn: it has "colour", which it does not take. It takes "words" (what the stamp says, one line). Nothing was saved.',
+        $refused->getMessage(),
+      );
+    }
+
+    // And its stylesheet is served in the one the page links.
+    $href = (string) $crawler->filter('head link[href^="/pages/components.css"]')->attr('href');
+    $this->browser->request('GET', $href);
+    self::assertStringContainsString(trim((string) file_get_contents($folder . '/stamp.css')), (string) $this->browser->getResponse()->getContent());
+  }
+
+  /**
+   * The Extensions page lists the components, and the cockpit's keeps its name.
+   */
+  public function testExtensionsPageListsComponentsAndCockpitsOwnKeepsItsName(): void {
+    $project = $this->project();
+    $agent = $this->agent($project);
+    $figures = ['type' => 'bar', 'title' => 'T', 'labels' => ['A'], 'series' => [['name' => 'S', 'values' => [1]]]];
+    $this->cockpit->pages->write($project, 'report', 'Report', '', '', "```chart\n" . json_encode($figures) . "\n```\n\n```component chart\n" . json_encode($figures) . "\n```", $agent);
+
+    // A page that names `chart` is drawn by the cockpit's.
+    $this->browser->loginUser($this->member('rae', 'Rae'));
+    $crawler = $this->browser->request('GET', '/pages/1');
+    self::assertCount(2, $crawler->filter('#page-content figure.chart svg.chart__drawing'));
+    self::assertCount(0, $crawler->filter('.other-chart'));
+    self::assertStringNotContainsString('An extension\'s chart', (string) $this->browser->getResponse()->getContent());
+
+    $crawler = $this->browser->request('GET', '/extensions');
+    self::assertResponseIsSuccessful();
+    $card = $crawler->filter('.card')->reduce(static fn ($one): bool => $one->filter('.card__title')->count() > 0 && $one->filter('.card__title')->text() === 'Components of a page');
+    self::assertCount(1, $card);
+    $rows = [];
+    foreach ($card->filter('tbody tr')->each(static fn ($row): array => $row->children()->each(static fn ($cell): string => $cell->text())) as $row) {
+      $rows[$row[1]] = [$row[0], $row[2]];
+    }
+    self::assertSame(['chart', 'the cockpit\'s'], $rows['Droost\\Cockpit\\Component\\Chart\\ChartComponent'] ?? NULL, 'each with its name and its class');
+    self::assertSame(['ticket', 'the cockpit\'s'], $rows['Droost\\Cockpit\\Component\\Ticket\\TicketComponent'] ?? NULL);
+    self::assertSame(['tickets', 'the cockpit\'s'], $rows['Droost\\Cockpit\\Component\\Tickets\\TicketsComponent'] ?? NULL);
+    self::assertSame(['stamp', 'extension'], $rows['Droost\\Cockpit\\Tests\\Extension\\Stamp\\StampComponent'] ?? NULL, 'one that is not the cockpit\'s own is marked');
+    self::assertSame(['chart', 'not used extension'], $rows['Droost\\Cockpit\\Tests\\Extension\\OtherChart\\OtherChart'] ?? NULL, 'and one whose name the cockpit\'s has is said to be not used');
+    self::assertSame((string) count($rows), $card->filter('.card__actions')->text());
+    $sources = $crawler->filter('.card')->reduce(static fn ($one): bool => $one->filter('.card__title')->count() > 0 && $one->filter('.card__title')->text() === 'Sources of a chart');
+    self::assertSame(['tickets-by-state', 'Droost\\Cockpit\\Component\\Source\\TicketsByState', 'the cockpit\'s'], $sources->filter('tbody tr')->eq(0)->children()->each(static fn ($cell): string => $cell->text()));
+  }
+
+  /**
    * An extension has the rule about who sees a project with no code for it.
    */
   public function testExtensionIsGivenOnlyProjectsPersonMayUse(): void {

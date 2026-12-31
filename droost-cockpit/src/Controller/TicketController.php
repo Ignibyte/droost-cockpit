@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Controller;
 use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Checkout;
+use Droost\Cockpit\Domain\Extensions;
 use Droost\Cockpit\Domain\Jira;
 use Droost\Cockpit\Domain\Reading;
 use Droost\Cockpit\Domain\Tickets;
@@ -37,6 +38,8 @@ final class TicketController extends WebController {
    *   The project's checkout, when the cockpit has one to read.
    * @param \Droost\Cockpit\Domain\Reading $reading
    *   The questions open on a ticket.
+   * @param \Droost\Cockpit\Domain\Extensions $extensions
+   *   Which projects an extension that is for projects is on for.
    */
   public function __construct(
     Cockpit $cockpit,
@@ -45,6 +48,7 @@ final class TicketController extends WebController {
     private readonly iterable $panels,
     private readonly Checkout $checkout,
     private readonly Reading $reading,
+    private readonly Extensions $extensions,
   ) {
     parent::__construct($cockpit, $workbench);
   }
@@ -156,7 +160,10 @@ final class TicketController extends WebController {
     $ticket = $this->found(fn () => $this->cockpit->tickets->entity($in->id, $key));
     $panels = [];
     foreach ($this->panels as $panel) {
-      $panels[] = $panel;
+      // An extension that is off for the ticket's project is not asked.
+      if ($this->extensions->asked($panel, $ticket->project)) {
+        $panels[] = $panel;
+      }
     }
     usort($panels, static fn ($a, $b): int => $a->weight() <=> $b->weight());
     $beside = [];
@@ -294,13 +301,13 @@ final class TicketController extends WebController {
       $this->fromOurForm($request, 'remove');
       $removed = $this->attempt(
         fn () => $this->cockpit->tickets->remove($in->id, $ticket->key, $this->person(), self::field($request, 'reason')),
-        sprintf('%s is removed. The Removed log under Activity says so.', $ticket->key),
+        sprintf('%s is removed. The Removed log on the Agents page says so.', $ticket->key),
       );
       return $removed
         ? $this->redirectToRoute('cockpit_tickets', ['project' => $in->slug], Response::HTTP_SEE_OTHER)
         : $this->redirectToRoute('cockpit_ticket', ['project' => $in->slug, 'key' => $ticket->key], Response::HTTP_SEE_OTHER);
     }
-    $goes = ['It leaves the board, the list, the queue, the Activity page and the Dashboard, and every tool\'s and program\'s answer. Its page answers "not found".'];
+    $goes = ['It leaves the board, the list, the queue, the activity on the Agents page and the Dashboard, and every tool\'s and program\'s answer. Its page answers "not found".'];
     if ($ticket->assignee !== NULL) {
       $goes[] = sprintf('%s lets go of it.', $ticket->assignee->name);
     }

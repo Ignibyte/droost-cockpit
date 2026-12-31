@@ -1,0 +1,122 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Skills{% endblock %}
+{% block subtitle %}What an agent is told in this project, its hooks, and its skills and commands, as the project last sent them.{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_projects') }}">Projects</a><span>{{ project.name }}</span><span>Skills</span>{% endblock %}
+{% block body %}
+  {# Three parts and nothing else: the two files, the hooks, the skills and commands. Only the files have a form. #}
+  <div class="stack" id="skills">
+    <section class="stack" id="told" aria-labelledby="told-title">
+      <h2 class="section-title" id="told-title">What an agent is told</h2>
+      {% for file in files %}
+        <div class="card" id="{{ file.anchor }}" data-file="{{ file.path }}">
+          <div class="card__header">
+            <div class="card__title"><span class="mono">{{ file.path }}</span></div>
+            <div class="card__actions muted">as the project sent it, <span title="{{ file.document.syncedAt|when }}">{{ file.document.syncedAt|ago }}</span></div>
+          </div>
+          <div class="card__body stack">
+            {% if file.waiting %}
+              <div class="stack" data-edit="waiting">
+                <p><strong>An edit by {{ file.waiting.author }} is not in the project yet.</strong> It was saved <span title="{{ file.waiting.savedAt|when }}">{{ file.waiting.savedAt|ago }}</span>, and agents are told the file as the project sent it until the project sends it with this text.</p>
+                {% if file.moved %}<p data-edit="moved">The project's file changed after the edit was written: the lines below are against the file as it is now.</p>{% endif %}
+                <p>To put it there, run this where the project's checkout is, look at it with <code>git diff</code> and commit it:</p>
+                <pre class="code-block" data-edit="command">cockpit project:edited {{ project.slug }} {{ file.path }} &gt; {{ file.path }}</pre>
+                <p class="field__help">With the ddev add-on: <code>ddev cockpit project:edited {{ file.path }} &gt; {{ file.path }}</code>. Or <a href="{{ path('cockpit_skills_edited', {project: project.slug, path: file.path}) }}" download="{{ file.path }}" data-edit="download">download the edit's text</a> and put it in place of the file. This page says the edit is in the project once the project sends the file again: <code class="nowrap">cockpit project:sync</code>.</p>
+                {% if file.lines %}{{ ui.diff(file.lines) }}{% endif %}
+                <form method="post" action="{{ path('cockpit_skills_withdraw', {project: project.slug}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('skills') }}">
+                  <input type="hidden" name="path" value="{{ file.path }}">
+                  <button class="btn btn--ghost" type="submit" data-confirm="Withdraw the edit of {{ file.path }}? It stays in the list below, and the file is shown as the project sent it.">Withdraw the edit</button>
+                </form>
+              </div>
+            {% elseif file.landed %}
+              <p data-edit="landed">The edit by {{ file.landed.author }} is in the project, since <span title="{{ file.landed.endedAt|when }}">{{ file.landed.endedAt|ago }}</span>. No edit waits.</p>
+            {% endif %}
+            <form class="stack" method="post" action="{{ path('cockpit_skills_edit', {project: project.slug}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('skills') }}">
+              <input type="hidden" name="path" value="{{ file.path }}">
+              <input type="hidden" name="seen" value="{{ file.newest }}">
+              <div class="field">
+                <label class="field__label" for="{{ file.anchor }}-body">{{ file.waiting ? 'The edit of ' ~ file.path : file.path }}</label>
+                {# A browser drops one line break after the tag, so one is always written there. #}
+                <textarea class="textarea mono" id="{{ file.anchor }}-body" name="body" rows="18" spellcheck="false" required>{{ "\n" }}{{ file.text }}</textarea>
+                <div class="field__help">Saving keeps the edit in the cockpit, with your name. It writes nothing into the project: a person with the checkout puts it there, and until then agents are told the file as it is.</div>
+              </div>
+              <div class="form__actions"><button class="btn btn--primary" type="submit">Save the edit</button></div>
+            </form>
+            {% if file.edits %}
+              <details data-edits{{ file.waiting ? '' : ' open' }}>
+                <summary>The edits it had ({{ file.edits|length }})</summary>
+                <ul>
+                  {% for edit in file.edits %}
+                    <li data-edit-state="{{ edit.state }}">{{ edit.author }}, <span title="{{ edit.savedAt|when }}">{{ edit.savedAt|ago }}</span>:
+                      {% if edit.state == 'waiting' %}waiting
+                      {% elseif edit.state == 'landed' %}in the project since <span title="{{ edit.endedAt|when }}">{{ edit.endedAt|ago }}</span>
+                      {% elseif edit.state == 'withdrawn' %}withdrawn by {{ edit.endedBy }}, <span title="{{ edit.endedAt|when }}">{{ edit.endedAt|ago }}</span>
+                      {% else %}replaced by a later one
+                      {% endif %}
+                    </li>
+                  {% endfor %}
+                </ul>
+              </details>
+            {% endif %}
+          </div>
+        </div>
+      {% else %}
+        <div class="card" id="told-none"><div class="card__body">{{ ui.empty('The project has sent no AGENTS.md and no CLAUDE.md.', 'They are the files at its root. This sends them, where the project\'s checkout is: cockpit project:sync ' ~ project.slug ~ ' <its directory> (with the ddev add-on: ddev cockpit project:sync).') }}</div></div>
+      {% endfor %}
+    </section>
+    <section class="stack" id="hooks" aria-labelledby="hooks-title">
+      <h2 class="section-title" id="hooks-title">Hooks</h2>
+      <div class="card card--flush">
+        <div class="card__header"><div class="card__title">In <span class="mono">.claude/settings.json</span></div>{% if settings %}<div class="card__actions muted">as the project sent it, <span title="{{ settings.syncedAt|when }}">{{ settings.syncedAt|ago }}</span></div>{% endif %}</div>
+        {% if hooks is null %}
+          <div class="card__body">{{ ui.empty('The project has sent no .claude/settings.json.', 'A project with hooks keeps them there, and cockpit project:sync sends the file.') }}</div>
+        {% elseif not hooks.readable %}
+          <div class="card__body" data-hooks="unreadable">{{ ui.empty('The project\'s .claude/settings.json is unreadable.', 'It is not JSON, or its hooks are not laid out as hooks are, so none is listed.') }}</div>
+        {% elseif hooks.hooks %}
+          <table class="table table--compact">
+            <thead><tr><th>Fires on</th><th>Matches</th><th>Kind</th><th>Runs</th></tr></thead>
+            <tbody>
+              {% for hook in hooks.hooks %}
+                <tr data-hook><td class="nowrap">{{ hook.event }}</td><td>{% if hook.matcher == '' %}<span class="muted">everything</span>{% else %}<span class="mono">{{ hook.matcher }}</span>{% endif %}</td><td>{{ hook.kind }}</td><td><span class="mono">{{ hook.runs }}</span></td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('The file has no hooks.') }}</div>
+        {% endif %}
+      </div>
+      <p class="field__help">Read from the file and not changed here: a hook is changed in the project.</p>
+    </section>
+    <section class="stack" id="skills-and-commands" aria-labelledby="skills-title">
+      <h2 class="section-title" id="skills-title">Skills and commands</h2>
+      <div class="card card--flush" id="project-skills">
+        <div class="card__header"><div class="card__title">Skills</div><div class="card__actions muted"><span class="mono">.claude/skills/</span></div></div>
+        {% if skills %}
+          <table class="table table--compact"><tbody>
+            {% for skill in skills %}
+              <tr data-skill><td class="nowrap"><a class="mono" href="{{ path('cockpit_project_document', {project: project.slug, path: skill.path}) }}">{{ skill.name }}</a></td><td>{% if skill.description %}{{ skill.description }}{% else %}<span class="muted">It has no description.</span>{% endif %}</td></tr>
+            {% endfor %}
+          </tbody></table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('The project has sent no skills.') }}</div>
+        {% endif %}
+      </div>
+      <div class="card card--flush" id="project-commands">
+        <div class="card__header"><div class="card__title">Commands</div><div class="card__actions muted"><span class="mono">.claude/commands/</span></div></div>
+        {% if commands %}
+          <table class="table table--compact"><tbody>
+            {% for command in commands %}
+              <tr data-command><td class="nowrap"><a class="mono" href="{{ path('cockpit_project_document', {project: project.slug, path: command.path}) }}">{{ command.name }}</a></td><td>{% if command.description %}{{ command.description }}{% else %}<span class="muted">It has no description.</span>{% endif %}</td></tr>
+            {% endfor %}
+          </tbody></table>
+        {% else %}
+          <div class="card__body">{{ ui.empty('The project has sent no commands.') }}</div>
+        {% endif %}
+      </div>
+      <p class="field__help">Each is the project's own file, as it last sent it. The cockpit's own skills, for a person's agent, are another thing: <code class="nowrap">cockpit skills</code>.</p>
+    </section>
+  </div>
+{% endblock %}

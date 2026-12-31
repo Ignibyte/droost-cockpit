@@ -100,9 +100,9 @@ final class MembersTest extends CockpitTestCase {
   }
 
   /**
-   * An admin lets a person in and takes one out on the About page.
+   * An admin lets a person in and takes one out on the Settings page.
    */
-  public function testAdminLetsInAndTakesOutOnTheAboutPage(): void {
+  public function testAdminLetsInAndTakesOutOnTheSettingsPage(): void {
     $demo = Demo::fill($this->cockpit);
     $project = $demo['project'];
     $this->member('kit', 'Kit', 'harbour');
@@ -111,7 +111,7 @@ final class MembersTest extends CockpitTestCase {
 
     // Who is in it, who let each in and when; and the admins, who are in
     // every project without having been let in.
-    $crawler = $this->browser->request('GET', '/p/harbour');
+    $crawler = $this->browser->request('GET', '/p/harbour/settings');
     self::assertResponseIsSuccessful();
     self::assertSelectorTextContains('#members .card__title', 'Who is in it');
     self::assertSame(['Kit signs in as kit let in by operator'], self::members($crawler));
@@ -121,7 +121,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertSame(['rae'], $crawler->filter('#member-person option')->each(static fn (Crawler $option): string => (string) $option->attr('value')));
 
     $this->browser->submitForm('Let in', ['person' => 'rae']);
-    self::assertResponseRedirects('/p/harbour#members');
+    self::assertResponseRedirects('/p/harbour/settings#members');
     $crawler = $this->browser->followRedirect();
     self::assertSelectorTextContains('.flash--success', 'rae is in Harbour Lights now');
     self::assertSame(['Kit signs in as kit let in by operator', 'Rae signs in as rae let in by Chad'], self::members($crawler));
@@ -130,7 +130,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertSelectorTextContains('#members', 'Everyone who can sign in is in it');
 
     $this->browser->submit(self::takeOut($crawler, 'kit'));
-    self::assertResponseRedirects('/p/harbour#members');
+    self::assertResponseRedirects('/p/harbour/settings#members');
     $crawler = $this->browser->followRedirect();
     self::assertSelectorTextContains('.flash--success', 'kit is taken out of Harbour Lights');
     self::assertSame(['Rae signs in as rae let in by Chad'], self::members($crawler));
@@ -146,13 +146,13 @@ final class MembersTest extends CockpitTestCase {
     ];
     foreach ($refused as [$form, $person, $why]) {
       $before = $this->everything();
-      $this->browser->request('POST', '/p/harbour/members/' . $form, ['person' => $person, '_token' => $token]);
-      self::assertResponseRedirects('/p/harbour#members');
+      $this->browser->request('POST', '/p/harbour/settings/members/' . $form, ['person' => $person, '_token' => $token]);
+      self::assertResponseRedirects('/p/harbour/settings#members');
       $this->browser->followRedirect();
       self::assertSelectorTextContains('.flash--error', ucfirst($why));
       self::assertSame($before, $this->everything(), $form . ' ' . $person . ' changed nothing');
     }
-    $this->browser->request('POST', '/p/harbour/members/add', ['person' => 'kit', '_token' => 'forged']);
+    $this->browser->request('POST', '/p/harbour/settings/members/add', ['person' => 'kit', '_token' => 'forged']);
     self::assertResponseStatusCodeSame(403);
     self::assertSame(1, $this->rows('project_members', $project));
 
@@ -164,7 +164,7 @@ final class MembersTest extends CockpitTestCase {
       $people[$cells->eq(0)->filter('.mono')->text()] = trim($cells->eq(1)->text());
     }
     self::assertSame(['chad' => 'every project', 'kit' => 'none yet', 'rae' => 'harbour'], $people);
-    self::assertSame('/p/harbour#members', $crawler->filter('#people tbody tr')->eq(2)->filter('td')->eq(1)->filter('a')->attr('href'));
+    self::assertSame('/p/harbour/settings#members', $crawler->filter('#people tbody tr')->eq(2)->filter('td')->eq(1)->filter('a')->attr('href'));
   }
 
   /**
@@ -177,11 +177,11 @@ final class MembersTest extends CockpitTestCase {
     $this->person('kit', 'Kit');
     // A token an admin's page was given: it is not what refuses a member.
     $this->browser->loginUser($demo['person']);
-    $token = (string) $this->browser->request('GET', '/p/harbour')->filter('#members input[name=_token]')->first()->attr('value');
+    $token = (string) $this->browser->request('GET', '/p/harbour/settings')->filter('#members input[name=_token]')->first()->attr('value');
     self::assertNotSame('', $token);
 
     $this->browser->loginUser($rae);
-    $crawler = $this->browser->request('GET', '/p/harbour');
+    $crawler = $this->browser->request('GET', '/p/harbour/settings');
     self::assertResponseIsSuccessful();
     self::assertSame(['Rae signs in as rae let in by operator'], self::members($crawler));
     self::assertSame('An admin is in every project: Chad.', trim($crawler->filter('#members-admins')->text()));
@@ -192,7 +192,7 @@ final class MembersTest extends CockpitTestCase {
     foreach ([['add', 'kit'], ['remove', 'rae']] as [$form, $person]) {
       foreach ([$token, ''] as $sent) {
         $before = $this->everything();
-        $this->browser->request('POST', '/p/harbour/members/' . $form, ['person' => $person, '_token' => $sent]);
+        $this->browser->request('POST', '/p/harbour/settings/members/' . $form, ['person' => $person, '_token' => $sent]);
         self::assertResponseStatusCodeSame(403, $form . ' ' . $person);
         self::assertStringNotContainsString(self::EXPIRED, (string) $this->browser->getResponse()->getContent(), 'it is their not being an admin that refuses them');
         self::assertSame($before, $this->everything(), $form . ' ' . $person . ' changed nothing');
@@ -227,9 +227,9 @@ final class MembersTest extends CockpitTestCase {
     self::assertResponseStatusCodeSame(404);
 
     $this->browse('chad');
-    $this->browser->request('GET', '/p/harbour');
+    $this->browser->request('GET', '/p/harbour/settings');
     $this->browser->submitForm('Let in', ['person' => 'rae']);
-    self::assertResponseRedirects('/p/harbour#members');
+    self::assertResponseRedirects('/p/harbour/settings#members');
 
     // The browser Rae signed in with, and no signing in again.
     $this->browse('rae');
@@ -244,9 +244,9 @@ final class MembersTest extends CockpitTestCase {
     self::assertResponseStatusCodeSame(404);
 
     $this->browse('chad');
-    $this->browser->request('GET', '/p/quayside');
+    $this->browser->request('GET', '/p/quayside/settings');
     $this->browser->submitForm('Let in', ['person' => 'rae']);
-    self::assertResponseRedirects('/p/quayside#members');
+    self::assertResponseRedirects('/p/quayside/settings#members');
 
     // The second project is the one Rae looked at last.
     $this->browse('rae');
@@ -259,8 +259,8 @@ final class MembersTest extends CockpitTestCase {
     self::assertSame('3', trim($crawler->filter('.topbar .nav__count')->text()));
 
     $this->browse('chad');
-    $this->browser->submit(self::takeOut($this->browser->request('GET', '/p/quayside'), 'rae'));
-    self::assertResponseRedirects('/p/quayside#members');
+    $this->browser->submit(self::takeOut($this->browser->request('GET', '/p/quayside/settings'), 'rae'));
+    self::assertResponseRedirects('/p/quayside/settings#members');
 
     // Taken out, it is gone: from the bar it was in, from every list, and
     // its pages are not there.
@@ -282,8 +282,8 @@ final class MembersTest extends CockpitTestCase {
     self::assertResponseIsSuccessful();
 
     $this->browse('chad');
-    $this->browser->submit(self::takeOut($this->browser->request('GET', '/p/harbour'), 'rae'));
-    self::assertResponseRedirects('/p/harbour#members');
+    $this->browser->submit(self::takeOut($this->browser->request('GET', '/p/harbour/settings'), 'rae'));
+    self::assertResponseRedirects('/p/harbour/settings#members');
 
     $this->browse('rae');
     $this->browser->request('GET', '/');
@@ -339,6 +339,7 @@ final class MembersTest extends CockpitTestCase {
     $this->browser->followRedirect();
     $this->browser->submitForm('Release the queue');
     $this->browser->followRedirect();
+    $this->browser->request('GET', '/p/harbour/settings');
     $this->browser->submitForm('Save limits', ['at_once' => '2', 'day_budget_usd' => '40']);
     $limits = $this->cockpit->queue->limits($in());
     self::assertSame([FALSE, 2, 40.0, 'Rae'], self::pick($limits, 'held', 'at_once', 'day_budget_usd', 'changed_by'));
@@ -370,9 +371,9 @@ final class MembersTest extends CockpitTestCase {
     $author = 'SELECT author FROM knowledge WHERE title = ? AND project_id = ?';
     self::assertSame('Rae', $database->fetchOne($author, [$entry['title'], $project]));
 
-    $crawler = $this->browser->request('GET', '/p/harbour');
+    $crawler = $this->browser->request('GET', '/p/harbour/settings');
     $this->browser->submit($crawler->filter('#first-prompt form')->form(['first_prompt' => 'Build {ticket} the harbour way. {body}']));
-    self::assertResponseRedirects('/p/harbour#first-prompt');
+    self::assertResponseRedirects('/p/harbour/settings#first-prompt');
     self::assertSame(['Build {ticket} the harbour way. {body}', 'Rae'], [$in()->firstPrompt, $in()->firstPromptBy]);
 
     // A run's question, a session's request, and the session itself.
@@ -443,7 +444,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertCount(1, $crawler->filter('#panel-agents a[href="/agents/desk"]'));
     self::assertSame('3', trim($crawler->filter('.topbar .nav__count')->text()));
     self::assertCount(2, $this->browser->request('GET', '/projects')->filter('.page-body tbody tr'));
-    self::assertSame(['Every project', 'Harbour Lights', 'Quayside Kiosk'], $this->browser->request('GET', '/activity')->filter('#project option')->each(static fn (Crawler $option): string => $option->text()));
+    self::assertSame(['Every project', 'Harbour Lights', 'Quayside Kiosk'], $this->browser->request('GET', '/agents')->filter('#project option')->each(static fn (Crawler $option): string => $option->text()));
     self::assertSame(['desk', 'kiosk-agent', 'laptop-runner', 'site-agent'], $names($this->browser->request('GET', '/agents')));
     $session = '/sessions/' . $second['session'];
     foreach (['/agents/desk', '/p/harbour/queue', '/p/quayside/queue', $session, '/p/quayside/tickets/MOOR-1'] as $path) {
@@ -467,7 +468,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertStringContainsString('No seat named desk.', $theirs);
     self::assertStringContainsString('No seat named nobody.', (string) $this->browser->getResponse()->getContent());
     // Where the desk did something, its name is words and not a link.
-    foreach (['/p/harbour/tickets/TICKET-2', '/p/harbour/tickets/TICKET-2?tab=history', '/p/harbour/queue', '/activity'] as $path) {
+    foreach (['/p/harbour/tickets/TICKET-2', '/p/harbour/tickets/TICKET-2?tab=history', '/p/harbour/queue', '/agents'] as $path) {
       $crawler = $this->browser->request('GET', $path);
       self::assertResponseIsSuccessful($path);
       self::assertCount(0, $crawler->filter('a[href="/agents/desk"]'), $path);
@@ -486,11 +487,11 @@ final class MembersTest extends CockpitTestCase {
     $pat = $this->person('pat', 'Pat');
 
     $this->browser->loginUser($demo['person']);
-    $this->browser->request('GET', '/p/harbour');
+    $this->browser->request('GET', '/p/harbour/settings');
     $this->browser->submitForm('Let in', ['person' => 'rae']);
-    self::assertResponseRedirects('/p/harbour#members');
-    $this->browser->submit(self::takeOut($this->browser->request('GET', '/p/quayside'), 'kit'));
-    self::assertResponseRedirects('/p/quayside#members');
+    self::assertResponseRedirects('/p/harbour/settings#members');
+    $this->browser->submit(self::takeOut($this->browser->request('GET', '/p/quayside/settings'), 'kit'));
+    self::assertResponseRedirects('/p/quayside/settings#members');
 
     // Each is one entry: what, about whom, of which project, who did it
     // and whether that was a person signed in, and when.
@@ -505,7 +506,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertSame(4, $this->rows('person_log'));
 
     // An admin reads them all, the newest first.
-    $crawler = $this->browser->request('GET', '/activity?log=people');
+    $crawler = $this->browser->request('GET', '/agents?log=people');
     self::assertSame([
       'Chad (person) took kit out of Quayside Kiosk',
       'Chad (person) let rae into Harbour Lights',
@@ -516,21 +517,22 @@ final class MembersTest extends CockpitTestCase {
 
     // A member reads those of their project, and of no other.
     $this->browser->loginUser($rae);
-    self::assertSame(['Chad (person) let rae into Harbour Lights'], self::log($this->browser->request('GET', '/activity?log=people')));
+    self::assertSame(['Chad (person) let rae into Harbour Lights'], self::log($this->browser->request('GET', '/agents?log=people')));
     $this->browser->loginUser($sam);
     self::assertSame([
       'Chad (person) took kit out of Quayside Kiosk',
       'operator let sam into Quayside Kiosk',
       'operator let kit into Quayside Kiosk',
-    ], self::log($this->browser->request('GET', '/activity?log=people')));
+    ], self::log($this->browser->request('GET', '/agents?log=people')));
     // Kit, taken out, reads none of them, their own included; nor does
     // someone who was never in a project.
     foreach ([$kit, $pat] as $outside) {
       $this->browser->loginUser($outside);
-      $crawler = $this->browser->request('GET', '/activity?log=people');
+      $crawler = $this->browser->request('GET', '/agents?log=people');
       self::assertResponseIsSuccessful();
       self::assertSame([], self::log($crawler));
-      self::assertSelectorTextContains('.empty', 'nobody was let into a project or taken out of one');
+      // Shown no seat either, the page has two such notes: this is the log's.
+      self::assertSelectorTextContains('#activity .empty', 'nobody was let into a project or taken out of one');
     }
     // A password changed is of no project: it is read as before.
     $this->cockpit->people->set('kit', bin2hex(random_bytes(8)), new Operator());
@@ -538,7 +540,7 @@ final class MembersTest extends CockpitTestCase {
     self::assertSame([
       'operator set the password of kit at the command line',
       'Chad (person) let rae into Harbour Lights',
-    ], self::log($this->browser->request('GET', '/activity?log=people')));
+    ], self::log($this->browser->request('GET', '/agents?log=people')));
 
     // A change that is refused adds no entry.
     $harbour = $this->cockpit->projects->bySlug('harbour');
@@ -572,7 +574,7 @@ final class MembersTest extends CockpitTestCase {
     $crawler = $this->browser->request('GET', '/');
     self::assertResponseIsSuccessful();
     self::assertSelectorTextContains('.empty__title', 'You are in no project yet.');
-    self::assertSelectorTextContains('.empty__text', 'An admin lets you into one: on the project\'s About page, or on the host with cockpit member:add <project> pat.');
+    self::assertSelectorTextContains('.empty__text', 'An admin lets you into one: on the project\'s Settings page, or on the host with cockpit member:add <project> pat.');
     self::assertSelectorNotExists('.projectbar');
     self::assertCount(0, $crawler->filter('main a[href^="/p/"]'));
     self::assertCount(0, $crawler->filter('main a[href^="/agents/"]'));
@@ -594,7 +596,7 @@ final class MembersTest extends CockpitTestCase {
     $this->browser->loginUser($demo['person']);
     $this->browser->request('GET', '/projects');
     $this->browser->submitForm('Add it', ['slug' => 'pier', 'name' => 'Pier Shop']);
-    self::assertResponseRedirects('/p/pier');
+    self::assertResponseRedirects('/p/pier/settings');
     $this->browser->followRedirect();
     self::assertSelectorTextContains('#members', 'Nobody was let in yet.');
     $this->cockpit->projects->create('wharf', 'Wharf Cafe');
@@ -697,7 +699,7 @@ final class MembersTest extends CockpitTestCase {
   }
 
   /**
-   * Who the About page lists, each as one line without its "ago".
+   * Who the Settings page lists, each as one line without its "ago".
    *
    * @return list<string>
    *   "Name signs in as username [admin] let in by whom", in the page's order.
@@ -709,7 +711,7 @@ final class MembersTest extends CockpitTestCase {
   }
 
   /**
-   * The About page's form that takes one person out.
+   * The Settings page's form that takes one person out.
    */
   private static function takeOut(Crawler $page, string $username): Form {
     $forms = $page->filter('#members form[action$="/members/remove"]')->reduce(static fn (Crawler $form): bool => $form->filter('input[name=person]')->attr('value') === $username);
@@ -718,7 +720,7 @@ final class MembersTest extends CockpitTestCase {
   }
 
   /**
-   * The People log as the Activity page shows it, a line to an entry.
+   * The People log as the Agents page shows it, a line to an entry.
    *
    * @return list<string>
    *   Who did it and what, the newest first.

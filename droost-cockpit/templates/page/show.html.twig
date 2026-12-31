@@ -1,17 +1,29 @@
 {% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
 {% set earlier = shown != page.revision %}
 {% block title %}{{ title }}{% endblock %}
-{% block subtitle %}by {{ page.author }} {{ page.createdAt|ago }}{% if page.revision > 1 %} · rewritten by {{ page.updatedBy }} {{ page.updatedAt|ago }}, revision {{ page.revision }}{% endif %} · about {{ page.project ? page.project.name : 'every project' }}{% endblock %}
+{% block subtitle %}<span class="badge">{{ kinds[page.kind] ?? page.kind }}</span> by {{ page.author }} {{ page.createdAt|ago }}{% if page.revision > 1 %} · rewritten by {{ page.updatedBy }} {{ page.updatedAt|ago }}, revision {{ page.revision }}{% endif %} · about {{ page.project ? page.project.name : 'every project' }}{% endblock %}
 {% block crumbs %}<a href="{{ path('cockpit_pages') }}">Pages</a>{% if earlier %}<a href="{{ path('cockpit_page_show', {id: page.id}) }}">{{ page.id }}</a><span>revision {{ shown }}</span>{% else %}<span>{{ page.id }}</span>{% endif %}{% endblock %}
 {% block actions %}
+  <a class="btn" href="{{ path('cockpit_page_edit', {id: page.id}) }}">{{ icons.icon('edit') }} Edit</a>
   <a class="btn btn--ghost" href="{{ path('cockpit_pages') }}">All pages</a>
   <a class="btn btn--ghost btn--danger" href="{{ path('cockpit_page_remove', {id: page.id}) }}">Remove…</a>
 {% endblock %}
+{# The styles of every component of a page, the chart's among them, as one sheet. #}
+{% block head %}<link rel="stylesheet" href="{{ path('cockpit_page_components_css') }}?v={{ cockpit_component_styles() }}">{% endblock %}
 {# The content is drawn by the `page_content` filter: Markdown, any HTML in it shown
-   as text, and each chart drawn by the cockpit from its figures. #}
+   as text, and each component drawn by its own template for whoever is reading. #}
 {% block body %}
   <div class="stack" id="page">
     {% if earlier %}<div class="flash flash--notice" id="page-earlier">This is revision {{ shown }}, an earlier version: the page is at revision {{ page.revision }} now. <a href="{{ path('cockpit_page_show', {id: page.id}) }}">Read the current one</a>.</div>{% endif %}
+    {% if summary or source %}
+      <div class="card" id="page-about">
+        <div class="card__body stack">
+          {% if summary %}<p class="page__summary">{{ summary|nl2br }}</p>{% endif %}
+          {% if source %}<p class="page__source muted">Source: {{ source }}</p>{% endif %}
+        </div>
+      </div>
+    {% endif %}
     <div class="card"><div class="card__body prose page__content" id="page-content">{{ content|page_content }}</div></div>
     <section class="card card--flush" id="page-versions">
       <div class="card__header"><h2 class="card__title">Versions</h2></div>

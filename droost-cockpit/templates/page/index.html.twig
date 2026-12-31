@@ -1,17 +1,28 @@
 {% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
 {% import '_ui.html.twig' as ui %}
 {% block title %}Pages{% endblock %}
-{% block subtitle %}What a seat wrote for you to read: a report, a summary, a table of figures, a chart. Those of your projects and of every project, the newest first.{% endblock %}
-{% block crumbs %}<span>Pages</span>{% endblock %}
+{% block subtitle %}Long writing in Markdown: notes, research and reports that a seat wrote for you or you wrote, and you can edit. Those of your projects and of every project, the newest first.{% endblock %}
+{% block crumbs %}{% if kind %}<a href="{{ path('cockpit_pages') }}">Pages</a><span>{{ kinds[kind] }}</span>{% else %}<span>Pages</span>{% endif %}{% endblock %}
+{% block actions %}
+  <a class="btn btn--primary" href="{{ path('cockpit_page_new', kind ? {kind: kind} : {}) }}">{{ icons.icon('plus') }} New</a>
+{% endblock %}
+{% block tabs %}
+  <nav class="tabs" id="page-kinds" aria-label="Kinds of page">
+    <a class="tabs__tab{{ kind ? '' : ' is-active' }}" href="{{ path('cockpit_pages') }}"{{ kind ? '' : ' aria-current="page"' }}>All</a>
+    {% for key, name in kinds %}<a class="tabs__tab{{ kind == key ? ' is-active' }}" href="{{ path('cockpit_pages', {kind: key}) }}"{{ kind == key ? ' aria-current="page"' }}>{{ name }}</a>{% endfor %}
+  </nav>
+{% endblock %}
 {% block body %}
   <div class="card card--flush" id="pages">
     {% if pages %}
       <table class="table">
-        <thead><tr><th>Page</th><th>About</th><th>By</th><th class="table__num">Revision</th><th class="table__num">Written</th><th class="table__num">Rewritten</th></tr></thead>
+        <thead><tr><th>Page</th><th>Kind</th><th>About</th><th>By</th><th class="table__num">Revision</th><th class="table__num">Written</th><th class="table__num">Rewritten</th></tr></thead>
         <tbody>
         {% for page in pages %}
           <tr>
-            <td><a href="{{ path('cockpit_page_show', {id: page.id}) }}">{{ page.title }}</a></td>
+            <td><a href="{{ path('cockpit_page_show', {id: page.id}) }}">{{ page.title }}</a>{% if page.summary %}<div class="muted page__summary">{{ page.summary }}</div>{% endif %}</td>
+            <td><span class="badge">{{ kinds[page.kind] ?? page.kind }}</span></td>
             <td>{{ page.project ?? 'every project' }}</td>
             <td>{{ page.author }}</td>
             <td class="table__num">{{ page.revision }}</td>
@@ -22,7 +33,7 @@
         </tbody>
       </table>
     {% else %}
-      <div class="card__body">{{ ui.empty('No page yet.', 'A seat writes one with page_write when you ask to see something: a report, a summary, a table of figures, a chart.') }}</div>
+      <div class="card__body">{{ ui.empty(kind ? 'No page of this kind yet.' : 'No page yet.', 'A seat writes one with page_write: a note on where a piece of work stands, what it found when it looked into something, a report with its figures and a chart. Or write one yourself.') }}</div>
     {% endif %}
   </div>
 {% endblock %}

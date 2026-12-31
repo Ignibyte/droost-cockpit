@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Web;
 
 use Droost\Cockpit\Domain\Pages;
-use Droost\Cockpit\Domain\Research;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Project;
@@ -23,7 +22,6 @@ final class CoreNav implements NavProviderInterface {
     private readonly Sessions $sessions,
     private readonly Security $security,
     private readonly Workbench $workbench,
-    private readonly Research $research,
     private readonly Pages $pages,
   ) {}
 
@@ -37,15 +35,9 @@ final class CoreNav implements NavProviderInterface {
     yield new NavItem('Dashboard', 'cockpit_dashboard', [], 'dashboard', '', 0);
     yield new NavItem('Questions', 'cockpit_questions', [], 'questions', '', 10, $open > 0 ? $open : NULL, 'cockpit_question');
     yield new NavItem('Agents', 'cockpit_agents', [], 'agents', '', 20, NULL, 'cockpit_agent');
-    yield new NavItem('Activity', 'cockpit_activity', [], 'activity', '', 30);
-    yield new NavItem('Scratchpad', 'cockpit_scratchpad', [], 'scratchpad', '', 40, NULL, 'cockpit_scratchpad');
-    if ($this->research->on()) {
-      // Turned off, Research has no page, so nobody is shown the link.
-      yield new NavItem('Research', 'cockpit_research', [], 'research', '', 45, NULL, 'cockpit_research');
-    }
     if ($this->pages->on()) {
       // Turned off, Pages have no address, so nobody is shown the link.
-      yield new NavItem('Pages', 'cockpit_pages', [], 'pages', '', 47, NULL, 'cockpit_page');
+      yield new NavItem('Pages', 'cockpit_pages', [], 'pages', '', 40, NULL, 'cockpit_page');
     }
     yield new NavItem('To-do', 'cockpit_todos', [], 'todo', '', 50, NULL, 'cockpit_todo');
     yield new NavItem('Vault', 'cockpit_vault', [], 'vault', '', 60, NULL, 'cockpit_vault');
@@ -56,7 +48,9 @@ final class CoreNav implements NavProviderInterface {
       yield new NavItem('Runs', 'cockpit_runs', $in, 'runs', $project->name, 10, NULL, 'cockpit_run');
       yield new NavItem('Specs', 'cockpit_specs', $in, 'specs', $project->name, 20, NULL, 'cockpit_spec');
       yield new NavItem('Knowledge', 'cockpit_knowledge', $in, 'knowledge', $project->name, 30, NULL, 'cockpit_knowledge');
-      yield new NavItem('About', 'cockpit_project', $in, 'settings', $project->name, 40, NULL, 'cockpit_project_');
+      // Where About was. `/p/<project>` leads there.
+      yield new NavItem('Skills', 'cockpit_skills', $in, 'skills', $project->name, 40, NULL, 'cockpit_skills');
+      yield new NavItem('Settings', 'cockpit_settings', $in, 'gear', $project->name, 50, NULL, 'cockpit_settings');
     }
     yield new NavItem('Projects', 'cockpit_projects', [], 'projects', 'Cockpit', 0);
     if ($this->security->isGranted('ROLE_ADMIN')) {

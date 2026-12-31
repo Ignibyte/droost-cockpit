@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Domain\Knowledge;
+use Droost\Cockpit\Entity\Document;
 use Droost\Cockpit\Extension\Does;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,7 +26,7 @@ final class KnowledgeController extends WebController {
     $in = $this->project($project);
     $query = trim((string) $request->query->get('q'));
     $kind = (string) $request->query->get('kind');
-    $kind = in_array($kind, array_merge(Knowledge::KINDS, ['document', 'spec']), TRUE) ? $kind : '';
+    $kind = in_array($kind, array_merge(Knowledge::KINDS, ['document', 'wiki', 'spec']), TRUE) ? $kind : '';
     return $this->render('knowledge/index.html.twig', [
       'project' => $in,
       'q' => $query,
@@ -33,7 +34,11 @@ final class KnowledgeController extends WebController {
       'kinds' => Knowledge::KINDS,
       'found' => $query === '' ? NULL : $this->cockpit->knowledge->search($query, $in->id, $kind === '' ? NULL : $kind, 50),
       'entries' => $query !== '' ? [] : $this->cockpit->knowledge->entries($in->id, in_array($kind, Knowledge::KINDS, TRUE) ? $kind : NULL),
-      'documents' => $this->cockpit->knowledge->documentEntities($in->id),
+      'wiki' => $this->cockpit->knowledge->wikiPages($in->id),
+      'documents' => array_values(array_filter(
+        $this->cockpit->knowledge->documentEntities($in->id),
+        static fn (Document $document): bool => !Knowledge::isWiki($document->path),
+      )),
     ]);
   }
 
@@ -94,12 +99,18 @@ final class KnowledgeController extends WebController {
 
   /**
    * One of the project's own documents, as it last sent it.
+   *
+   * A wiki page is drawn by its title and without the block at its head.
    */
   #[Route('/documents/{path}', name: 'cockpit_project_document', methods: ['GET'], requirements: ['path' => '.+'])]
   public function document(string $project, string $path): Response {
     $in = $this->project($project);
     $document = $this->found(fn () => $this->cockpit->knowledge->document($in->id, $path));
-    return $this->render('knowledge/document.html.twig', ['project' => $in, 'document' => $document]);
+    return $this->render('knowledge/document.html.twig', [
+      'project' => $in,
+      'document' => $document,
+      'page' => Knowledge::isWiki($document['path']) ? Knowledge::page($document['path'], $document['body']) : NULL,
+    ]);
   }
 
 }

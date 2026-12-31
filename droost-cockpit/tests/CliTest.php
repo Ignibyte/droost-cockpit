@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Cli\CommandLine;
+use Droost\Cockpit\CockpitError;
+use Droost\Cockpit\Domain\DocumentEdits;
 use Droost\Cockpit\Domain\OAuthError;
 use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\User;
 use Droost\Cockpit\Extension\ReadinessFinding;
+use Droost\Cockpit\Tests\Support\ClaudeProject;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -227,10 +232,10 @@ final class CliTest extends CockpitTestCase {
 
     self::assertSame(0, $first['exit'], $first['err']);
     self::assertStringContainsString('Project my-site added.', $first['out']);
-    self::assertStringContainsString('my-site: 3 document(s), 3 changed, 0 removed.', $first['out']);
+    self::assertStringContainsString('my-site: 5 document(s), 5 changed, 0 removed.', $first['out']);
     self::assertSame('my-site-agent', $this->cockpit->seats->authenticate($token)?->name);
     self::assertSame('0600', substr(sprintf('%o', fileperms($env)), -4));
-    self::assertSame("my-site: 3 document(s), 0 changed, 0 removed.\n", $second['out']);
+    self::assertSame("my-site: 5 document(s), 0 changed, 0 removed.\n", $second['out']);
     self::assertSame('DROOST_COCKPIT_TOKEN=' . $token . "\n", file_get_contents($env), 'the token is not rotated');
     self::assertNotNull($this->cockpit->seats->byName('desk'));
 
@@ -405,6 +410,53 @@ final class CliTest extends CockpitTestCase {
   }
 
   /**
+   * An extension for projects is turned on and off for a project, and listed.
+   */
+  public function testExtensionIsTurnedOnAndOffForProject(): void {
+    $this->project('site');
+    $this->project('shop');
+    $database = $this->cockpit->unit->em->getConnection();
+    $rows = 'SELECT e.name, p.slug, e.is_on, e.changed_by FROM project_extensions e JOIN projects p ON p.id = e.project_id ORDER BY e.id';
+    $twins = 'Droost\Cockpit\Tests\Extension\TwinA\Twin and Droost\Cockpit\Tests\Extension\TwinB\Twin give the name twin: each needs a name of its own, and until then neither is on for any project.';
+
+    // Off for every project until it is turned on.
+    $list = $this->cockpit(['extension:list']);
+    self::assertSame([0, ''], [$list['exit'], $list['err']]);
+    self::assertMatchesRegularExpression('/\Aregional\s+Regional offices\s+on for no project\n' . preg_quote($twins, '/') . '\n\z/', $list['out']);
+
+    $on = $this->cockpit(['extension:on', 'regional', 'site']);
+    self::assertSame([0, "Regional offices is on for the project site.\n", ''], [$on['exit'], $on['out'], $on['err']]);
+    self::assertSame([['regional', 'site', 1, 'operator']], $database->fetchAllNumeric($rows));
+    $again = $this->cockpit(['extension:on', 'regional', 'site']);
+    self::assertSame([0, "Regional offices was on for the project site already.\n"], [$again['exit'], $again['out']]);
+    $this->cockpit(['extension:on', 'regional', 'shop']);
+    self::assertMatchesRegularExpression('/^regional\s+Regional offices\s+on for shop, site$/m', $this->cockpit(['extension:list'])['out']);
+
+    // Each refusal is one line on stderr, with exit 1 and nothing changed.
+    $refused = [
+      'extension:on calendar site' => 'No extension calendar is for projects. Those that are: regional.',
+      'extension:off calendar site' => 'No extension calendar is for projects. Those that are: regional.',
+      'extension:on regional nowhere' => 'No project nowhere.',
+      'extension:off regional nowhere' => 'No project nowhere.',
+      'extension:on twin site' => $twins,
+    ];
+    foreach ($refused as $typed => $why) {
+      $before = $this->everything();
+      $answer = $this->cockpit(explode(' ', $typed));
+      self::assertSame([1, '', $why . "\n"], [$answer['exit'], $answer['out'], $answer['err']], 'cockpit ' . $typed);
+      self::assertSame($before, $this->everything(), 'cockpit ' . $typed . ' changed nothing');
+    }
+
+    $off = $this->cockpit(['extension:off', 'regional', 'site']);
+    self::assertSame("Regional offices is off for the project site.\n", $off['out']);
+    self::assertSame([0, ''], [$off['exit'], $off['err']]);
+    $again = $this->cockpit(['extension:off', 'regional', 'site']);
+    self::assertSame("Regional offices was off for the project site already.\n", $again['out']);
+    self::assertSame([['regional', 'site', 0, 'operator'], ['regional', 'shop', 1, 'operator']], $database->fetchAllNumeric($rows));
+    self::assertMatchesRegularExpression('/^regional\s+Regional offices\s+on for shop$/m', $this->cockpit(['extension:list'])['out']);
+  }
+
+  /**
    * A person who is added is told to be in no project, unless an admin.
    */
   public function testPersonAddedIsInNoProjectAndIsToldHowToBe(): void {
@@ -446,7 +498,210 @@ final class CliTest extends CockpitTestCase {
     self::assertArrayNotHasKey('something_new', $facts, 'only the facts the cockpit knows are kept');
     self::assertSame([0, "/bin/false brief answered no facts.\n"], [$silent['exit'], $silent['err']]);
     self::assertSame([0, 'could not run ' . $fixtures . "/no-droost brief.\n"], [$missing['exit'], $missing['err']]);
-    self::assertStringContainsString('demo: 3 document(s)', $missing['out'], 'the documents are kept either way');
+    self::assertStringContainsString('demo: 5 document(s)', $missing['out'], 'the documents are kept either way');
+  }
+
+  /**
+   * The command reads a project's wiki, and reading it again keeps it true.
+   *
+   * The folder holds a page in each of the two wiki folders, a file of the
+   * wiki that is no Markdown, and AGENTS.md. It is read three times: as it
+   * is, again with nothing changed, and with one page changed and one gone.
+   */
+  public function testProjectSyncReadsTheWikiAndReadsItAgain(): void {
+    $project = $this->project();
+    $this->browser->loginUser($this->member('rae', 'Rae'));
+    $dir = $this->folder();
+    new Filesystem()->mirror(__DIR__ . '/fixtures/project', $dir);
+    $knowledge = $this->cockpit->knowledge;
+    // What each card of the Knowledge page lists: its links' words.
+    $cards = function (): array {
+      $crawler = $this->browser->request('GET', '/p/demo/knowledge');
+      self::assertResponseIsSuccessful();
+      $cards = [];
+      foreach ($crawler->filter('.page-body .card') as $card) {
+        $card = new Crawler($card);
+        $cards[trim($card->filter('.card__title')->text())] = [
+          $card->filter('tbody a')->each(static fn (Crawler $link): string => trim($link->text())),
+          $card->filter('tbody td.table__num')->each(static fn (Crawler $cell): string => trim($cell->text())),
+        ];
+      }
+      return $cards;
+    };
+    // Every document is made to say it was read long ago.
+    $age = function (): void {
+      $this->cockpit->unit->em->getConnection()->executeStatement("UPDATE documents SET synced_at = '2026-01-05 08:00:00'");
+      $this->cockpit->unit->em->clear();
+    };
+
+    $first = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame([0, "demo: 5 document(s), 5 changed, 0 removed.\n"], [$first['exit'], $first['out']], $first['err']);
+    $listed = $cards();
+    self::assertSame(['News listing', 'The site'], $listed['Wiki'][0], 'the page under docs/wiki by its block\'s title, the one under droost/wiki by its heading');
+    self::assertSame(['read just now', 'read just now'], $listed['Wiki'][1]);
+    self::assertSame(['AGENTS.md', 'droost/droost.yml', 'droost/wiki/map.yml'], $listed['The project\'s documents'][0], 'no wiki page is among the documents, and the wiki\'s file that is no Markdown is');
+
+    // Read again with nothing changed: nothing counts as changed, and each
+    // page says the time of this reading.
+    $age();
+    self::assertStringNotContainsString('just now', $cards()['Wiki'][1][0]);
+    $second = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 5 document(s), 0 changed, 0 removed.\n", $second['out']);
+    self::assertSame(['read just now', 'read just now'], $cards()['Wiki'][1]);
+    $this->browser->request('GET', '/p/demo/documents/docs/wiki/modules/news.md');
+    self::assertSelectorTextContains('.page-subtitle', 'read just now');
+    foreach ($knowledge->search('lighthouse', $project, 'wiki') as $hit) {
+      self::assertGreaterThan('2026-12-01', $hit['synced_at']);
+    }
+    self::assertGreaterThan('2026-12-01', $knowledge->document($project, 'droost/wiki/site.md')['synced_at']);
+
+    // One page's text changes and the other page is gone.
+    $age();
+    file_put_contents($dir . '/docs/wiki/modules/news.md', "---\ntitle: News listing\n---\nNews is a view, twenty to a page, newest first by its beacon date.\n");
+    unlink($dir . '/droost/wiki/site.md');
+    $third = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 4 document(s), 1 changed, 1 removed.\n", $third['out']);
+    $listed = $cards();
+    self::assertSame([['News listing'], ['read just now']], $listed['Wiki']);
+    $this->browser->request('GET', '/p/demo/documents/docs/wiki/modules/news.md');
+    $page = (string) $this->browser->getResponse()->getContent();
+    self::assertStringContainsString('twenty to a page', $page);
+    self::assertStringNotContainsString('twelve to a page', $page);
+    $body = $knowledge->document($project, 'docs/wiki/modules/news.md')['body'];
+    self::assertStringContainsString('beacon date', $body);
+    self::assertStringNotContainsString('lighthouse', $body);
+    self::assertSame(['docs/wiki/modules/news.md'], array_column($knowledge->search('beacon', $project), 'path'));
+    self::assertSame([], $knowledge->search('twelve', $project), 'the old text is not found');
+    $crawler = $this->browser->request('GET', '/p/demo/knowledge?q=beacon');
+    self::assertSame(['News listing'], $crawler->filter('.page-body tbody a')->each(static fn (Crawler $link): string => trim($link->text())));
+    $crawler = $this->browser->request('GET', '/p/demo/knowledge?q=twelve');
+    self::assertCount(0, $crawler->filter('.page-body tbody a'));
+
+    // The page that is gone: not found by a word only it had, and not there.
+    self::assertSame([], $knowledge->search('zebra', $project));
+    $crawler = $this->browser->request('GET', '/p/demo/knowledge?q=zebra');
+    self::assertCount(0, $crawler->filter('.page-body tbody a'));
+    $this->browser->request('GET', '/p/demo/documents/droost/wiki/site.md');
+    self::assertResponseStatusCodeSame(404);
+    try {
+      $knowledge->document($project, 'droost/wiki/site.md');
+      self::fail('a page that is gone was read');
+    }
+    catch (CockpitError $e) {
+      self::assertSame('the project has sent no document droost/wiki/site.md.', $e->getMessage());
+    }
+  }
+
+  /**
+   * A sync keeps the project's hooks, skills and commands, and no more (AC-3).
+   */
+  public function testSyncKeepsTheProjectsClaudeFiles(): void {
+    $project = $this->project();
+    $dir = $this->folder();
+    ClaudeProject::make($dir, $this->folder());
+    $paths = fn (): array => array_column($this->cockpit->knowledge->documents($project), 'path');
+
+    $synced = $this->cockpit(['project:sync', 'demo', $dir]);
+
+    self::assertSame(
+      [0, "demo: 8 document(s), 8 changed, 0 removed.\n", ''],
+      [$synced['exit'], $synced['out'], $synced['err']],
+    );
+    self::assertSame(ClaudeProject::KEPT, $paths());
+    foreach (ClaudeProject::files() as $path => $text) {
+      self::assertSame($text, $this->cockpit->knowledge->document($project, $path)['body'], $path);
+    }
+    // Not a person's own settings, not another file under .claude, and
+    // nothing reached through a link.
+    $kept = implode("\n", $paths());
+    foreach (['settings.local.json', 'notes', 'loose', 'agents', 'linked', 'out/', 'far.md'] as $left) {
+      self::assertStringNotContainsString($left, $kept, $left . ' is not kept');
+    }
+    self::assertSame([], $this->cockpit->knowledge->search('outside', $project, 'document'));
+    self::assertSame([], $this->cockpit->knowledge->search('a-persons-own', $project, 'document'));
+
+    // The settings, a skill or a folder of commands that is itself a link
+    // is not kept either; what is gone from the project is gone here.
+    $files = new Filesystem();
+    $files->remove([$dir . '/.claude/settings.json', $dir . '/.claude/skills/plain', $dir . '/.claude/commands/git']);
+    $files->symlink($dir . '/.claude/settings.local.json', $dir . '/.claude/settings.json');
+    $again = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 5 document(s), 0 changed, 3 removed.\n", $again['out']);
+    self::assertSame([
+      '.claude/commands/review.md',
+      '.claude/skills/deploy/SKILL.md',
+      '.claude/skills/empty/SKILL.md',
+      'AGENTS.md',
+      'CLAUDE.md',
+    ], $paths());
+
+    // A `.claude` that is a link is not gone into at all.
+    $files->rename($dir . '/.claude', $dir . '/claude-elsewhere');
+    $files->symlink($dir . '/claude-elsewhere', $dir . '/.claude');
+    $linked = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 2 document(s), 0 changed, 3 removed.\n", $linked['out']);
+    self::assertSame(['AGENTS.md', 'CLAUDE.md'], $paths());
+  }
+
+  /**
+   * The command `project:edited` prints the waiting edit's bytes (AC-8).
+   */
+  public function testEditedPrintsTheWaitingEditsBytes(): void {
+    $project = $this->project();
+    $this->cockpit->knowledge->putDocument($project, 'AGENTS.md', "# Demo\n");
+    $this->cockpit->knowledge->putDocument($project, 'CLAUDE.md', "@AGENTS.md\n");
+    $edits = self::service(DocumentEdits::class);
+    // No line end at its end, a tab, and letters outside ASCII.
+    $edited = "# Démo\n\n\tBuild with care — always.\n<info>not a tag</info>\nno line end";
+
+    $none = $this->cockpit(['project:edited', 'demo', 'AGENTS.md']);
+    self::assertSame([1, '', "no edit of AGENTS.md waits in demo.\n"], [$none['exit'], $none['out'], $none['err']]);
+
+    $edits->save($this->cockpit->projects->bySlug('demo'), 'AGENTS.md', $edited, new Operator());
+    $printed = $this->cockpit(['project:edited', 'demo', 'AGENTS.md']);
+    $quiet = $this->cockpit(['project:edited', 'demo', 'AGENTS.md', '--quiet']);
+
+    self::assertSame([0, $edited, ''], [$printed['exit'], $printed['out'], $printed['err']], 'byte for byte, and nothing else');
+    self::assertSame($edited, $quiet['out'], '--quiet does not empty the file');
+    // The page's link answers the same bytes.
+    $this->browser->loginUser($this->member());
+    $this->browser->request('GET', '/p/demo/skills/edited/AGENTS.md');
+    self::assertSame($printed['out'], $this->browser->getResponse()->getContent());
+
+    // As a person runs it: the script itself, and a shell that writes what
+    // it prints into the file. The file is the edit, byte for byte; with no
+    // edit waiting the shell is told so by the exit code.
+    $root = dirname(__DIR__);
+    $dir = $this->folder();
+    $environment = [
+      'APP_ENV' => 'test',
+      'DATABASE_URL' => is_string($_SERVER['DATABASE_URL'] ?? NULL) ? $_SERVER['DATABASE_URL'] : FALSE,
+      'SYMFONY_DOTENV_VARS' => FALSE,
+      'PHP' => PHP_BINARY,
+      'COCKPIT' => $root . '/bin/cockpit',
+    ];
+    $typed = '"$PHP" "$COCKPIT" project:edited demo %1$s > %1$s';
+    $shell = Process::fromShellCommandline(sprintf($typed, 'AGENTS.md'), $dir, $environment, NULL, 60);
+    $shell->run();
+    self::assertSame([0, ''], [$shell->getExitCode(), $shell->getErrorOutput()]);
+    self::assertSame($edited, file_get_contents($dir . '/AGENTS.md'));
+    $shell = Process::fromShellCommandline(sprintf($typed, 'CLAUDE.md'), $dir, $environment, NULL, 60);
+    $shell->run();
+    self::assertSame([1, "no edit of CLAUDE.md waits in demo.\n"], [$shell->getExitCode(), $shell->getErrorOutput()]);
+    self::assertSame('', file_get_contents($dir . '/CLAUDE.md'));
+
+    // No edit of the other file; no other file; no such project.
+    $other = $this->cockpit(['project:edited', 'demo', 'CLAUDE.md']);
+    $readme = $this->cockpit(['project:edited', 'demo', 'README.md']);
+    $nowhere = $this->cockpit(['project:edited', 'nowhere', 'AGENTS.md']);
+    self::assertSame([1, '', "no edit of CLAUDE.md waits in demo.\n"], [$other['exit'], $other['out'], $other['err']]);
+    $root = "an edit is of AGENTS.md or CLAUDE.md at the project's root, not of README.md.\n";
+    self::assertSame([1, '', $root], [$readme['exit'], $readme['out'], $readme['err']]);
+    self::assertSame([1, '', "no project nowhere.\n"], [$nowhere['exit'], $nowhere['out'], $nowhere['err']]);
+
+    // Once it is withdrawn, or in the project, none waits.
+    $edits->withdraw($this->cockpit->projects->bySlug('demo'), 'AGENTS.md', new Operator());
+    self::assertSame([1, ''], self::pick($this->cockpit(['project:edited', 'demo', 'AGENTS.md']), 'exit', 'out'));
   }
 
   /**
@@ -687,6 +942,171 @@ final class CliTest extends CockpitTestCase {
     $since = $this->cockpit(['ticket:diff', 'demo', 'TICKET-1', '--dir=' . $dir, '--base=' . $head]);
     self::assertStringContainsString('against ' . $head . '.', $since['out']);
     self::assertSame($head, $this->cockpit->tickets->diff($this->cockpit->tickets->entity($project, 'TICKET-1'))?->base);
+  }
+
+  /**
+   * A folder shaped as droost's: its open run and the ones that are over.
+   *
+   * TICKET-1 was run twice and both runs are over, the older one under the
+   * name that sorts last; TICKET-2's first run is over and left no spec, and
+   * its second is open; one run is of a ticket the project lacks and one
+   * names no ticket. The words are the test's own.
+   *
+   * @return string
+   *   The project's directory.
+   */
+  private function droostFolder(): string {
+    $dir = $this->folder();
+    $state = $dir . '/droost/droost-workflow';
+    mkdir($state . '/history', 0700, TRUE);
+    $record = static fn (string $run, ?string $ticket, string $began, ?string $spec): string => (string) json_encode([
+      'v' => 1,
+      'run_id' => $run,
+      'work_item' => [
+        'id' => $ticket,
+        'source' => 'declared',
+        'number' => NULL,
+        'title' => NULL,
+        'status' => NULL,
+        'type' => NULL,
+        'path' => NULL,
+      ],
+      'spec_path' => $spec,
+      'started_at' => $began,
+      'current_phase' => 'plan',
+    ]);
+    $over = static function (string $run, ?string $ticket, string $began, ?string $text) use ($state, $record): void {
+      file_put_contents($state . '/history/' . $run . '.json', $record($run, $ticket, $began, $ticket === NULL ? NULL : 'droost/droost-workflow/spec-' . $ticket . '.md'));
+      file_put_contents($state . '/history/' . $run . '.tool-calls.jsonl', "{}\n");
+      if ($text !== NULL) {
+        file_put_contents($state . '/history/' . $run . '.spec.md', $text);
+      }
+    };
+    $over('run-ffffffffffff', 'TICKET-1', '2026-12-01T09:00:00-06:00', "# The footer\n\nWho built the site.\n");
+    $over('run-000000000000', 'TICKET-1', '2026-12-02T09:00:00-06:00', "# The footer\n\nWho built the site, and the year.\n");
+    $over('run-cccccccccccc', 'XYZ-9', '2026-12-03T09:00:00-06:00', "# Another project's\n");
+    $over('run-dddddddddddd', NULL, '2026-12-04T09:00:00-06:00', "# Of no ticket\n");
+    $over('run-eeeeeeeeeeee', 'TICKET-2', '2026-12-05T09:00:00-06:00', NULL);
+    file_put_contents($state . '/run.json', $record('run-111111111111', 'TICKET-2', '2026-12-06T09:00:00-06:00', 'droost/droost-workflow/spec-TICKET-2.md'));
+    file_put_contents($state . '/spec-TICKET-2.md', "Words before a heading.\n\n## The header\n");
+    return $dir;
+  }
+
+  /**
+   * Every file under a folder, with its bytes and when it last changed.
+   *
+   * @return array<string, string>
+   *   Each file's hash and time, by its path.
+   */
+  private static function listing(string $dir): array {
+    $found = [];
+    $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+    foreach ($files as $file) {
+      self::assertInstanceOf(\SplFileInfo::class, $file);
+      $found[$file->getPathname()] = ($file->isFile() ? hash_file('sha256', $file->getPathname()) : 'folder') . ' ' . $file->getMTime();
+    }
+    ksort($found);
+    return $found;
+  }
+
+  /**
+   * The specs of a checkout's droost runs are kept, the oldest run first.
+   */
+  public function testSpecsOfDroostRunsAreRead(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'Footer', 'feature');
+    $this->cockpit->tickets->create($project, 'Header', 'feature');
+    $dir = $this->droostFolder();
+    $before = self::listing($dir);
+    $skipped = "run-cccccccccccc: the project demo holds no ticket XYZ-9; skipped.\n";
+    $beside = '; 1 run(s) of a ticket the project does not hold; 2 run(s) that name no ticket or have no spec file.' . "\n";
+
+    $read = $this->cockpit(['spec:read', 'demo', $dir]);
+
+    self::assertSame(0, $read['exit'], $read['err']);
+    self::assertSame(
+      "TICKET-1: kept as the spec ticket-1, revision 1 (run-ffffffffffff).\n"
+      . "TICKET-1: kept as the spec ticket-1, revision 2 (run-000000000000).\n"
+      . $skipped
+      . "TICKET-2: kept as the spec ticket-2, revision 1 (run-111111111111).\n"
+      . 'demo: 3 spec revision(s) kept, 0 as they were' . $beside,
+      $read['out'],
+    );
+    $one = $this->cockpit->specs->get($project, 'ticket-1');
+    self::assertSame(['The footer', 'draft', 2], [$one['title'], $one['status'], $one['revision']]);
+    self::assertSame("# The footer\n\nWho built the site, and the year.\n", $one['body']);
+    self::assertSame("# The footer\n\nWho built the site.\n", $this->cockpit->specs->get($project, 'ticket-1', 1)['body'], 'the older run\'s spec is the first revision');
+    self::assertSame(['operator', 'operator'], array_column((array) $one['revisions'], 'author'));
+    self::assertSame(
+      ['from the droost run run-000000000000', 'from the droost run run-ffffffffffff'],
+      array_column((array) $one['revisions'], 'note'),
+    );
+    $two = $this->cockpit->specs->get($project, 'ticket-2');
+    self::assertSame(['The header', 1], [$two['title'], $two['revision']]);
+    self::assertSame("Words before a heading.\n\n## The header\n", $two['body'], 'the open run\'s spec, and not the run before it that left none');
+    self::assertSame(['ticket-1', 'ticket-2'], array_column(array_reverse($this->cockpit->specs->list($project, TRUE)), 'spec'), 'nothing is kept for a ticket the project lacks, or for no ticket');
+
+    // A second time over the same folder: no revision, and it says so.
+    $again = $this->cockpit(['spec:read', 'demo', $dir]);
+    self::assertSame(0, $again['exit'], $again['err']);
+    self::assertSame($skipped . 'demo: 3 run(s) with a spec, nothing changed' . $beside, $again['out']);
+    self::assertSame(3, $this->rows('spec_revisions'));
+
+    self::assertSame($before, self::listing($dir), 'every file under the folder is as it was');
+
+    // A spec a supervisor sent since is the latest; read again, the older
+    // runs' specs stay where they are and the latest run's ends the spec.
+    $this->cockpit->specs->keep($project, 'TICKET-1', "# The footer\n\nChanged in a session.\n", '', 'run-999999999999', $this->agent($project));
+    $after = $this->cockpit(['spec:read', 'demo', $dir]);
+    self::assertStringContainsString("TICKET-1: kept as the spec ticket-1, revision 4 (run-000000000000).\n", $after['out']);
+    self::assertStringContainsString('demo: 1 spec revision(s) kept, 2 as they were', $after['out']);
+  }
+
+  /**
+   * The command `spec:read` refuses what it cannot read, and a path out.
+   */
+  public function testSpecReadNeedsProjectAndDroostFolder(): void {
+    $project = $this->project();
+    $this->cockpit->tickets->create($project, 'Footer', 'feature');
+    $dir = $this->droostFolder();
+    $plain = $this->folder();
+    file_put_contents($plain . '/notes.txt', "one\n");
+
+    $noProject = $this->cockpit(['spec:read', 'nowhere', $dir]);
+    $noFolder = $this->cockpit(['spec:read', 'demo', $plain]);
+    $noDir = $this->cockpit(['spec:read', 'demo', $plain . '/gone']);
+
+    self::assertSame([1, ''], [$noProject['exit'], $noProject['out']]);
+    self::assertStringContainsString('nowhere', $noProject['err']);
+    $looked = " has no droost folder: looked for droost/droost-workflow and .droost-workflow.\n";
+    self::assertSame([1, ''], [$noFolder['exit'], $noFolder['out']]);
+    self::assertSame($plain . $looked, $noFolder['err']);
+    self::assertSame(1, $noDir['exit']);
+    self::assertSame($plain . '/gone' . $looked, $noDir['err']);
+    self::assertSame(0, $this->rows('specs'));
+
+    // The folder as droost named it before, whose run names a spec outside
+    // the project, then a link to one, then a file of its own.
+    $outside = $this->folder();
+    file_put_contents($outside . '/secret.md', "# Not the project's\n");
+    mkdir($plain . '/.droost-workflow');
+    $run = static fn (string $spec): string => (string) json_encode([
+      'run_id' => 'run-222222222222',
+      'work_item' => ['id' => 'TICKET-1'],
+      'spec_path' => $spec,
+    ]);
+    $none = "demo: 0 run(s) with a spec, nothing changed; 1 run(s) that name no ticket or have no spec file.\n";
+    foreach (['../' . basename($outside) . '/secret.md', $outside . '/secret.md', '.droost-workflow/link.md'] as $path) {
+      file_put_contents($plain . '/.droost-workflow/run.json', $run($path));
+      @symlink($outside . '/secret.md', $plain . '/.droost-workflow/link.md');
+      $read = $this->cockpit(['spec:read', 'demo', $plain]);
+      self::assertSame([0, $none], [$read['exit'], $read['out']], $path);
+    }
+    self::assertSame(0, $this->rows('specs'));
+    file_put_contents($plain . '/.droost-workflow/spec.md', "# Its own\n");
+    file_put_contents($plain . '/.droost-workflow/run.json', $run($plain . '/.droost-workflow/spec.md'));
+    $read = $this->cockpit(['spec:read', 'demo', $plain]);
+    self::assertSame("TICKET-1: kept as the spec ticket-1, revision 1 (run-222222222222).\ndemo: 1 spec revision(s) kept, 0 as they were.\n", $read['out'], $read['err']);
   }
 
   /**

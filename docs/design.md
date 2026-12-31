@@ -67,7 +67,7 @@ data model that droost already speaks to.
 | A person is an actor beside a seat | `Domain\ActorInterface`: a `Seat`, a `User`, or the `Operator` at the command line |
 | Agent health | `Domain\Health` and its checks; a seat's heartbeat |
 | A ticket's diff | `TicketDiff`, sent by the project |
-| Extension points | events, and five interfaces (`docs/extending.md`) |
+| Extension points | events, and five interfaces; an extension is for every project, or for the projects an admin turns it on for (`docs/extending.md`) |
 | The runner | optional, beside the project: a person's own command, started for each ready ticket handed to the agent seat |
 
 | Dropped | Why |
@@ -150,10 +150,10 @@ this markup. Gin is GPL-2.0-or-later, as this is.
 **Links across the top, not down the side.** The cockpit is mostly read in
 a pane beside a conversation in a desktop app, where a column of links
 would take a quarter of the width. So the links are two bars: the
-cockpit's own (Dashboard, Questions, Agents, Activity, Scratchpad,
+cockpit's own (Dashboard, Questions, Agents, Scratchpad,
 Projects, Extensions, and People for an admin: a link that answers 403 is not shown),
 and under it the current project's (Tickets, Queue, Runs,
-Specs, Knowledge, About), with the project's name or the switch at its
+Specs, Knowledge, Skills, Settings), with the project's name or the switch at its
 start. A bar wider than the pane scrolls sideways and fades at the edge
 that has more; nothing opens or collapses. Where a page is (its
 breadcrumb) is a line above its title.
@@ -354,7 +354,7 @@ to be logged, and neither log could hold it: a ticket-log row must have a
 ticket, and a run event is a run's. So `person_log` is a table of its own
 with the ticket log's shape (when, who did it, whether a person did, what
 kind, about whom), read by `Domain\People` and shown as the third tab of
-Activity to everyone signed in, so a person sees what was done to their own
+Activity, which is the lower part of the Agents page, to everyone signed in, so a person sees what was done to their own
 sign-in without asking an admin. It has a kind, so later kinds can join
 it. It holds no password and no hash. `cockpit user:password` writes to it
 too, as `operator`: a log of password changes that missed the ones made at
@@ -441,8 +441,8 @@ and only the person's answer changed.
 - *An entry written for every project stays everyone's.* It belongs to no
   project, so it is no project's secret.
 
-Members are kept on the project's About page, where an admin asks who is
-in it, and with `cockpit member:add`, `member:remove` and `member:list`.
+Members are kept on the project's Settings page (its About page until
+2026-12-30), where an admin asks who is in it, and with `cockpit member:add`, `member:remove` and `member:list`.
 
 **Removed means hidden, and nothing is erased** (2026-12-15). A person
 removes a ticket, a spec, a seat or a project. Each row is kept and marked
@@ -563,6 +563,8 @@ the whole cockpit to a number of agents or a day's cost. Now there are two
 limits over all projects: how many tickets are worked at once, and what a
 day may cost. An admin sets them on the Dashboard, which says each
 project's queue in one line with its two numbers, and the totals once.
+(Since 2026-12-30 the form is on the Projects page, and the Dashboard keeps
+the numbers: "A project has a Settings page", below.)
 
 - *One row in the database* (`cockpit_limits`), not the environment where
   the cockpit's other settings are: a day's limit that is reached has to be
@@ -923,6 +925,108 @@ came from, how sure it is and how old it is, in the same place every time.
   for one that was written, the text a part had before a rewrite. A piece
   is not tied to a ticket.
 
+**Code behind a page: a named block is drawn by a component, from a
+folder of its own** (2026-12-30, TICKET-83). The owner asked for "code
+behind", after ASP.NET, with Drupal's single directory components as the
+model: a page's Markdown names a component and gives it attributes, and
+PHP behind it draws what stands there. The cockpit is Symfony with Twig,
+so it is that shape and not Drupal's SDC.
+
+- *A fenced block, and not a tag.* The owner's first thought was a tag
+  (`<user …>`), and he said a fenced block is fine "if we needed and it
+  made sense". It is needed twice over. A page refuses HTML of any kind
+  when it is saved, and a tag is HTML to the parser: letting one tag
+  through means a list of allowed tags, which is what the rule below
+  turned down. And the editor, in its WYSIWYG mode, hands a tag it does
+  not know to the browser's parser and keeps only what is inside it, so
+  the tag and its attributes are gone at the next save; a fenced block's
+  first line is its language to the editor, kept whole there and back
+  (run in a browser with the editor as vendored: the text came back the
+  same). A fenced block is also what a chart already is, so no page that
+  is written changes: `chart` alone stays, and is the chart component.
+  The attributes are a JSON object, as a chart's figures are, and not a
+  syntax of their own. Turned down: a tag; a shortcode in a line
+  (`[[ticket …]]`), which the parser does not know and a pattern would
+  have to find, inside code too; attributes on the block's first line,
+  which is one line and has no place for a list.
+- *The code is in files, and a page holds a name.* A component is a class
+  (`Extension\PageComponentInterface`) found by its tag, as every other
+  socket is. `Domain\PageComponents` keeps them by name, and a block's
+  name is a key of that list and nothing else. A chart's `source` is the
+  same: a named function (`Extension\PageSourceInterface`), looked up
+  among the sources there are. So nothing a page holds is run: SQL or PHP
+  written as a source is a name there is none of, refused when the page
+  is saved and shown as code if a row holds it all the same. Turned down:
+  a query in a page (a seat writing SQL that runs with the cockpit's
+  reach, for every reader); a template in a page, which the decision
+  below turned down and this one does not undo.
+- *One folder: the class, its template, its stylesheet.* That is the part
+  of the single directory component that carries over. The template is
+  `<name>.html.twig` beside the class, found by a Twig loader that asks
+  the list where the component of that name lives
+  (`Twig\ComponentLoader`), so an extension configures no path; the
+  stylesheet is `<name>.css` beside it, and the cockpit serves every
+  component's as one sheet (`/pages/components.css`), since a folder
+  under `src/` or `extensions/` is not under `public/` and the pages'
+  policy allows a stylesheet of the cockpit's own and no other. Turned
+  down: Symfony UX's Twig components (a dependency and an attribute
+  syntax in templates, for what three methods do); a stylesheet tag in
+  each component's output (a page with ten tickets would link it ten
+  times); a schema file for the attributes, as SDC has (`check()` in PHP
+  says the same and can say why).
+- *The chart moved onto the socket.* `Domain\Chart` still checks the
+  figures and writes the drawing. What draws it in a page is now
+  `Component\Chart\ChartComponent`, in a folder with its template and
+  the styles that were in `cockpit.css`, moved as they were, so a chart
+  has the colours it had. The cockpit's own component uses the socket an
+  extension does, as its panels and tools do, and an extension's
+  component that takes the name of one of the cockpit's own is not used:
+  a page that says `chart` must not be redrawn by whatever was installed.
+- *A component is handed who is reading.* Until now what drew a page was
+  handed its content alone, which was right while content was the same
+  for everyone. A component reads what is so, and a page about every
+  project is read by people who are not in the project a block names. So
+  `PageContent::html()` takes the reader, the `page_content` filter gives
+  it the person signed in, and a component asks `mayUse()` before it
+  reads. Where the reader may not see it, the place holds one line,
+  "There is nothing to show here.", the same line as for a thing that is
+  not there: a different line would tell a reader that the ticket exists.
+  For the same reason `check()` is not told who is saving and refuses
+  only what the block says: a refusal for a project or a ticket that is
+  not there would tell a writer what is in a project they are not in.
+  Turned down: hiding the whole page from a reader who may not see one
+  block; drawing with the writer's reach (a page would show a seat's
+  project to everyone who reads it).
+- *Shared, and draws only.* A component belongs to no one page, and it
+  takes no input: no form, no filter, no button. A page with behaviour
+  of its own is still an extension's page, with a controller, a form and
+  a CSRF token. Turned down for this version: a code-behind file for one
+  page (code a seat could then ask for by writing a page, with nowhere
+  to review it); a component in a sentence or a table cell; components
+  in a ticket, a comment, a spec or a knowledge entry, which the `md`
+  filter draws and which stay as they are; a component for a person.
+- *Drawn at every read, and nothing kept.* A count that was right when
+  the page was saved is the thing this is for replacing. So an earlier
+  version of a page is drawn with what is so now, and `page_get` answers
+  the block as it was written. `PageContent::check()` now reads the
+  content with the parser and no longer draws it: a component draws when
+  a page is read, for its reader, and never when it is saved. A
+  component that fails leaves one line and a line in the log, and the
+  rest of the page is drawn; a row that names a component which is gone
+  shows the block as code.
+- *Twenty a page, and how a refusal names a block.* The limit that was
+  20 charts is 20 components, charts among them: each is a read of the
+  database at every read of the page. A refused chart is still said by
+  its number among the page's charts, in the words it always had; any
+  other component by its number among the page's component blocks, with
+  its name and what it takes.
+- *What this changes in the decision below.* A page is still content a
+  seat writes and never code: it holds a name and attributes, and the
+  cockpit's own template still draws every page. What is no longer so is
+  that a page's content is the same for everyone and fixed when it is
+  written, and that anything drawn from what the cockpit holds must be
+  an extension's page: a block of it can now be a component.
+
 **A page is content a seat writes, and never code** (2026-12-17,
 TICKET-73). The owner: "We need a page functionality in which you can
 create pages in code using whatever the user needs. Reports etc". Until
@@ -1125,7 +1229,8 @@ function; nothing in it is new, and all of it is libsodium.
   Removed log would otherwise hold the item's name for everyone who reads
   it. What MySQL's own files (its undo and binary logs) and a backup still
   hold after that is the sealed bytes, and is outside the cockpit.
-- *No line in any log.* The Activity page's logs are read by other people,
+- *No line in any log.* The logs under Activity, on the Agents page, are
+  read by other people,
   and the people's log shows its entries of no project to everyone. An
   item's name is its person's as much as its value is, so adding, showing
   and removing write nothing anywhere. Turned down: a log of the person's
@@ -1549,6 +1654,417 @@ Jira itself, and only reads.
   turning it on again takes the tickets up where they were. The ticket's
   log still says `jira` for what a read did.
 
+**One kind of long writing: Pages.** Decided by the owner on 2026-12-30
+(TICKET-82). The cockpit kept three kinds of long writing apart, in the
+order they were built: scratchpads, research and pages, each with a table,
+a service, a page and four tools. What follows replaces what the decisions
+above say of scratchpads and of research as things of their own, and of a
+page as something only a seat writes.
+
+- *Why one.* The three differed by accident. A person could edit a
+  scratchpad and a piece of research and not a page; only a page kept its
+  versions and drew a chart; research had seven fields where the others
+  had one body. A seat chose among twelve tools and three places for one
+  act, and a person looked under three links for one piece of writing.
+- *Why Pages, and not a new name.* "Document" was the first thought, and
+  is taken: a project's own files are its documents, with a table and the
+  tool `document_read`. Pages already kept every version and held content
+  to a rule, so they took the other two in, and the `page_` tools stayed.
+  Turned down: Notes, as a new name for all three (more to rename, and one
+  more word), and Scratchpad for everything.
+- *A kind is a label.* `note`, `research` and `report`. It narrows the
+  list and tells a seat what it is writing, and no rule turns on it: any
+  page has a summary and a source line, keeps its versions, and draws a
+  chart. Research's parts are headings a new piece starts with. Turned
+  down: the page saying which headings a piece lacks, which would have
+  made the kind a rule again.
+- *The old tools are removed, not kept beside the new.* Two sets of tools
+  for one store is what this ends. A seat that calls `scratchpad_write` is
+  told there is no such tool, and `page_write` needs a `kind`, so a caller
+  written for the old page tool is told what is missing and is not left
+  writing reports by default. The cost is that whatever drives a cockpit
+  with the old names is changed before the cockpit is upgraded.
+- *One rule for what a page holds.* Scratchpads and research took any
+  Markdown and drew HTML as text; pages refused HTML and images when they
+  were saved. Pages' rule holds for all, so a refusal comes when the words
+  are written and not as something missing on the page. A row that was
+  carried is not checked by the migration, which changes nobody's words:
+  it is drawn with nothing live, and held to the rule at its next save.
+- *Carried, then dropped, in one migration.* The migration copies every
+  scratchpad and every piece of research into the pages, counts them, and
+  drops the two tables only when the counts agree; a row is copied once,
+  so it can be run again after it stopped. Keeping the tables beside the
+  pages was turned down: two places that look like the truth. A carried
+  page says what it was (`carried_from`), so the address a person kept
+  (`/scratchpad/14`) leads to it. It has one version, since neither table
+  kept an earlier one. Going back makes the two tables again, empty.
+- *The newest written first is by the day it was written.* A carried page
+  gets a new id and keeps its dates, so the list is ordered by when a page
+  was first written and not by its id.
+- *No current scratchpad.* The Scratchpad page opened on the newest one,
+  and `scratchpad_get` with no id read it. The newest note is first in the
+  list of notes, which is where `/scratchpad` leads.
+- *One switch.* `COCKPIT_PAGES` turns off the pages, the tools and the old
+  addresses. `COCKPIT_RESEARCH` is no longer read.
+
+**Activity is part of the Agents page** (2026-12-30). The owner asked for
+Activity below the agents. It had a page and a link of its own; it is the
+lower part of the Agents page now, the four logs under the table of
+agents, and the bar has one link fewer. What agents did is read beside
+which agents there are.
+
+- *The address is the Agents page's, with the two words Activity read.*
+  `/agents?log=runs&project=harbour#activity`: `log` chooses the log,
+  `project` narrows it, and `#activity`, the part's own name, puts it in
+  view, so a tab or the choice of project lands on the part and not at
+  the top of the page. Turned down: tabs that change the log with a
+  script and keep no address, since a log could then not be linked to,
+  reloaded or read with scripts off; and words of their own
+  (`activity_log`), since no other part of the page reads `log` or
+  `project`.
+- *The choice of project narrows the logs, never the agents.* The table
+  shows the seats the person is shown, whatever the address names. One
+  choice that changed both was turned down: the table has no such choice
+  today, and a seat of every project is of no one project.
+- *The log is a part of its own.* The table updates itself every 15
+  seconds and the log (`activity-log`) every 20, as each did; the tabs
+  and the choice of project are outside both, so a person choosing is not
+  interrupted. Each part asks for the page's own address, so it keeps the
+  log and the project.
+- *`/activity` leads there, for good.* It answers 301 to
+  `/agents#activity`, as the addresses scratchpads and research had do,
+  and carries a `log` the page has and the `project` it was asked with. It
+  shows nobody a log. Turned down: answering "not found", which breaks an
+  address a person kept for no gain.
+- *Who sees what did not change.* The logs are read from the same
+  services with the same arguments: a person's own projects, the People
+  log's lines of no project, the Removed lines that are theirs to read. A
+  project in the address that is not the person's is read as none named.
+- *No way to fold it shut, and nothing shortened.* The page is as long as
+  the two were together.
+
+**A project has a Settings page, and its limits are set there**
+(2026-12-30, TICKET-85). The owner: "limits should be per project settings
+(it was on the top layer and i asked to go with settings but lets not do
+global settings per project)", and of a project's pages, "Need a settings
+here". Each project has a page, Settings, at `/p/{project}/settings`, the
+last link of its bar. The form of the project's two limits is on it and
+posts to `/p/{project}/settings/limits`. No rule changed: `Queue::setLimits()`
+and `Queue::setOverAll()` take and refuse what they did, in the sentences
+they had, from whoever set them before, and the tool `queue_limits` is as
+it was. One sentence names a new place: a seat that asks to set the limits
+over all projects is told an admin sets them on the Projects page.
+
+- *The cockpit has no Settings page.* What a Settings page holds is one
+  project's. `/settings` is not found, and the cockpit's own bar has no
+  such link.
+- *The limits over all projects stay, on the Projects page.* An admin sets
+  them at `/projects`, under the form that adds a project: it is the one
+  page about every project. The form moved as it was, and so did its
+  address (`POST /limits`) and its rule; TICKET-80 is still the owner's to
+  decide. The Dashboard has no form any more and keeps the numbers: each
+  project's two, and the totals once. Turned down: removing those limits
+  (it undoes the decision of 2026-12-15 that one limit is the one no
+  program lifts, and cannot be seen to be wrong until a day costs too
+  much), and putting them on each project's Settings page for an admin
+  (the owner's own words: no global settings per project).
+- *One form in one place.* The Queue page no longer sets the limits. It
+  says them, says how many are being worked and what today has cost
+  against them, and links to Settings. Turned down: the form on both
+  pages.
+- *Holding the queue stays on the Queue page*, at an address of its own
+  (`POST /p/{project}/queue/hold`): it is something a person does while
+  running the queue, not a number they set. The address the two shared
+  (`POST /p/{project}/queue/limits`) is gone with no redirect: it was a
+  form's, and nobody keeps a link to one.
+- *A page of cards.* Settings is a stack of cards, each a block of its
+  template with its own form (`settings_limits`, and `settings_more` for
+  what comes after). This ticket took none of the settings About holds.
+  TICKET-90 moves them there, each as a card: what an agent is told
+  first, the project's name, where its code is and what it is, who is in
+  it, where its tickets are read from, and the link that removes the
+  project. Settings has an icon of its own (`gear`): the bar's rule is that
+  no two links draw the same shape, and About keeps `settings` until
+  TICKET-90 gives it another.
+
+**About is Skills: what an agent is told, with an edit a person puts into
+the project** (2026-12-30, TICKET-90). The owner: "About should show
+editable version of the CLAUDE.md or AGENTS.md. It shoudl then show all the
+claude hooks and skills. Rename this to Skills. Most of this stuff on this
+page can be removed and/or moved into a settings. We dont need dashboard
+info here at all". The link About in a project's bar is Skills, at
+`/p/{project}/skills`, and `/p/{project}` leads there for good. The page
+holds three things: the project's `AGENTS.md` and `CLAUDE.md` as it last
+sent them, each with a box for an edit; the hooks in its
+`.claude/settings.json`; and its skills and commands.
+
+- *The cockpit keeps an edit, and a person puts it into the checkout.* The
+  file is in the project's checkout, which the cockpit reads and has never
+  written to. An edit is a row (`document_edits`): the whole text, who
+  saved it, when, the sha256 of the file's text it was written against,
+  and what became of it. It reaches the file by a command the person runs
+  where the checkout is, `cockpit project:edited <project> AGENTS.md >
+  AGENTS.md`, which prints the edit and writes nothing: the person's shell
+  writes the file, `git diff` shows it, a person commits it. When the
+  project next sends the file with exactly the edit's text, the edit is
+  marked as in the project (`Knowledge::putDocument()`, so a sync and a
+  seat's `PUT /documents` both do it). The cost is that an edit is two
+  steps and is not live when Save is pressed, and the page says so until
+  then. In return, nothing reaches an agent that a person with the
+  checkout did not put there, every edit says who wanted it, and the
+  change is seen as a diff before and after it lands.
+- *Turned down: the cockpit writes the file where it runs beside the
+  checkout.* It needs the add-on's mount made writable, does nothing for a
+  cockpit on another machine, and makes a signed-in browser session a way
+  to change every agent's instructions with no one looking at a diff.
+- *Turned down: the supervisor writes the edit as an uncommitted change.*
+  A supervisor takes no work in a checkout with uncommitted changes to
+  tracked files, so the edit would block the seat it was meant for; with
+  `--worktrees` the change is in no ticket's worktree and no agent reads
+  it; and it would be the first thing the cockpit tells a supervisor to do
+  to a project's files.
+- *Turned down: a page that is read-only, with a copy button.* Nothing is
+  edited, nothing says who wanted which change, and the words are lost
+  with the browser tab.
+- *Only a person writes or withdraws an edit.* What an agent is told is
+  the most valuable thing in a project to change without being seen, so it
+  is not an agent's to change: `DocumentEdits` refuses every actor that is
+  not a person, there is no tool for either, and the two actions are the
+  exception `told` of the check of actions. Any person in the project may:
+  being in a project is yes or no. An agent is told the file, never the
+  edit: `document_read` and the Knowledge page answer the file as the
+  project sent it.
+- *One edit waits for a file.* A later save replaces the one that waits,
+  and is refused when the form it came from was opened before that one was
+  saved, naming who saved it, with what was typed left in the box. An edit
+  that the project's file moved under still waits, and its lines are shown
+  against the file as it is now: it is the whole text the person wants,
+  not a patch.
+- *The hooks and skills are read from what the project sends.* The
+  cockpit's container may have no checkout, and what the project sent is
+  what every other page shows. `cockpit project:sync` sends three more
+  kinds of file: `.claude/settings.json`, each skill's `SKILL.md`, and
+  each `.md` under `.claude/commands/`; no other file under `.claude`, and
+  nothing there that is reached through a symlink, which may lead out of
+  the project. The settings file is kept whole as a document, as any file
+  is, and the page lists its hooks alone: its other settings are not what
+  the page is for. A file that is not JSON, or whose hooks are not laid
+  out as hooks are, is said to be unreadable and lists none. Left out:
+  hooks and skills that are not the project's (a person's own `~/.claude`,
+  a plugin's, `.claude/settings.local.json`), and changing any of them on
+  the page.
+- *What About held that is a setting is on Settings*, each as a card: the
+  project's name, where its code is and what it is; what an agent is told
+  first; its facts, to read; who is in it; where its tickets are read
+  from; and the link that removes it. Their forms post under
+  `/p/{project}/settings/` and land on Settings again; no rule changed.
+  The addresses they had under `/p/{project}/` are gone with no redirect,
+  as a form's are. Removed from the page, since another page says each:
+  the tickets counted by state (the Projects list, the Tickets page), the
+  list of documents (Knowledge), the seats (Agents).
+- *Skills has an icon of its own* (`skills`). `settings`, which About
+  drew, is no link's now.
+
+**Each section of the Dashboard folds, and no two share a row**
+(2026-12-30, TICKET-84). The owner asked for sections that fold and for no
+50/50 grids: five of the six panels asked for half the page, and the tables
+in them had half the room. Each panel is now a section under a heading, one
+under another at the whole width, and the browser's own `details` folds it:
+the heading is reached by Tab, answers Enter and Space, and folds with
+scripts off. The script only remembers.
+
+- *The fold is kept in the browser, by person.* The cockpit keeps two
+  choices of this kind already, the theme and the links' names, and both
+  are in `localStorage`. Which sections are shut is the same kind of thing:
+  how one screen is drawn, and nothing another seat or person reads. It is
+  a list of ids under `cockpit.fold.<username>`, so two people who sign in
+  in one browser do not change each other's Dashboard, and nothing is sent
+  to the cockpit when a section is folded. Turned down: the person's
+  record, which would need a column, a migration, a route that writes and
+  its place among what each kind of caller may reach, to remember which
+  boxes are shut. What is lost: a fold does not follow a person to another
+  browser, as the theme does not.
+- *Shut before paint.* The page's script is deferred, so a section kept
+  shut would be drawn open first. A third inline script, printed after the
+  sections and allowed by its hash as the other two are, shuts them as the
+  page is read.
+- *A title is a second interface.* A panel's HTML is its own, several
+  cards or a card with no title, so the heading cannot be read out of it.
+  A new method on `DashboardPanelInterface` would stop every extension's
+  panel from loading, against "Extensions keep their interfaces".
+  `DashboardPanelTitleInterface` has the one method, the cockpit's own
+  panels implement it, and a panel that does not is headed by its id made
+  readable.
+- *`width()` stays and lays nothing out.* Taking it out of the interface
+  is harmless to a class that still has it, but the interface and the
+  extensions in use would then disagree for no gain. The cockpit's own
+  panels answer `full`. The grids inside a section (the two totals over
+  all projects, a project's five states) stay: they wrap by the width they
+  have.
+- *The focus on a heading does not hold the refresh.* A refresh waits
+  while the focus is inside the part, so that what a person is typing is
+  not taken from under them. A click on a heading leaves the focus on it,
+  and would have held the Dashboard still until the person clicked
+  elsewhere. A heading is not something being worked in: the swap goes on,
+  and the focus is put back on the same heading. The fresh copy is sent
+  open, so it is folded as the page is before the two are compared: a
+  folded section is still refreshed, and stays folded.
+- *The Dashboard has no limits form to fold.* TICKET-85, the same day, took
+  the form of the limits over all projects to the Projects page, so every
+  section of the Dashboard is a panel's.
+
+**A wiki page is a document, told by its path** (2026-12-30, TICKET-89).
+The owner said the Knowledge page should show a project's wiki and showed
+nothing. Nothing had ever been read on his cockpit: the files reach it only
+when `cockpit project:sync` is run. What was missing in the cockpit was
+that a wiki page, once read, was one path in a list among every other file.
+
+- *A rule on the path, and no thing of its own.* A wiki page is a document
+  whose path is a Markdown file under `droost/wiki/` or `docs/wiki/`
+  (`Knowledge::isWiki()`). It has the documents' table, address and tool,
+  and no migration: its title and the date droost wrote on it are read from
+  its text when it is listed or opened. Turned down: a table of wiki pages,
+  which would be a second copy of the same file to keep in step; and a
+  column for the title, which a reading through `PUT /documents` would also
+  have to fill.
+- *Both folders.* `droost/wiki/` is where droost writes a wiki now;
+  `docs/wiki/` is where two of the owner's projects still have theirs. A
+  file there that is no Markdown stays among the other documents.
+- *The block at a page's head is not drawn, and `document_read` still
+  gives it.* droost writes a block between `---` lines: the title, the
+  date, and each file the page was written from with its hash, which on
+  some pages is dozens of lines. The page gives the title and the date and
+  draws the text. A block that is not YAML is left out all the same and
+  names nothing, so the page opens by its first heading or its path. A seat
+  reads the file whole, as the project has it. A document that is no wiki
+  page is drawn as it was.
+- *A hit stays `kind: document`.* A seat that reads documents from a search
+  keeps working; `title` and `wiki` are added to the hit. `wiki` is a kind
+  to ask for, not a kind a hit has. Turned down: a hit of kind `wiki`,
+  which a caller that asks for documents would no longer be given.
+- *A document's time is when it was read.* It used to move only when the
+  text changed, so a page read an hour ago and unchanged for a month said a
+  month, and nothing told a wiki that is current from one nobody reads any
+  more. `synced_at` now moves at each reading, by the command or by
+  `PUT /documents`; what counts as changed is as it was.
+- *The cockpit reads a folder from its command line only.* Whoever runs
+  the command names the folder. A manager's seat can set a project's
+  "Where its code is" with `project_update`, so a page, a tool or a timer
+  that read the folder that field names would let a seat choose a folder
+  of the machine to read. Keeping a wiki current is a timer of whoever
+  runs the cockpit. Turned down for now: reading a branch with git
+  (`--ref`), which is a ticket of its own if the difference shows.
+
+- **Who keeps a run's spec: the cockpit keeps a copy** (2026-12-30,
+  TICKET-88). The owner: "specs not showing on projects", and "im not
+  seeing any specs anywhere. i think that droost may remove them or is that
+  a thing we decide?" It is a thing we decide. droost removes nothing: it
+  writes a run's spec to a file in the project's checkout, in a folder git
+  ignores (`droost/droost-workflow`), and moves it to `history` there when
+  the run is over. It sends the cockpit the run's events, and no event
+  holds a spec's text. His cockpit held the runs of four projects and no
+  spec, and his disk held 52 specs. The one way a spec was lost was taking
+  down the worktree it was in. The owner chose that the cockpit keeps a
+  copy.
+  - *droost keeps its file.* The run reads its spec there, so nothing in
+    the checkout is written, moved or deleted. The cockpit's is a copy,
+    and it outlives the worktree.
+  - *Turned down: droost keeps it and the page says so.* Nothing to build
+    but words, and the Specs page stays empty for every project droost
+    works on, a run's spec is read by opening a file in the checkout that
+    ran it, and it is gone with its worktree.
+  - *Named for the ticket.* The spec's short name is the ticket's key in
+    lower case, so a ticket has one spec however many runs it has, each
+    change a revision whose note names the run. A name from the run's id
+    was turned down: a spec for every run, and no way from a ticket to
+    "its spec". The same text sent again adds no revision, so a supervisor
+    may send at every turn's end and `spec:read` may be run twice.
+  - *Found by its name, and it does not hold the queue.* The ticket is not
+    made to build the kept spec (`Ticket::$spec` stays empty). A spec a
+    seat writes is a draft, and a ready ticket that builds a draft is held
+    until a person approves it; a run's spec is written by the run that is
+    already working the ticket, so holding the ticket for it would stop
+    the run's own ticket, and every ticket a second run is wanted on. The
+    owner chose this. The ticket's page, its questions and the spec's page
+    find the pair by the name. A ticket that names a spec it builds shows
+    that one.
+  - *Approving it sends nothing to droost.* The yes a run waits for is the
+    answer to its plan hold, on the Questions page. A kept spec that a
+    person approved is a draft again when the run sends a changed one, as
+    with any new revision.
+  - *Three ways in.* The supervisor sends the spec of its session's ticket
+    when a turn ends, as it sends the diff, and a refusal does not end the
+    session. `cockpit spec:read <project> <dir>` reads the open run and
+    every archived run, the oldest first: for the runs that are over and
+    for a run no supervisor hosts. `PUT /work-items/v1/items/{id}/spec`
+    takes one from anywhere. No new MCP tool: `spec_save` writes a
+    revision already.
+  - *`spec:read` a second time adds nothing.* A ticket run twice has two
+    texts, and the first is no longer the spec's text once the second is
+    kept. So an earlier run's text that is already a revision is left, and
+    the latest run's text is what the spec ends at.
+  - *What is read is held to the folder.* A spec's path that leads out of
+    the project's folder, and a link, are not read, by the supervisor or
+    by the command; a file over 1 MiB or not UTF-8 text is not sent.
+  - *Not built: droost sending it.* A run started by hand with no
+    supervisor sends only events. droost calling the address when its plan
+    passes and when a run is archived is a change to droost/workflow and
+    the contract, and is a ticket in the backlog (TICKET-91).
+
+**An extension can be for some projects, and the cockpit keeps the
+switch** (2026-12-31, TICKET-87). The owner asked that extensions reach
+"per project". A cockpit of several projects reads one `extensions/`
+folder, and every class in it was there for every project: a page made for
+one project had its link in the bar of all of them.
+
+- *One extension is a namespace.* The cockpit had no word for one
+  extension: it finds classes by what they implement. A class that
+  implements `ForProjectsInterface` gives a name and a title, and every
+  class in its namespace and below is that extension. A list of classes in
+  a file, and an attribute on each class, were turned down: both can leave
+  a class out, and a class left out would be there for every project
+  without anyone seeing why.
+- *The cockpit keeps the switch, not each extension.* Every socket was
+  already handed the project (a link the project looked at, a panel and a
+  check the ticket, a tool the seat), so an extension could leave a project
+  out in its own code. Then each extension would write the rule again, and
+  an admin could change nothing without editing PHP. `Domain\Extensions`
+  is asked at seven places before the class is: the links, the Dashboard's
+  panels, a ticket's panels, the checks before a ticket starts, the health
+  checks, the tools, and the kernel's controller event for the pages. The
+  choice is a row in `project_extensions`, by the extension's name.
+- *Off until turned on.* An extension changes only when its author adds
+  the class that says it is for projects, and from then it is in no project
+  until an admin says which. On everywhere until turned off was turned
+  down: it would put the extension in each new project unasked.
+- *Where there is no one project.* The Dashboard hands a panel no project,
+  a page may name none, and a manager's seat may be bound to none. There
+  the extension is asked when it is on for at least one project the person
+  or the seat may use. A tool called by a seat bound to none is held to
+  the project it names in the argument `project`, the name the cockpit's
+  own tools use; a project the seat may not use is answered as for any
+  tool, before the switch is looked at, so the refusal never says that an
+  extension is on in a project the seat cannot see.
+- *A listener is not filtered.* Symfony calls a listener, not the cockpit,
+  and an event has no one place its project is read from. A listener may
+  also need every project (one that tidies up after a project is removed).
+  It asks `Extensions::on()` for itself.
+- *An admin's, or the operator's, and no tool's.* As letting a person into
+  a project is: the Extensions page and `cockpit extension:on` and
+  `extension:off`. The rule refuses every other actor.
+- *PHP from a project's checkout is not run.* The other reading of the
+  owner's words was that a project's checkout carries an extension for
+  itself. With the add-on it already does: that cockpit holds one project.
+  On a cockpit of several, such code would run inside the cockpit, where
+  PHP cannot keep it to one project: it would reach every project's
+  tickets and seats, and whoever can push a branch to that checkout could
+  change it. That is a decision about trust before it is work, and it was
+  not taken.
+- *Left for later.* A socket on a project's own pages (its Settings and
+  Skills pages are being built), a link to the switch from a project's
+  Settings page, and whether a component in a page (TICKET-83) follows
+  the switch.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -1665,8 +2181,11 @@ as the smallest thing that keeps a person in charge:
   *session: what the agent did*.
   - *Only what the cockpit holds is linked.* The spec is the one the
     ticket builds, on the Specs page. A run's first event may name a spec
-    file in the project's checkout; the cockpit does not hold that file,
-    so nothing links to it. A key no ticket has (a run of a project whose
+    file in the project's checkout; on 2026-12-17 the cockpit did not hold
+    that file, so nothing linked to it. Since 2026-12-30 it keeps a copy
+    under the ticket's key once the spec is sent, and a ticket that builds
+    no spec links to that one ("Who keeps a run's spec", below, TICKET-88).
+    A key no ticket has (a run of a project whose
     tickets live elsewhere) is words: it used to be a link to a page that
     was not found.
   - *A session has no run of its own in the cockpit,* only a ticket. Its
@@ -1939,7 +2458,7 @@ queue.
    and files on a ticket are tickets of their own. The intake flow was not
    asked about.
 6a. **Whether a program may set the limits over all projects.** An admin
-   sets them on the Dashboard, and no tool and no command does, by the
+   sets them on the Projects page, and no tool and no command does, by the
    decision of 2026-12-15. It is the one action of a page that nothing
    else does and that is no exception: TICKET-80.
 7. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are

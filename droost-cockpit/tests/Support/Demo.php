@@ -144,19 +144,22 @@ final class Demo {
     $cockpit->knowledge->add($project, 'decision', 'News images are 16:9', "Decided with the client: every news image is cropped to 16:9.\n\nWhy: the cards in the listing stay even.", 'news, images', 'Chad');
     $cockpit->knowledge->add($project, 'runbook', 'Rebuild the theme', "```\nddev exec npm run build --prefix web/themes/custom/harbour_theme\n```\nRun after any template or component change.", 'theme, build', 'site-agent');
     $cockpit->knowledge->add(NULL, 'fact', 'Tickets move on run events', 'An agent never moves a ticket: droost\'s run does, or a person.', 'cockpit', 'desk');
-    $cockpit->scratchpads->write($project, 'Where the news listing stands', 'The listing is built. One check of the pager is still failing.', 'The run of TICKET-1, attempt 2', "## Built\n\n- `/news` lists published articles, **twelve** to a page\n- Each shows its title, date, summary and image\n\n## Open\n\n- The last link of the pager cannot be reached with the keyboard", $agent);
-    $cockpit->research->write($project, [
-      'title' => 'Which crop the old site used',
-      'question' => 'Did the old site crop news images to 4:3 or to 16:9?',
-      'sources' => "- The old theme's `image.styles.yml`\n- Three archived pages",
-      'verified' => 'The style **news_card** is 4:3 in the old theme.',
-      'inferred' => 'The listing used the same style: no page shows another.',
-      'age' => 'Read today; the archive is from March',
-      'body' => "## What was found\n\nThe old site cropped to 4:3.",
-    ], $agent);
+    $cockpit->pages->write($project, 'note', 'Where the news listing stands', 'The listing is built. One check of the pager is still failing.', 'The run of TICKET-1, attempt 2', "## Built\n\n- `/news` lists published articles, **twelve** to a page\n- Each shows its title, date, summary and image\n\n## Open\n\n- The last link of the pager cannot be reached with the keyboard", $agent);
+    $cockpit->pages->write($project, 'research', 'Which crop the old site used', '', 'Read today; the archive is from March', implode("\n\n", [
+      '## The question asked',
+      'Did the old site crop news images to 4:3 or to 16:9?',
+      '## Sources checked',
+      "- The old theme's `image.styles.yml`\n- Three archived pages",
+      '## Verified',
+      'The style **news_card** is 4:3 in the old theme.',
+      '## Only inferred',
+      'The listing used the same style: no page shows another.',
+      '## Findings',
+      'The old site cropped to 4:3.',
+    ]), $agent);
     $weeks = '{"type": "bar", "title": "News published each week", "unit": "articles", "labels": ["Week 1", "Week 2", "Week 3"], "series": [{"name": "Published", "values": [4, 7, 5]}, {"name": "Held back", "values": [1, 0, 2]}]}';
-    $report = $cockpit->pages->write($project, 'News this month', "## Summary\n\nSixteen articles went out.\n\n```chart\n" . $weeks . "\n```", $agent);
-    $cockpit->pages->rewrite(is_int($report['id']) ? $report['id'] : 0, 1, 'News published each week', NULL, $agent);
+    $report = $cockpit->pages->write($project, 'report', 'News this month', '', '', "## Summary\n\nSixteen articles went out.\n\n```chart\n" . $weeks . "\n```", $agent);
+    $cockpit->pages->rewrite(is_int($report['id']) ? $report['id'] : 0, 1, ['title' => 'News published each week'], $agent);
     $crops = "The client sent two crops.\n\n- **16:9**, as the listing has it\n- 4:3, as the old site had";
     $cockpit->todos->add($project, 'Choose the crop for the news images', $crops, '', ['news', 'client'], $agent);
     $cockpit->knowledge->putDocument($project, 'AGENTS.md', "# Harbour Lights\n\nA Drupal 11 site. Custom code is in `web/modules/custom`.\n\n## Rules\n\n- New markup lives in an SDC component.\n");
@@ -236,9 +239,9 @@ final class Demo {
    * @param \Droost\Cockpit\Entity\User $by
    *   An admin, who files and answers in it.
    *
-   * @return array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}
+   * @return array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, note: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}
    *   The project and one of each thing in it: its agent's seat and token,
-   *   a ticket, a run, a spec, an entry, a scratchpad, a piece of research,
+   *   a ticket, a run, a spec, an entry, a note, a piece of research,
    *   a page, a to-do, a document, a run's open question, a session, its open
    *   request, a request answered from the record, and the answer on record.
    */
@@ -317,13 +320,9 @@ final class Demo {
     $cockpit->seats->report($seat, 'working', 'MOOR-1, at the laminator', ['host' => 'kiosk.local']);
 
     $entry = $cockpit->knowledge->add($project, 'decision', 'Passes are waterproof', 'Decided with the harbourmaster: all passes survive a dunking.', 'passes', 'Chad');
-    $pad = $cockpit->scratchpads->write($project, 'Stock at the slipway', 'The thermal rolls run out before the regatta.', 'Counted at the kiosk at first light', "Two thermal rolls are left.\n\n- Restock before the regatta\n- The laminator is fine", $seat);
-    $piece = $cockpit->research->write($project, [
-      'title' => 'How many rolls a regatta takes',
-      'question' => 'How many thermal rolls does the kiosk use over a regatta?',
-      'verified' => 'Last year it used nine.',
-    ], $seat);
-    $page = $cockpit->pages->write($project, 'Passes sold by day', "| Day | Passes |\n|---|---|\n| Saturday | 41 |\n| Sunday | 38 |", $seat);
+    $pad = $cockpit->pages->write($project, 'note', 'Stock at the slipway', 'The thermal rolls run out before the regatta.', 'Counted at the kiosk at first light', "Two thermal rolls are left.\n\n- Restock before the regatta\n- The laminator is fine", $seat);
+    $piece = $cockpit->pages->write($project, 'research', 'How many rolls a regatta takes', '', '', "## The question asked\n\nHow many thermal rolls does the kiosk use over a regatta?\n\n## Verified\n\nLast year it used nine.", $seat);
+    $page = $cockpit->pages->write($project, 'report', 'Passes sold by day', '', '', "| Day | Passes |\n|---|---|\n| Saturday | 41 |\n| Sunday | 38 |", $seat);
     $todo = $cockpit->todos->add($project, 'Order thermal rolls', 'Before the regatta: the kiosk is down to two.', '', ['stock'], $seat);
     $cockpit->knowledge->putDocument($project, 'KIOSK.md', "# Quayside Kiosk\n\nThe kiosk opens at first light and sells passes.\n");
     $cockpit->tickets->putDiff($project, 'MOOR-1', implode("\n", [
@@ -347,7 +346,7 @@ final class Demo {
       'run' => 'run-5d1e8a7c3b90',
       'spec' => 'mooring-pass-layout',
       'entry' => is_int($entry['id']) ? $entry['id'] : 0,
-      'scratchpad' => is_int($pad['id']) ? $pad['id'] : 0,
+      'note' => is_int($pad['id']) ? $pad['id'] : 0,
       'research' => is_int($piece['id']) ? $piece['id'] : 0,
       'page' => is_int($page['id']) ? $page['id'] : 0,
       'todo' => is_int($todo['id']) ? $todo['id'] : 0,

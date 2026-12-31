@@ -15,9 +15,7 @@ use Droost\Cockpit\Domain\People;
 use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Domain\Removals;
-use Droost\Cockpit\Domain\Research;
 use Droost\Cockpit\Domain\Runs;
-use Droost\Cockpit\Domain\Scratchpads;
 use Droost\Cockpit\Domain\Seats;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Domain\Specs;
@@ -36,7 +34,7 @@ use Droost\Cockpit\Support\Json;
  */
 final class Cockpit {
 
-  public const VERSION = '0.5.0';
+  public const VERSION = '0.6.0';
 
   public function __construct(
     public readonly Unit $unit,
@@ -54,9 +52,7 @@ final class Cockpit {
     public readonly Members $members,
     public readonly Removals $removals,
     public readonly Connectors $connectors,
-    public readonly Scratchpads $scratchpads,
     public readonly Todos $todos,
-    public readonly Research $research,
     public readonly Pages $pages,
     public readonly Jira $jira,
   ) {}

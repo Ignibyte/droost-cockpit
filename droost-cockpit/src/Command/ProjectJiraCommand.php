@@ -19,8 +19,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * The `cockpit project:jira` command: whether a project reads Jira.
  *
- * What an admin does on the project's page, held to the same rule, as the
- * operator. It takes an account's name and never a site, a user or a
+ * What an admin does on the project's Settings page, held to the same rule,
+ * as the operator. It takes an account's name and never a site, a user or a
  * token: those are lines of the cockpit's environment, and none of them is
  * printed here but the site.
  */

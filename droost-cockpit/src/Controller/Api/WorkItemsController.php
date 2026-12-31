@@ -20,7 +20,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * (docs/cockpit-provider-api.md) and answer as its stub does. The rest are
  * this cockpit's own, which `/v1` allows a server to add: a comment, letting
  * go of a ticket, whose token this is, the answers a project has yet to
- * take, the project's documents, a seat's heartbeat and a ticket's diff.
+ * take, the project's documents, a seat's heartbeat, a ticket's diff and the
+ * spec a run wrote for it.
  */
 #[Route('/work-items/v1', format: 'json')]
 final class WorkItemsController {
@@ -121,6 +122,21 @@ final class WorkItemsController {
       throw CockpitError::invalid('expected {"diff": "<a unified diff>", "base": "…", "head": "…"}');
     }
     return new JsonResponse($this->cockpit->tickets->putDiff($project, $id, $diff, Json::string($body, 'base'), Json::string($body, 'head'), $seat));
+  }
+
+  /**
+   * PUT /items/{id}/spec: the spec a droost run wrote for the ticket.
+   */
+  #[Route('/items/{id}/spec', methods: ['PUT'], requirements: ['id' => '[^/]+'])]
+  public function spec(Request $request, string $id): JsonResponse {
+    $seat = $this->gate->seat($request);
+    $body = Json::object($request->getContent());
+    $project = $this->gate->project($seat, $request, 'send specs');
+    $text = $body['body'] ?? NULL;
+    if (!is_string($text)) {
+      throw CockpitError::invalid('expected {"body": "<the spec, Markdown>", "title": "…", "run": "…"}');
+    }
+    return new JsonResponse($this->cockpit->specs->keep($project, $id, $text, Json::string($body, 'title'), Json::string($body, 'run'), $seat));
   }
 
   /**

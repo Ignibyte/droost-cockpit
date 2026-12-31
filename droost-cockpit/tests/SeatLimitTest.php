@@ -318,9 +318,9 @@ final class SeatLimitTest extends CockpitTestCase {
     ));
     self::assertSame([0, 1], [$column('projects', 'run_budget_usd'), $column('seats', 'session_budget_usd')]);
 
-    // The Queue page has no field for it, and keeps the day's.
+    // The Settings page has no field for it, and keeps the day's.
     $this->browser->loginUser($this->member());
-    $this->browser->request('GET', '/p/demo/queue');
+    $this->browser->request('GET', '/p/demo/settings');
     self::assertResponseIsSuccessful();
     self::assertSelectorNotExists('#run_budget_usd');
     self::assertSelectorNotExists('input[name="run_budget_usd"]');
@@ -396,7 +396,7 @@ final class SeatLimitTest extends CockpitTestCase {
     self::assertFalse($set['error'], self::words($set['text']));
     self::assertSame(1.0, $this->cockpit->queue->limits($in)['day_budget_usd']);
     $this->browser->loginUser($this->member());
-    $this->browser->request('GET', '/p/demo/queue');
+    $this->browser->request('GET', '/p/demo/settings');
     $this->browser->submitForm('Save limits', ['at_once' => '0', 'day_budget_usd' => '$2']);
     $this->browser->followRedirect();
     self::assertSelectorTextContains('.flash--success', 'Limits saved.');
@@ -446,7 +446,7 @@ final class SeatLimitTest extends CockpitTestCase {
     }
     // The README's section on limits: the seat's setting, and no limit
     // until one is set.
-    $projects = strpos($readme, 'Limits, per project, on the Queue page');
+    $projects = strpos($readme, 'Limits, per project, on the project\'s Settings page');
     $seats = strpos($readme, 'A limit on one session\'s cost, per agent\'s seat');
     self::assertIsInt($projects);
     self::assertIsInt($seats);
