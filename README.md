@@ -121,7 +121,7 @@ files out and keeps the database volume.
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry. The project's wiki pages are on a card of their own, "Wiki", each by its title and with when it was read; the project's other files are under "The project's documents". A wiki page opens with its title, its path, when it was read and the date droost wrote on it, and its text as Markdown, without the block droost writes at its head. The search finds a wiki page by its words and names it by its title, and the kind `wiki` finds wiki pages only |
 | **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project. When the cockpit's environment names a Jira account, an admin sets there that the project's tickets are read from Jira, or stops it. On the Projects page itself an admin adds a project and sets the limits over all projects |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
-| **Extensions** | what is plugged in to this cockpit, the components of a page and the sources of a chart among it: each component with its name and its class, marked when it is not the cockpit's own, and marked not used when the cockpit's own has its name |
+| **Extensions** | what is plugged in to this cockpit, the components of a page and the sources of a chart among it: each component with its name and its class, marked when it is not the cockpit's own, and marked not used when the cockpit's own has its name. An extension that is for projects is listed under its title with its classes and, for each project, whether it is on, who last changed that and when; an admin turns it on for a project there, and off |
 | **Your account** | reached from your name in the top bar: the apps you let in (each connection's app, its seat, when it was let in and last used), and ends one; changes your own password, after giving the one you have |
 
 The links to these pages run across the top, in two bars: the cockpit's
@@ -190,6 +190,15 @@ does. To whoever is not in it the project is not there: its pages answer
 a list, a count or a search. Each letting in and taking out is an entry in
 the People log on the Agents page, which the project's members and the
 admins read.
+
+**An extension can be for some projects.** One that says so is off for
+every project until an admin turns it on for one, on the Extensions page
+or on the host with `ddev cockpit extension:on <name> <project>`;
+`extension:off` turns it off, and `extension:list` prints each such
+extension with the projects it is on for. Where it is off, its links are
+in no bar, its pages answer 404, its panels are not drawn, its checks are
+not asked and its tools are refused. An extension that does not say so is
+there for every project.
 
 **An admin** (`user:add <name> --admin`) is in every project without being
 let into any, and is the only one who lets people in and out, makes seats,
@@ -833,7 +842,9 @@ own command line, and by no tool: making a seat (`seat:add`), giving one a
 new token (`seat:token`), choosing the agent its supervisor starts
 (`seat:agent`), setting what one session of it may cost (`seat:limit`),
 removing one (`seat:revoke`), letting a person into a
-project and taking one out (`member:add`, `member:remove`), saying that a
+project and taking one out (`member:add`, `member:remove`), turning an
+extension on and off for a project (`extension:on`, `extension:off`),
+saying that a
 project's tickets are read from Jira (`project:jira`), and giving a
 person a new password (`user:password`). A token and a password are shown
 once, where they are made, and never in a tool's answer. Two tools do what
@@ -1266,7 +1277,10 @@ tools, dashboard panels, panels beside a ticket, health checks, navigation
 links, pages, components of a page and sources of a chart, without
 touching the cockpit's code:
 [docs/extending.md](docs/extending.md). A class dropped in the
-`extensions/` folder is enough for most of it.
+`extensions/` folder is enough for most of it. An extension is there for
+every project, unless one class of it says it is for some: then an admin
+turns it on for each project, and the cockpit leaves it out everywhere
+else.
 
 ## Develop
 
@@ -1508,6 +1522,18 @@ the host after `setup` writes it in the container.
   An item's name and dates are not encrypted. The row a removal deletes is
   gone from the cockpit's tables; what MySQL's own files and any backup
   still hold of it is the sealed bytes, outside the cockpit's reach.
+- **An extension carried by a project's checkout, on a cockpit of several
+  projects.** With the ddev add-on the `extensions/` folder is in the one
+  project's checkout, and that cockpit holds that project. A cockpit that
+  holds several reads one folder of its own and never PHP from a project's
+  checkout: code from a checkout would run inside the cockpit, where it
+  reaches every project. An extension there is turned on for the projects
+  it is for.
+- **A socket on a project's own pages.** An extension adds a page under
+  `/p/<project>` with a link in the project's bar, and a panel beside a
+  ticket. It cannot add a section to a project's About page or a tab to a
+  ticket. No tool turns an extension on for a project: that is an admin's,
+  or the operator's.
 
 See [docs/design.md](docs/design.md) for why it is built this way and what
 is still the owner's to decide.

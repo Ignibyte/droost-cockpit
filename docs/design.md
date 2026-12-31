@@ -67,7 +67,7 @@ data model that droost already speaks to.
 | A person is an actor beside a seat | `Domain\ActorInterface`: a `Seat`, a `User`, or the `Operator` at the command line |
 | Agent health | `Domain\Health` and its checks; a seat's heartbeat |
 | A ticket's diff | `TicketDiff`, sent by the project |
-| Extension points | events, and five interfaces (`docs/extending.md`) |
+| Extension points | events, and five interfaces; an extension is for every project, or for the projects an admin turns it on for (`docs/extending.md`) |
 | The runner | optional, beside the project: a person's own command, started for each ready ticket handed to the agent seat |
 
 | Dropped | Why |
@@ -1932,6 +1932,60 @@ that a wiki page, once read, was one path in a list among every other file.
     supervisor sends only events. droost calling the address when its plan
     passes and when a run is archived is a change to droost/workflow and
     the contract, and is a ticket in the backlog (TICKET-91).
+
+**An extension can be for some projects, and the cockpit keeps the
+switch** (2026-12-31, TICKET-87). The owner asked that extensions reach
+"per project". A cockpit of several projects reads one `extensions/`
+folder, and every class in it was there for every project: a page made for
+one project had its link in the bar of all of them.
+
+- *One extension is a namespace.* The cockpit had no word for one
+  extension: it finds classes by what they implement. A class that
+  implements `ForProjectsInterface` gives a name and a title, and every
+  class in its namespace and below is that extension. A list of classes in
+  a file, and an attribute on each class, were turned down: both can leave
+  a class out, and a class left out would be there for every project
+  without anyone seeing why.
+- *The cockpit keeps the switch, not each extension.* Every socket was
+  already handed the project (a link the project looked at, a panel and a
+  check the ticket, a tool the seat), so an extension could leave a project
+  out in its own code. Then each extension would write the rule again, and
+  an admin could change nothing without editing PHP. `Domain\Extensions`
+  is asked at seven places before the class is: the links, the Dashboard's
+  panels, a ticket's panels, the checks before a ticket starts, the health
+  checks, the tools, and the kernel's controller event for the pages. The
+  choice is a row in `project_extensions`, by the extension's name.
+- *Off until turned on.* An extension changes only when its author adds
+  the class that says it is for projects, and from then it is in no project
+  until an admin says which. On everywhere until turned off was turned
+  down: it would put the extension in each new project unasked.
+- *Where there is no one project.* The Dashboard hands a panel no project,
+  a page may name none, and a manager's seat may be bound to none. There
+  the extension is asked when it is on for at least one project the person
+  or the seat may use. A tool called by a seat bound to none is held to
+  the project it names in the argument `project`, the name the cockpit's
+  own tools use; a project the seat may not use is answered as for any
+  tool, before the switch is looked at, so the refusal never says that an
+  extension is on in a project the seat cannot see.
+- *A listener is not filtered.* Symfony calls a listener, not the cockpit,
+  and an event has no one place its project is read from. A listener may
+  also need every project (one that tidies up after a project is removed).
+  It asks `Extensions::on()` for itself.
+- *An admin's, or the operator's, and no tool's.* As letting a person into
+  a project is: the Extensions page and `cockpit extension:on` and
+  `extension:off`. The rule refuses every other actor.
+- *PHP from a project's checkout is not run.* The other reading of the
+  owner's words was that a project's checkout carries an extension for
+  itself. With the add-on it already does: that cockpit holds one project.
+  On a cockpit of several, such code would run inside the cockpit, where
+  PHP cannot keep it to one project: it would reach every project's
+  tickets and seats, and whoever can push a branch to that checkout could
+  change it. That is a decision about trust before it is work, and it was
+  not taken.
+- *Left for later.* A socket on a project's own pages (its Settings and
+  Skills pages are being built), a link to the switch from a project's
+  Settings page, and whether a component in a page (TICKET-83) follows
+  the switch.
 
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.

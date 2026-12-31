@@ -408,6 +408,53 @@ final class CliTest extends CockpitTestCase {
   }
 
   /**
+   * An extension for projects is turned on and off for a project, and listed.
+   */
+  public function testExtensionIsTurnedOnAndOffForProject(): void {
+    $this->project('site');
+    $this->project('shop');
+    $database = $this->cockpit->unit->em->getConnection();
+    $rows = 'SELECT e.name, p.slug, e.is_on, e.changed_by FROM project_extensions e JOIN projects p ON p.id = e.project_id ORDER BY e.id';
+    $twins = 'Droost\Cockpit\Tests\Extension\TwinA\Twin and Droost\Cockpit\Tests\Extension\TwinB\Twin give the name twin: each needs a name of its own, and until then neither is on for any project.';
+
+    // Off for every project until it is turned on.
+    $list = $this->cockpit(['extension:list']);
+    self::assertSame([0, ''], [$list['exit'], $list['err']]);
+    self::assertMatchesRegularExpression('/\Aregional\s+Regional offices\s+on for no project\n' . preg_quote($twins, '/') . '\n\z/', $list['out']);
+
+    $on = $this->cockpit(['extension:on', 'regional', 'site']);
+    self::assertSame([0, "Regional offices is on for the project site.\n", ''], [$on['exit'], $on['out'], $on['err']]);
+    self::assertSame([['regional', 'site', 1, 'operator']], $database->fetchAllNumeric($rows));
+    $again = $this->cockpit(['extension:on', 'regional', 'site']);
+    self::assertSame([0, "Regional offices was on for the project site already.\n"], [$again['exit'], $again['out']]);
+    $this->cockpit(['extension:on', 'regional', 'shop']);
+    self::assertMatchesRegularExpression('/^regional\s+Regional offices\s+on for shop, site$/m', $this->cockpit(['extension:list'])['out']);
+
+    // Each refusal is one line on stderr, with exit 1 and nothing changed.
+    $refused = [
+      'extension:on calendar site' => 'No extension calendar is for projects. Those that are: regional.',
+      'extension:off calendar site' => 'No extension calendar is for projects. Those that are: regional.',
+      'extension:on regional nowhere' => 'No project nowhere.',
+      'extension:off regional nowhere' => 'No project nowhere.',
+      'extension:on twin site' => $twins,
+    ];
+    foreach ($refused as $typed => $why) {
+      $before = $this->everything();
+      $answer = $this->cockpit(explode(' ', $typed));
+      self::assertSame([1, '', $why . "\n"], [$answer['exit'], $answer['out'], $answer['err']], 'cockpit ' . $typed);
+      self::assertSame($before, $this->everything(), 'cockpit ' . $typed . ' changed nothing');
+    }
+
+    $off = $this->cockpit(['extension:off', 'regional', 'site']);
+    self::assertSame("Regional offices is off for the project site.\n", $off['out']);
+    self::assertSame([0, ''], [$off['exit'], $off['err']]);
+    $again = $this->cockpit(['extension:off', 'regional', 'site']);
+    self::assertSame("Regional offices was off for the project site already.\n", $again['out']);
+    self::assertSame([['regional', 'site', 0, 'operator'], ['regional', 'shop', 1, 'operator']], $database->fetchAllNumeric($rows));
+    self::assertMatchesRegularExpression('/^regional\s+Regional offices\s+on for shop$/m', $this->cockpit(['extension:list'])['out']);
+  }
+
+  /**
    * A person who is added is told to be in no project, unless an admin.
    */
   public function testPersonAddedIsInNoProjectAndIsToldHowToBe(): void {

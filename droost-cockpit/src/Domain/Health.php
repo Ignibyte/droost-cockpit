@@ -23,10 +23,13 @@ final class Health {
    *
    * @param iterable<\Droost\Cockpit\Extension\HealthCheckInterface> $checks
    *   The checks.
+   * @param \Droost\Cockpit\Domain\Extensions $extensions
+   *   Which projects an extension that is for projects is on for.
    */
   public function __construct(
     #[AutowireIterator('cockpit.health_check')]
     private readonly iterable $checks,
+    private readonly Extensions $extensions,
   ) {}
 
   /**
@@ -39,6 +42,11 @@ final class Health {
   public function of(Seat $seat): array {
     $findings = [];
     foreach ($this->checks as $check) {
+      // An extension that is off for the seat's project is not asked; nor,
+      // for a seat bound to none, one that is on for no project it reaches.
+      if (!$this->extensions->askedOf($check, $seat)) {
+        continue;
+      }
       $finding = $check->check($seat);
       if ($finding !== NULL) {
         $findings[] = $finding;

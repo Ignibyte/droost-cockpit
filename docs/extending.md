@@ -26,6 +26,13 @@ and found by what it implements. No list to add it to.
 Restart the cockpit after adding or changing a class (`ddev restart`, or
 `docker compose restart cockpit`): it reads the folder when it starts.
 
+The add-on's folder is in the one project's own checkout, and that cockpit
+holds that project. A cockpit that holds several projects reads one folder
+of its own, whatever the projects: an extension there that is meant for
+some of them says so, and an admin turns it on for each (an extension for
+some projects, below). The cockpit never runs PHP from a project's
+checkout.
+
 `extensions/Release/FreezeListener.php` is the class
 `CockpitExtension\Release\FreezeListener`.
 
@@ -465,6 +472,85 @@ command is the check for yours. A route that takes only GET is not asked
 anything: a GET changes nothing. One that does act on a GET can say so
 with `#[Does]`, and is then listed.
 
+## An extension for some projects
+
+An extension is there for every project unless it says otherwise. It says
+it is for some projects with one class that implements
+`Droost\Cockpit\Extension\ForProjectsInterface`:
+
+```php
+<?php
+
+namespace CockpitExtension\Release;
+
+use Droost\Cockpit\Extension\ForProjectsInterface;
+
+final class Release implements ForProjectsInterface {
+
+  public function name(): string {
+    return 'release';
+  }
+
+  public function title(): string {
+    return 'Release calendar';
+  }
+
+}
+```
+
+`name()` is lower-case letters, digits and dashes: it is what a command is
+given and what a choice is kept under. `title()` is what a person reads.
+Every class in that class's namespace, and below it, is part of the
+extension: here everything under `CockpitExtension\Release\`. In a bundle
+it is the same: the namespace of the class that says so.
+
+Such an extension is **off for every project until an admin turns it on**,
+on the Extensions page or with `cockpit extension:on <name> <project>`
+(`extension:off` turns it off, `extension:list` prints each with the
+projects it is on for). The choice is kept in the cockpit's database, by
+the extension's name: change the name and it is off everywhere again. Two
+extensions that give one name are both off for every project, and the
+Extensions page and `extension:list` name the two classes.
+
+The cockpit keeps the rule, with no code in the extension. For a project
+the extension is off for:
+
+| Its | The cockpit |
+|---|---|
+| `NavProviderInterface` | does not ask it while a person looks at that project: none of its links is in either bar |
+| pages (a controller with a `#[Route]`) | answers a page whose address has `{project}` with a 404, "<Title> is off for <the project's name>.", before the controller runs. A project that is not the person's is "No project <slug>." as everywhere, on or off. A page whose address names no project answers when the extension is on for at least one project the person may use |
+| `TicketPanelInterface` | does not ask it for a ticket of that project |
+| `DashboardPanelInterface` | asks it when the extension is on for at least one project the person may use. It is handed `NULL` as every panel is: ask `Extensions::projects()` which projects to speak of |
+| `ReadinessCheckInterface` | does not ask it for a ticket of that project: the ticket starts as if the check were not there |
+| `HealthCheckInterface` | does not ask it for a seat bound to that project; for a seat bound to no project, it is asked when the extension is on for at least one project the seat reaches |
+| `ToolProviderInterface` | does not list its tools for a seat bound to that project, and refuses a call: "<tool> is a tool of <Title>, which is off for the project <slug>." A seat bound to no project is listed them when the extension is on for at least one project it reaches |
+
+**A tool names its project in the argument `project`.** For a seat bound
+to no project, that argument is how the cockpit knows which project a call
+is of: it resolves it as `Cockpit::projectFor()` does, so a project the
+seat may not use is answered as for any tool, and refuses the call when
+the extension is off for it. A tool that takes its project under another
+name, or works across projects, is not refused for a seat bound to none:
+it asks for itself.
+
+What the cockpit does not filter, the extension asks
+(`Droost\Cockpit\Domain\Extensions`, by its name):
+
+| It asks | It is given |
+|---|---|
+| `Extensions::on($name, $project)` | whether it is on for that project |
+| `Extensions::projects($name, $actor)` | the projects it is on for among those the actor may use: never one they may not |
+
+**A listener is not filtered.** It hears what happens in every project,
+on or off, because a listener may have to: one that tidies up when a
+project is removed, one that counts. A listener that should act only where
+the extension is on asks `Extensions::on()` with the event's project
+(`$event->ticket->project`).
+
+A choice kept for an extension the cockpit no longer has is read by
+nothing. A class that is not under the namespace of a
+`ForProjectsInterface` class is there for every project, as before.
+
 ## Read and change things
 
 Ask for the cockpit's services in a constructor, by class:
@@ -482,6 +568,7 @@ Ask for the cockpit's services in a constructor, by class:
 | `People` | the people who sign in, their passwords, and the People log |
 | `Connectors` | the apps a person lets in to `/mcp` over OAuth: `of($person)` their connections, `end()` one; the rest is the sign-in itself, which no extension needs to call |
 | `Health` | how a seat is |
+| `Extensions` | which extensions are for projects and where each is on: `on($name, $project)`, `projects($name, $actor)` (never a project the actor may not use), `declared()` (each one's name, title, class and namespace) and `clashes()` (the names two extensions give); `turnOn($name, $slug, $actor)` and `turnOff()`, which refuse whoever is not an admin or the operator. `asked()`, `askedFor()` and `askedOf()` are what the sockets ask before they ask a class |
 | `Jira` | Jira as where a project's tickets come from, read and never written: `available()` (whether the environment names an account), `about($project)` (the account's name, the site's host, the Jira project, the last read and why one failed; never the user or the token), `read($project, $keys, $all, $actor)`, a manager's; `set()` and `off()`, an admin's. `Ticket::fromJira()` says whether a ticket is read from Jira; a read raises `TicketChanged` and `TicketMoved`, with no actor, for a ticket Jira changed, and no `TicketCreated` for one it brings in |
 | `Queue` | the ready tickets in order with what each check found, the limits, who is at work, and what starts next |
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |

@@ -45,6 +45,8 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_agent_new' => '|seat:add||',
     'cockpit_agent_remove' => '|seat:revoke||',
     'cockpit_agent_token' => '|seat:token||',
+    'cockpit_extension_off' => '|extension:off||',
+    'cockpit_extension_on' => '|extension:on||',
     'cockpit_knowledge_new' => 'knowledge_add|||',
     'cockpit_limits' => '|||TICKET-80',
     'cockpit_login' => '||credentials|',
@@ -701,6 +703,31 @@ final class ActionsTest extends CockpitTestCase {
       self::assertMatchesRegularExpression('#^POST +/stand-in +NOTHING$#m', $failed['out']);
       self::assertStringNotContainsString('and each says what else does the same', $failed['out']);
     });
+  }
+
+  /**
+   * Turning an extension on or off for a project has a command, and no tool.
+   */
+  public function testTurningExtensionOnOrOffNamesItsCommand(): void {
+    $printed = $this->cockpit(['actions']);
+
+    self::assertSame([0, ''], [$printed['exit'], $printed['err']]);
+    self::assertMatchesRegularExpression('#^POST +/extensions/on +cockpit extension:on$#m', $printed['out']);
+    self::assertMatchesRegularExpression('#^POST +/extensions/off +cockpit extension:off$#m', $printed['out']);
+    $look = $this->check();
+    self::assertSame('|extension:on||', self::declared($look['actions']['cockpit_extension_on']));
+    self::assertSame('|extension:off||', self::declared($look['actions']['cockpit_extension_off']));
+
+    // It is an admin's or the operator's, as letting a person into a
+    // project is: no tool does it, and the cockpit has the tools it had.
+    $tools = self::service(Tools::class);
+    foreach (array_keys($tools->catalog()) as $name) {
+      self::assertStringNotContainsString('extension', $name);
+    }
+    $desk = $this->manager();
+    $names = array_column($tools->definitions($desk), 'name');
+    self::assertCount(53, $names, 'the cockpit\'s own and the one the stand-in extension for every project adds');
+    self::assertNotContains('office_hours', $names, 'the stand-in for some projects is off for every project');
   }
 
   /**

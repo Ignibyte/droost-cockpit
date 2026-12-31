@@ -5,6 +5,38 @@
 {% block subtitle %}What is plugged in to this cockpit. Its own parts use the same sockets an extension does.{% endblock %}
 {% block crumbs %}<span>Extensions</span>{% endblock %}
 {% block body %}
+  {% if for_projects or clashes %}
+    <div class="stack" id="for-projects">
+      {% for line in clashes %}<div class="flash flash--notice extension-clash">{{ line }}</div>{% endfor %}
+      {% for one in for_projects %}
+        <div class="card card--flush extension-for-projects" id="extension-{{ one.name }}">
+          <div class="card__header"><div class="card__title">{{ one.title }}</div><div class="card__actions"><span class="mono">{{ one.name }}</span> <span class="badge badge--info">for projects</span></div></div>
+          <table class="table table--compact"><tbody>
+            {% for class in one.classes %}<tr><td class="mono" colspan="3">{{ class }}</td></tr>{% endfor %}
+            {% for choice in one.choices %}
+              <tr class="extension-choice" id="extension-{{ one.name }}-{{ choice.project.slug }}">
+                <td>{{ choice.project.name }}</td>
+                <td>{% if choice.on %}<span class="badge badge--ok">on</span>{% else %}<span class="badge badge--muted">off</span>{% endif %}{% if choice.changed_at %} <span class="muted">turned {{ choice.on ? 'on' : 'off' }} by {{ choice.changed_by }}, <span title="{{ choice.changed_at|when }}">{{ choice.changed_at|ago }}</span></span>{% endif %}</td>
+                <td class="table__num">
+                  {% if is_granted('ROLE_ADMIN') %}
+                    <form method="post" action="{{ path(choice.on ? 'cockpit_extension_off' : 'cockpit_extension_on') }}">
+                      <input type="hidden" name="_token" value="{{ csrf_token('extensions') }}">
+                      <input type="hidden" name="name" value="{{ one.name }}">
+                      <input type="hidden" name="project" value="{{ choice.project.slug }}">
+                      <button class="btn btn--small" type="submit">{{ choice.on ? 'Turn off' : 'Turn on' }}</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td class="muted" colspan="3">You are in no project.</td></tr>
+            {% endfor %}
+          </tbody></table>
+        </div>
+      {% endfor %}
+      {% if for_projects %}<p class="muted">An extension that is for projects is off for a project until an admin turns it on. Where it is off, its links, pages, panels, checks and tools are not there. The same from a terminal: <code class="nowrap">cockpit extension:on &lt;name&gt; &lt;project&gt;</code>.</p>{% endif %}
+    </div>
+  {% endif %}
   <div class="grid grid--2">
     {% for title, classes in points %}
       <div class="card card--flush">

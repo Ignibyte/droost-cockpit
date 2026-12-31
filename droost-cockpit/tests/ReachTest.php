@@ -209,6 +209,9 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_person_password', 'POST', ['username' => 'kit'], [], 403);
     $ask('cockpit_project_add', 'POST', [], ['slug' => 'slipped-in'], 403);
     $ask('cockpit_limits', 'POST', [], ['at_once' => '1', 'day_budget_usd' => ''], 403);
+    $turned = ['name' => 'regional', 'project' => $second['slug']];
+    $ask('cockpit_extension_on', 'POST', [], $turned, 403);
+    $ask('cockpit_extension_off', 'POST', [], $turned, 403);
 
     // The pages of no project, and those of the person's own: they answer,
     // and hold nothing of the second project.
@@ -258,6 +261,10 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_live', 'GET', ['topics' => 'tickets,runs,questions,agents,sessions'], [], 200);
     $ask('release_calendar', 'GET', [], [], 200);
     $ask('release_calendar_project', 'GET', ['project' => 'harbour'], [], 200);
+    // The pages of the stand-in extension that is for projects: it is on
+    // for no project, so they are not there for anyone, an admin too.
+    $ask('regional_offices_project', 'GET', $in, [], 404, 404);
+    $ask('regional_offices', 'GET', [], [], 404, 404);
     $own = ['project' => 'harbour'];
     $ask('cockpit_project', 'GET', $own, [], 200);
     $ask('cockpit_tickets', 'GET', $own + ['view' => 'list'], [], 200);
