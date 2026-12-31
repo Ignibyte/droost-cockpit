@@ -127,3 +127,8 @@ when@test:
         Droost\Cockpit\Domain\Jira:
             arguments:
                 $logger: '@Droost\Cockpit\Tests\Support\Lines'
+
+        # And of a component of a page that failed while it drew.
+        Droost\Cockpit\Domain\PageComponents:
+            arguments:
+                $logger: '@Droost\Cockpit\Tests\Support\Lines'

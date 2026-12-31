@@ -84,6 +84,11 @@ final class Chart {
   ) {}
 
   /**
+   * What is said of a block that does not hold a chart's figures.
+   */
+  public const NOT_JSON = 'its figures are not JSON: an object with "type", "title", "labels" and "series".';
+
+  /**
    * Reads a chart's figures, or refuses them and says why.
    *
    * @param string $figures
@@ -100,8 +105,21 @@ final class Chart {
       $given = NULL;
     }
     if (!is_array($given) || array_is_list($given)) {
-      throw CockpitError::invalid('its figures are not JSON: an object with "type", "title", "labels" and "series".');
+      throw CockpitError::invalid(self::NOT_JSON);
     }
+    return self::of($given);
+  }
+
+  /**
+   * A chart of figures that were read from JSON, or a refusal that says why.
+   *
+   * @param array<array-key, mixed> $given
+   *   The figures: "type", "title", "labels", "series" and "unit".
+   *
+   * @throws \Droost\Cockpit\CockpitError
+   *   With the reason alone, for whoever knows which chart it is.
+   */
+  public static function of(array $given): self {
     foreach (array_keys($given) as $key) {
       if (!in_array($key, ['type', 'title', 'labels', 'series', 'unit'], TRUE)) {
         throw CockpitError::invalid(sprintf('it has %s, which a chart does not take: "type", "title", "labels", "series" and "unit" are all.', Json::encode((string) $key)));

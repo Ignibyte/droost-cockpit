@@ -10,7 +10,7 @@ use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Extension\ToolProviderInterface;
 
 /**
- * The page tools: list, read, write and rewrite a page.
+ * The page tools: list, read, write and rewrite a page, and its components.
  *
  * Every seat has them. No tool removes a page: that is a person's, on the
  * page. With Pages turned off (COCKPIT_PAGES=0) there are none of these,
@@ -21,7 +21,7 @@ final class PageTools implements ToolProviderInterface {
   /**
    * What a page's content may be, said to the seat that writes one.
    */
-  private const CONTENT = 'The page, whole, as Markdown: headings, text, lists, links and tables (a table of figures is a Markdown table). A chart is a fenced block marked `chart` that holds its figures as JSON, and the cockpit draws it with the figures as a table under it: {"type": "bar" or "line", "title": "…", "labels": ["Mon", "Tue"], "series": [{"name": "Bugs", "values": [3, 5]}], "unit": "tickets"} (1 to 60 labels, 1 to 6 series, one number for each label, at most 20 charts). A page is drawn, and nothing in it runs: HTML of any kind, an image, and a link to anything but an http, https or mailto address are refused, and so is a chart that cannot be drawn; what stands inside code is text. At most 500,000 characters.';
+  private const CONTENT = 'The page, whole, as Markdown: headings, text, lists, links and tables (a table of figures is a Markdown table). A chart is a fenced block marked `chart` that holds its figures as JSON, and the cockpit draws it with the figures as a table under it: {"type": "bar" or "line", "title": "…", "labels": ["Mon", "Tue"], "series": [{"name": "Bugs", "values": [3, 5]}], "unit": "tickets"} (1 to 60 labels, 1 to 6 series, one number for each label). In place of "labels" and "series" a chart may name a "source", whose figures are read each time the page is. Any other component is a fenced block whose first line is `component` and the component\'s name, with its attributes as a JSON object inside: it is drawn when the page is read, for whoever reads it. page_components lists the components and the sources there are and what each takes. A page has at most 20 components, charts among them. A page is drawn, and nothing in it runs: HTML of any kind, an image, and a link to anything but an http, https or mailto address are refused, and so are a component there is none of and one that cannot be drawn; what stands inside any other code is text. At most 500,000 characters.';
 
   /**
    * What a page's kind may be, said to the seat that writes one.
@@ -90,6 +90,17 @@ final class PageTools implements ToolProviderInterface {
       TRUE,
       FALSE,
       static fn (Args $a, Seat $s): array => $c->pages->get($a->int('id'), $s, $a->optionalInt('revision')),
+    );
+
+    yield new Tool(
+      'page_components',
+      'List the components of a page',
+      'The components a page\'s content may name, and the sources a chart may. A component is drawn in a page where a fenced block names it: the block\'s first line is `component` and the component\'s name, and its attributes are a JSON object inside the block (`example` is such a block, whole). Each component has its `name`, what it `draws`, the attributes it `takes` and whether it is the cockpit\'s `own` or an extension\'s. A chart may name one of `sources` as its "source" in place of its figures: each has its `name`, what it `gives` and what it `takes`. A component is drawn when the page is read, for whoever reads it: page_get answers the block as you wrote it.',
+      [],
+      [],
+      TRUE,
+      FALSE,
+      static fn (Args $a, Seat $s): array => $c->pages->components->catalog(),
     );
 
     yield new Tool(

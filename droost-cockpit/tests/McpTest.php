@@ -201,6 +201,7 @@ final class McpTest extends CockpitTestCase {
       'document_read',
       'knowledge_get',
       'knowledge_search',
+      'page_components',
       'page_get',
       'page_list',
       'project_get',

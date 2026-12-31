@@ -8,6 +8,7 @@ use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\Domain\Changes;
 use Droost\Cockpit\Domain\Diff;
 use Droost\Cockpit\Domain\Health;
+use Droost\Cockpit\Domain\PageComponents;
 use Droost\Cockpit\Domain\PageContent;
 use Droost\Cockpit\Domain\Reading;
 use Droost\Cockpit\Entity\Project;
@@ -59,6 +60,8 @@ final class CockpitExtension extends AbstractExtension {
    *   What a question is about.
    * @param \Droost\Cockpit\Domain\PageContent $pageContent
    *   What draws a page a seat wrote.
+   * @param \Droost\Cockpit\Domain\PageComponents $components
+   *   The components of a page.
    */
   public function __construct(
     private readonly Cockpit $cockpit,
@@ -71,6 +74,7 @@ final class CockpitExtension extends AbstractExtension {
     private readonly iterable $nav,
     private readonly Reading $reading,
     private readonly PageContent $pageContent,
+    private readonly PageComponents $components,
   ) {}
 
   /**
@@ -95,6 +99,9 @@ final class CockpitExtension extends AbstractExtension {
       new TwigFunction('cockpit_inline', PageHeaders::script(...), ['is_safe' => ['html']]),
       new TwigFunction('cockpit_live_url', $this->liveUrl(...)),
       new TwigFunction('cockpit_live_cursor', $this->changes->cursor(...)),
+      // What the address of the components' stylesheet ends with: it
+      // changes when the styles of any component do.
+      new TwigFunction('cockpit_component_styles', fn (): string => substr(sha1($this->components->stylesheet()), 0, 12)),
     ];
   }
 
@@ -104,8 +111,9 @@ final class CockpitExtension extends AbstractExtension {
   public function getFilters(): array {
     return [
       new TwigFilter('md', $this->md(...), ['is_safe' => ['html']]),
-      // A page a seat wrote: Markdown as `md` draws it, and its charts.
-      new TwigFilter('page_content', $this->pageContent->html(...), ['is_safe' => ['html']]),
+      // A page's content: Markdown as `md` draws it, and its components,
+      // each drawn for the person who is reading.
+      new TwigFilter('page_content', fn (?string $content): string => $this->pageContent->html($content ?? '', $this->workbench->person()), ['is_safe' => ['html']]),
       new TwigFilter('ago', self::ago(...)),
       new TwigFilter('when', self::when(...)),
       new TwigFilter('pretty_json', static fn (mixed $value): string => Json::pretty($value === [] ? new \stdClass() : $value)),

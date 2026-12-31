@@ -1,0 +1,3 @@
+{# The ticket component's template: one ticket, as it is now. #}
+{% import '_ui.html.twig' as ui %}
+<p class="page-ticket"><a class="page-ticket__key mono" href="{{ path('cockpit_ticket', {project: project, key: key}) }}">{{ key }}</a> <span class="page-ticket__title">{{ title }}</span> {{ ui.badge(state) }}</p>

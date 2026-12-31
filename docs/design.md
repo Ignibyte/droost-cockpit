@@ -925,6 +925,108 @@ came from, how sure it is and how old it is, in the same place every time.
   for one that was written, the text a part had before a rewrite. A piece
   is not tied to a ticket.
 
+**Code behind a page: a named block is drawn by a component, from a
+folder of its own** (2026-12-30, TICKET-83). The owner asked for "code
+behind", after ASP.NET, with Drupal's single directory components as the
+model: a page's Markdown names a component and gives it attributes, and
+PHP behind it draws what stands there. The cockpit is Symfony with Twig,
+so it is that shape and not Drupal's SDC.
+
+- *A fenced block, and not a tag.* The owner's first thought was a tag
+  (`<user …>`), and he said a fenced block is fine "if we needed and it
+  made sense". It is needed twice over. A page refuses HTML of any kind
+  when it is saved, and a tag is HTML to the parser: letting one tag
+  through means a list of allowed tags, which is what the rule below
+  turned down. And the editor, in its WYSIWYG mode, hands a tag it does
+  not know to the browser's parser and keeps only what is inside it, so
+  the tag and its attributes are gone at the next save; a fenced block's
+  first line is its language to the editor, kept whole there and back
+  (run in a browser with the editor as vendored: the text came back the
+  same). A fenced block is also what a chart already is, so no page that
+  is written changes: `chart` alone stays, and is the chart component.
+  The attributes are a JSON object, as a chart's figures are, and not a
+  syntax of their own. Turned down: a tag; a shortcode in a line
+  (`[[ticket …]]`), which the parser does not know and a pattern would
+  have to find, inside code too; attributes on the block's first line,
+  which is one line and has no place for a list.
+- *The code is in files, and a page holds a name.* A component is a class
+  (`Extension\PageComponentInterface`) found by its tag, as every other
+  socket is. `Domain\PageComponents` keeps them by name, and a block's
+  name is a key of that list and nothing else. A chart's `source` is the
+  same: a named function (`Extension\PageSourceInterface`), looked up
+  among the sources there are. So nothing a page holds is run: SQL or PHP
+  written as a source is a name there is none of, refused when the page
+  is saved and shown as code if a row holds it all the same. Turned down:
+  a query in a page (a seat writing SQL that runs with the cockpit's
+  reach, for every reader); a template in a page, which the decision
+  below turned down and this one does not undo.
+- *One folder: the class, its template, its stylesheet.* That is the part
+  of the single directory component that carries over. The template is
+  `<name>.html.twig` beside the class, found by a Twig loader that asks
+  the list where the component of that name lives
+  (`Twig\ComponentLoader`), so an extension configures no path; the
+  stylesheet is `<name>.css` beside it, and the cockpit serves every
+  component's as one sheet (`/pages/components.css`), since a folder
+  under `src/` or `extensions/` is not under `public/` and the pages'
+  policy allows a stylesheet of the cockpit's own and no other. Turned
+  down: Symfony UX's Twig components (a dependency and an attribute
+  syntax in templates, for what three methods do); a stylesheet tag in
+  each component's output (a page with ten tickets would link it ten
+  times); a schema file for the attributes, as SDC has (`check()` in PHP
+  says the same and can say why).
+- *The chart moved onto the socket.* `Domain\Chart` still checks the
+  figures and writes the drawing. What draws it in a page is now
+  `Component\Chart\ChartComponent`, in a folder with its template and
+  the styles that were in `cockpit.css`, moved as they were, so a chart
+  has the colours it had. The cockpit's own component uses the socket an
+  extension does, as its panels and tools do, and an extension's
+  component that takes the name of one of the cockpit's own is not used:
+  a page that says `chart` must not be redrawn by whatever was installed.
+- *A component is handed who is reading.* Until now what drew a page was
+  handed its content alone, which was right while content was the same
+  for everyone. A component reads what is so, and a page about every
+  project is read by people who are not in the project a block names. So
+  `PageContent::html()` takes the reader, the `page_content` filter gives
+  it the person signed in, and a component asks `mayUse()` before it
+  reads. Where the reader may not see it, the place holds one line,
+  "There is nothing to show here.", the same line as for a thing that is
+  not there: a different line would tell a reader that the ticket exists.
+  For the same reason `check()` is not told who is saving and refuses
+  only what the block says: a refusal for a project or a ticket that is
+  not there would tell a writer what is in a project they are not in.
+  Turned down: hiding the whole page from a reader who may not see one
+  block; drawing with the writer's reach (a page would show a seat's
+  project to everyone who reads it).
+- *Shared, and draws only.* A component belongs to no one page, and it
+  takes no input: no form, no filter, no button. A page with behaviour
+  of its own is still an extension's page, with a controller, a form and
+  a CSRF token. Turned down for this version: a code-behind file for one
+  page (code a seat could then ask for by writing a page, with nowhere
+  to review it); a component in a sentence or a table cell; components
+  in a ticket, a comment, a spec or a knowledge entry, which the `md`
+  filter draws and which stay as they are; a component for a person.
+- *Drawn at every read, and nothing kept.* A count that was right when
+  the page was saved is the thing this is for replacing. So an earlier
+  version of a page is drawn with what is so now, and `page_get` answers
+  the block as it was written. `PageContent::check()` now reads the
+  content with the parser and no longer draws it: a component draws when
+  a page is read, for its reader, and never when it is saved. A
+  component that fails leaves one line and a line in the log, and the
+  rest of the page is drawn; a row that names a component which is gone
+  shows the block as code.
+- *Twenty a page, and how a refusal names a block.* The limit that was
+  20 charts is 20 components, charts among them: each is a read of the
+  database at every read of the page. A refused chart is still said by
+  its number among the page's charts, in the words it always had; any
+  other component by its number among the page's component blocks, with
+  its name and what it takes.
+- *What this changes in the decision below.* A page is still content a
+  seat writes and never code: it holds a name and attributes, and the
+  cockpit's own template still draws every page. What is no longer so is
+  that a page's content is the same for everyone and fixed when it is
+  written, and that anything drawn from what the cockpit holds must be
+  an extension's page: a block of it can now be a component.
+
 **A page is content a seat writes, and never code** (2026-12-17,
 TICKET-73). The owner: "We need a page functionality in which you can
 create pages in code using whatever the user needs. Reports etc". Until

@@ -171,6 +171,21 @@ final class PageController extends WebController {
   }
 
   /**
+   * The styles of every component of a page, as one stylesheet.
+   *
+   * Each component's folder holds its stylesheet, an extension's too, and
+   * none of them is under public/: they are served from here.
+   */
+  #[Route('/components.css', name: 'cockpit_page_components_css', methods: ['GET'])]
+  public function styles(): Response {
+    $this->on();
+    return new Response($this->cockpit->pages->components->stylesheet(), Response::HTTP_OK, [
+      'Content-Type' => 'text/css; charset=UTF-8',
+      'X-Content-Type-Options' => 'nosniff',
+    ]);
+  }
+
+  /**
    * Removes a page: a page that asks once more, and the form on it.
    */
   #[Route('/{id}/remove', name: 'cockpit_page_remove', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]

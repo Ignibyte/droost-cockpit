@@ -1,0 +1,13 @@
+{# The tickets component's template: a project's tickets in one state. #}
+{% import '_ui.html.twig' as ui %}
+<div class="page-tickets">
+  <p class="page-tickets__title">{{ name }} {{ ui.badge(state) }}</p>
+  {% if tickets %}
+    <ul class="page-tickets__list">
+      {% for ticket in tickets %}<li><a class="mono" href="{{ path('cockpit_ticket', {project: project, key: ticket.key}) }}">{{ ticket.key }}</a> {{ ticket.title }}</li>{% endfor %}
+    </ul>
+  {% else %}
+    <p class="page-tickets__none">No ticket of {{ name }} is in {{ state|label|lower }}.</p>
+  {% endif %}
+  {% if more > 0 %}<p class="page-tickets__more">And {{ more }} more.</p>{% endif %}
+</div>

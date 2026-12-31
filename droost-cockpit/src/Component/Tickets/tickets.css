@@ -1,0 +1,4 @@
+/* The tickets component of a page: a project's tickets in one state. */
+.page-tickets > * + * { margin-block-start: var(--ck-space-xs); }
+.page-tickets__title { color: var(--ck-title); font-weight: var(--ck-weight-bold); }
+.page-tickets__none, .page-tickets__more { color: var(--ck-text-light); }

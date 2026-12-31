@@ -221,6 +221,8 @@ final class ReachTest extends CockpitTestCase {
       $ask('cockpit_pages', 'GET', ['kind' => $kind], [], 200);
     }
     $ask('cockpit_page_new', 'GET', [], [], 200);
+    // The styles of a page's components are no project's: anyone's to read.
+    $ask('cockpit_page_components_css', 'GET', [], [], 200);
     // The addresses scratchpads and research had lead to the Pages list,
     // for anyone; and nothing in the demo was carried from either, so the
     // address of one answers that there is none, an admin too.

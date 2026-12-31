@@ -55,7 +55,7 @@ final class KernelTest extends CockpitTestCase {
 
     self::assertSame([200, 'application/json'], [$listed->status, $listed->headers['Content-Type'] ?? NULL]);
     // The cockpit's 59, and the one the stand-in extension adds.
-    self::assertCount(52, (array) self::dig(self::body($listed), 'result', 'tools'));
+    self::assertCount(53, (array) self::dig(self::body($listed), 'result', 'tools'));
     self::assertStringContainsString('TICKET-1', (string) json_encode(self::body($called)));
     self::assertSame([202, ''], [$notified->status, $notified->body], 'a notification is accepted and gets no body');
   }

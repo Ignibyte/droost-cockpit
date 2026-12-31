@@ -27,8 +27,8 @@ use Droost\Cockpit\Support\Time;
  * Every version is kept: each write and each rewrite adds a PageVersion,
  * which is never rewritten, and any of them is read by its revision. And
  * what a page may hold is held to before it is saved: PageContent refuses
- * markup, script, images and a chart that cannot be drawn, and says that a
- * page which needs more is an extension.
+ * markup, script, images, a component there is none of and one that cannot
+ * be drawn, and says that a page which needs more is an extension.
  *
  * Scratchpads and research were kinds of their own once, each with a table.
  * They were carried into the pages (`carriedFrom` says what each was), and
@@ -82,6 +82,7 @@ final class Pages {
     private readonly Members $members,
     private readonly Removals $removals,
     private readonly PageContent $holds,
+    public readonly PageComponents $components,
     private readonly bool $pagesOn,
   ) {}
 
@@ -106,7 +107,7 @@ final class Pages {
    * @param string $source
    *   Where its content came from and how old that is; may be empty.
    * @param string $content
-   *   Markdown and charts, and nothing PageContent refuses.
+   *   Markdown and components, and nothing PageContent refuses.
    * @param \Droost\Cockpit\Domain\ActorInterface $by
    *   Who writes it: a seat or a person who may use the project.
    *

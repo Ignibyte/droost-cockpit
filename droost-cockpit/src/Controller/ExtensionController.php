@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Domain\PageComponents;
 use Droost\Cockpit\Mcp\Tools;
 use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -62,6 +63,8 @@ final class ExtensionController extends WebController {
    *   What is looked at before a ticket starts.
    * @param iterable<object> $nav
    *   Whoever gives navigation links.
+   * @param \Droost\Cockpit\Domain\PageComponents $components
+   *   The components of a page, and the sources of a chart.
    */
   public function __construct(
     Cockpit $cockpit,
@@ -81,6 +84,7 @@ final class ExtensionController extends WebController {
     private readonly iterable $readiness,
     #[AutowireIterator('cockpit.nav_provider')]
     private readonly iterable $nav,
+    private readonly PageComponents $components,
   ) {
     parent::__construct($cockpit, $workbench);
   }
@@ -107,6 +111,8 @@ final class ExtensionController extends WebController {
         'Agent health checks' => self::classes($this->checks),
         'Checks before a ticket starts' => self::classes($this->readiness),
         'Navigation link providers' => self::classes($this->nav),
+        'Components of a page' => $this->pageComponents(),
+        'Sources of a chart' => self::named($this->components->sources()),
       ],
       'tools' => $this->tools->catalog(),
       'listeners' => $listeners,
@@ -128,6 +134,46 @@ final class ExtensionController extends WebController {
       $classes[] = ['class' => $service::class, 'own' => str_starts_with($service::class, 'Droost\\Cockpit\\')];
     }
     return $classes;
+  }
+
+  /**
+   * The components of a page: those used, then those that are not.
+   *
+   * A component is not used when another has its name: the cockpit's own
+   * keeps a name an extension's also takes.
+   *
+   * @return list<array{class: string, own: bool, name: string, unused: bool}>
+   *   Each component: its class, whether it is the cockpit's own, its name
+   *   and whether no page is drawn by it.
+   */
+  private function pageComponents(): array {
+    $listed = self::named($this->components->all());
+    foreach ($this->components->unused() as $component) {
+      $listed[] = [
+        'class' => $component::class,
+        'own' => PageComponents::own($component),
+        'name' => $component->name(),
+        'unused' => TRUE,
+      ];
+    }
+    return $listed;
+  }
+
+  /**
+   * Some parts that have names, each with its class and whether it is ours.
+   *
+   * @param array<string, object> $parts
+   *   Name => part.
+   *
+   * @return list<array{class: string, own: bool, name: string, unused: bool}>
+   *   Each part.
+   */
+  private static function named(array $parts): array {
+    $listed = [];
+    foreach ($parts as $name => $part) {
+      $listed[] = ['class' => $part::class, 'own' => PageComponents::own($part), 'name' => $name, 'unused' => FALSE];
+    }
+    return $listed;
   }
 
   /**

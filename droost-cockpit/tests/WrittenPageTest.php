@@ -592,6 +592,36 @@ final class WrittenPageTest extends CockpitTestCase {
   }
 
   /**
+   * A block marked `component chart` is drawn as one marked `chart` alone.
+   */
+  public function testBlockMarkedComponentChartIsDrawnAsOneMarkedChartAlone(): void {
+    $project = $this->project();
+    $agent = $this->agent($project);
+    $figures = json_encode(self::BARS);
+    $content = "As pages hold it today.\n\n```chart\n" . $figures . "\n```\n\nAnd by the component's name.\n\n```component chart\n" . $figures . "\n```";
+    $written = $this->tool($agent, 'page_write', ['kind' => 'report', 'title' => 'Twice', 'content' => $content]);
+    self::assertFalse($written['error'], $written['text']);
+    self::assertSame($content, $this->row(1)['content'], 'each block is kept as it was written');
+
+    $this->browser->loginUser($this->member('rae', 'Rae'));
+    $crawler = $this->browser->request('GET', '/pages/1');
+    self::assertResponseIsSuccessful();
+    $drawn = $crawler->filter('#page-content');
+    self::assertSame(['p', 'figure', 'p', 'figure'], $drawn->children()->each(static fn (Crawler $child): string => $child->nodeName()));
+    $charts = $drawn->filter('figure.chart.chart--bar')->each(static fn (Crawler $chart): string => $chart->outerHtml());
+    self::assertCount(2, $charts);
+    self::assertSame($charts[0], $charts[1], 'the same figure, drawing and table of figures');
+    self::assertCount(6, $drawn->filter('figure')->eq(1)->filter('svg.chart__drawing rect.chart__bar'));
+    self::assertCount(3, $drawn->filter('figure')->eq(1)->filter('table.chart__figures tbody tr'));
+
+    // And it is refused in the words a chart is, by its number among them.
+    $bad = "```chart\n" . $figures . "\n```\n\n```component chart\n{\"type\": \"pie\"}\n```";
+    $refused = $this->tool($agent, 'page_write', ['kind' => 'report', 'title' => 'T', 'content' => $bad]);
+    $says = 'chart 2 of the page cannot be drawn: its "type" is "pie", and the cockpit draws "bar" and "line". A page that needs another kind of chart is an extension: docs/extending.md says how. Nothing was saved.';
+    self::assertSame([TRUE, $says], [$refused['error'], $refused['text']]);
+  }
+
+  /**
    * A drawing names no colour: its classes take the design system's.
    */
   public function testDrawingNamesNoColourAndItsClassesTakeTheDesignSystems(): void {
@@ -618,9 +648,12 @@ final class WrittenPageTest extends CockpitTestCase {
     self::assertSame(['chart__s1', 'chart__s2', 'chart__s3', 'chart__s4', 'chart__s5', 'chart__s6'], $series, 'each series is drawn in a class of its own');
     self::assertCount(0, $crawler->filter('svg rect:not([class*="chart__s"]), svg polyline:not([class*="chart__s"]), svg circle:not([class*="chart__s"])'));
 
-    // The stylesheet gives each class one of the design system's variables,
-    // and each of those has a value for the light theme and one for the dark.
-    $css = (string) file_get_contents(dirname(__DIR__) . '/public/cockpit.css');
+    // The chart's stylesheet, in the chart's folder, gives each class one of
+    // the design system's variables, and each of those has a value for the
+    // light theme and one for the dark in the cockpit's own stylesheet.
+    $own = (string) file_get_contents(dirname(__DIR__) . '/public/cockpit.css');
+    self::assertStringNotContainsString('.chart__', $own, 'the chart\'s styles are in the chart\'s folder and nowhere else');
+    $css = $own . (string) file_get_contents(dirname(__DIR__) . '/src/Component/Chart/chart.css');
     $variables = [];
     foreach ($series as $class) {
       self::assertSame(1, preg_match('/^\.' . $class . ' \{ --chart-colour: var\((--ck-[a-z-]+)\); \}$/m', $css, $found), $class . ' takes its colour from a variable');
@@ -741,7 +774,7 @@ final class WrittenPageTest extends CockpitTestCase {
       self::assertSame([TRUE, $says], [$rewritten['error'], $rewritten['text']], $what . ', through page_rewrite');
     }
     $many = implode("\n\n", array_fill(0, 21, $good));
-    $says = 'chart 21 of the page is one too many: a page has at most 20 charts. Nothing was saved.';
+    $says = 'component block 21 of the page is one too many: a page has at most 20 components, charts among them. Nothing was saved.';
     self::assertSame([400, $says], self::refusal(fn () => $pages->write($project, 'report', 'T', '', '', $many, $agent)));
     self::assertSame([400, $says], self::refusal(fn () => $pages->rewrite($id, 1, ['content' => $many], $agent)));
     self::assertSame($before, $this->everything(), 'a refusal saves nothing');
@@ -851,7 +884,7 @@ final class WrittenPageTest extends CockpitTestCase {
   }
 
   /**
-   * Every seat has the four tools: list, read, write, rewrite.
+   * Every seat has the page tools: list, read, components, write, rewrite.
    */
   public function testEachSeatListsReadsWritesAndRewrites(): void {
     $project = $this->project();
@@ -861,8 +894,8 @@ final class WrittenPageTest extends CockpitTestCase {
     foreach ([$desk, $agent] as $seat) {
       $tools = $this->tools($seat);
       $ours = array_values(array_filter(array_keys($tools), static fn (int|string $name): bool => str_starts_with((string) $name, 'page_')));
-      self::assertSame(['page_list', 'page_get', 'page_write', 'page_rewrite'], $ours, $seat->role);
-      self::assertSame([TRUE, TRUE, FALSE, FALSE], array_map(static fn (string $name): mixed => self::dig($tools[$name], 'annotations', 'readOnlyHint'), $ours));
+      self::assertSame(['page_list', 'page_get', 'page_components', 'page_write', 'page_rewrite'], $ours, $seat->role);
+      self::assertSame([TRUE, TRUE, TRUE, FALSE, FALSE], array_map(static fn (string $name): mixed => self::dig($tools[$name], 'annotations', 'readOnlyHint'), $ours));
       self::assertSame(['kind', 'title', 'content'], self::dig($tools['page_write'], 'inputSchema', 'required'));
       self::assertSame(['id', 'revision'], self::dig($tools['page_rewrite'], 'inputSchema', 'required'));
       self::assertSame(['id'], self::dig($tools['page_get'], 'inputSchema', 'required'));
@@ -1089,7 +1122,7 @@ final class WrittenPageTest extends CockpitTestCase {
         $names = array_keys($this->tools($seat));
         self::assertContains('todo_add', $names, 'the other tools are there');
         self::assertSame([], array_values(array_filter($names, static fn (int|string $name): bool => str_starts_with((string) $name, 'page_'))), $seat->role . ' is listed no page tool');
-        foreach (['page_list', 'page_get', 'page_write', 'page_rewrite'] as $tool) {
+        foreach (['page_list', 'page_get', 'page_components', 'page_write', 'page_rewrite'] as $tool) {
           $called = self::service(Server::class)->handle([
             'jsonrpc' => '2.0',
             'id' => 1,
@@ -1680,7 +1713,7 @@ final class WrittenPageTest extends CockpitTestCase {
         self::assertSame($before, $this->everything());
       }
     }
-    self::assertCount(52, self::service(Tools::class)->definitions($this->manager('desk-two')));
+    self::assertCount(53, self::service(Tools::class)->definitions($this->manager('desk-two')));
   }
 
   /**
