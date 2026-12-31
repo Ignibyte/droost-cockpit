@@ -563,6 +563,8 @@ the whole cockpit to a number of agents or a day's cost. Now there are two
 limits over all projects: how many tickets are worked at once, and what a
 day may cost. An admin sets them on the Dashboard, which says each
 project's queue in one line with its two numbers, and the totals once.
+(Since 2026-12-30 the form is on the Projects page, and the Dashboard keeps
+the numbers: "A project has a Settings page", below.)
 
 - *One row in the database* (`cockpit_limits`), not the environment where
   the cockpit's other settings are: a day's limit that is reached has to be
@@ -1602,6 +1604,50 @@ page as something only a seat writes.
 - *One switch.* `COCKPIT_PAGES` turns off the pages, the tools and the old
   addresses. `COCKPIT_RESEARCH` is no longer read.
 
+**A project has a Settings page, and its limits are set there**
+(2026-12-30, TICKET-85). The owner: "limits should be per project settings
+(it was on the top layer and i asked to go with settings but lets not do
+global settings per project)", and of a project's pages, "Need a settings
+here". Each project has a page, Settings, at `/p/{project}/settings`, the
+last link of its bar. The form of the project's two limits is on it and
+posts to `/p/{project}/settings/limits`. No rule changed: `Queue::setLimits()`
+and `Queue::setOverAll()` take and refuse what they did, in the sentences
+they had, from whoever set them before, and the tool `queue_limits` is as
+it was. One sentence names a new place: a seat that asks to set the limits
+over all projects is told an admin sets them on the Projects page.
+
+- *The cockpit has no Settings page.* What a Settings page holds is one
+  project's. `/settings` is not found, and the cockpit's own bar has no
+  such link.
+- *The limits over all projects stay, on the Projects page.* An admin sets
+  them at `/projects`, under the form that adds a project: it is the one
+  page about every project. The form moved as it was, and so did its
+  address (`POST /limits`) and its rule; TICKET-80 is still the owner's to
+  decide. The Dashboard has no form any more and keeps the numbers: each
+  project's two, and the totals once. Turned down: removing those limits
+  (it undoes the decision of 2026-12-15 that one limit is the one no
+  program lifts, and cannot be seen to be wrong until a day costs too
+  much), and putting them on each project's Settings page for an admin
+  (the owner's own words: no global settings per project).
+- *One form in one place.* The Queue page no longer sets the limits. It
+  says them, says how many are being worked and what today has cost
+  against them, and links to Settings. Turned down: the form on both
+  pages.
+- *Holding the queue stays on the Queue page*, at an address of its own
+  (`POST /p/{project}/queue/hold`): it is something a person does while
+  running the queue, not a number they set. The address the two shared
+  (`POST /p/{project}/queue/limits`) is gone with no redirect: it was a
+  form's, and nobody keeps a link to one.
+- *A page of cards.* Settings is a stack of cards, each a block of its
+  template with its own form (`settings_limits`, and `settings_more` for
+  what comes after). This ticket took none of the settings About holds.
+  TICKET-90 moves them there, each as a card: what an agent is told
+  first, the project's name, where its code is and what it is, who is in
+  it, where its tickets are read from, and the link that removes the
+  project. Settings has an icon of its own (`gear`): the bar's rule is that
+  no two links draw the same shape, and About keeps `settings` until
+  TICKET-90 gives it another.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 
@@ -1992,7 +2038,7 @@ queue.
    and files on a ticket are tickets of their own. The intake flow was not
    asked about.
 6a. **Whether a program may set the limits over all projects.** An admin
-   sets them on the Dashboard, and no tool and no command does, by the
+   sets them on the Projects page, and no tool and no command does, by the
    decision of 2026-12-15. It is the one action of a page that nothing
    else does and that is no exception: TICKET-80.
 7. **The Drupal cockpit.** `ddev-droost-cockpit` and `druplit` are

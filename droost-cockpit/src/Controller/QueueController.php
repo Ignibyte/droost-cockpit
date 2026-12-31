@@ -15,7 +15,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class QueueController extends WebController {
 
   /**
-   * The queue: who is at work, the ready tickets in order, the limits.
+   * The queue: who is at work and the ready tickets in order.
    */
   #[Route('/p/{project}/queue', name: 'cockpit_queue', methods: ['GET'])]
   public function index(string $project): Response {
@@ -43,26 +43,22 @@ final class QueueController extends WebController {
   }
 
   /**
-   * Holds or releases the queue, or sets its limits.
+   * Holds the queue or releases it.
+   *
+   * The project's limits are set on its Settings page.
    */
-  #[Route('/p/{project}/queue/limits', name: 'cockpit_queue_limits', methods: ['POST'])]
+  #[Route('/p/{project}/queue/hold', name: 'cockpit_queue_hold', methods: ['POST'])]
   #[Does(tool: 'queue_limits')]
-  public function limits(Request $request, string $project): Response {
+  public function hold(Request $request, string $project): Response {
     $in = $this->project($project);
     $this->fromOurForm($request, 'queue');
+    // "1" holds and "0" releases; anything else is the rule's to refuse.
     $hold = self::field($request, 'hold');
-    if ($hold !== '') {
-      $changes = ['held' => $hold === '1'];
-      $done = $hold === '1' ? 'The queue is held. What is being worked goes on; nothing new starts.' : 'The queue is released.';
-    }
-    else {
-      $changes = [
-        'at_once' => self::whole(self::field($request, 'at_once')),
-        'day_budget_usd' => self::amount(self::field($request, 'day_budget_usd')),
-      ];
-      $done = 'Limits saved.';
-    }
-    $this->attempt(fn () => $this->cockpit->queue->setLimits($in, $changes, $this->person()), $done);
+    $held = $hold === '1' ? TRUE : ($hold === '0' ? FALSE : NULL);
+    $this->attempt(
+      fn () => $this->cockpit->queue->setLimits($in, ['held' => $held], $this->person()),
+      $held === TRUE ? 'The queue is held. What is being worked goes on; nothing new starts.' : 'The queue is released.',
+    );
     return $this->redirectToRoute('cockpit_queue', ['project' => $in->slug], Response::HTTP_SEE_OTHER);
   }
 

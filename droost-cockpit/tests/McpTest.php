@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Domain\Operator;
+use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Seat;
 use Droost\Cockpit\Mcp\Server;
 
@@ -508,6 +509,74 @@ final class McpTest extends CockpitTestCase {
     $back = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'first_prompt' => NULL]);
     self::assertTrue(self::dig($back['data'], 'first_prompt', 'default'));
     self::assertNotContains('queue_limits', array_column((array) self::dig($this->rpc($agent, 'tools/list'), 'result', 'tools'), 'name'), 'an agent\'s seat does not have the tool');
+  }
+
+  /**
+   * The tool queue_limits takes and refuses what it did (TICKET-85).
+   */
+  public function testQueueLimitsToolIsAsItWas(): void {
+    $project = $this->project();
+    $desk = $this->manager();
+    $agent = $this->agent($project);
+    $in = fn () => $this->cockpit->projects->entity($project);
+
+    // It holds and releases the queue.
+    $held = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'held' => TRUE]);
+    self::assertFalse($held['error'], $held['text']);
+    self::assertTrue($this->cockpit->queue->limits($in())['held']);
+    $verdict = $this->tool($desk, 'queue_get', ['project' => 'demo'])['data']['verdict'];
+    self::assertSame('The queue is held by desk (a seat): nothing starts until it is released.', $verdict);
+    $released = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'held' => FALSE]);
+    self::assertFalse($released['error'], $released['text']);
+    self::assertFalse($this->cockpit->queue->limits($in())['held']);
+
+    // It sets the two limits and the first words.
+    $set = $this->tool($desk, 'queue_limits', [
+      'project' => 'demo',
+      'at_once' => 4,
+      'day_budget_usd' => 12.5,
+      'first_prompt' => 'Build {ticket}.',
+    ]);
+    self::assertFalse($set['error'], $set['text']);
+    self::assertEquals([4, 12.5, 'Build {ticket}.'], [
+      self::dig($set['data'], 'at_once'),
+      self::dig($set['data'], 'day_budget_usd'),
+      self::dig($set['data'], 'first_prompt', 'text'),
+    ]);
+    $limits = $this->cockpit->queue->limits($in());
+    $now = self::pick($limits, 'held', 'at_once', 'day_budget_usd', 'changed_by');
+    self::assertSame([FALSE, 4, 12.5, 'desk (a seat)'], $now);
+
+    // It refuses a value outside the bounds in the rule's sentence, and
+    // the limit on one session's cost with the sentence that names the
+    // seat's; nothing changes.
+    $over = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'at_once' => 51]);
+    self::assertTrue($over['error']);
+    self::assertSame('how many at once is a whole number from 0 to 50; 0 is one each seat and no other limit.', $over['text']);
+    $run = $this->tool($desk, 'queue_limits', ['project' => 'demo', 'run_budget_usd' => 3, 'day_budget_usd' => 40]);
+    self::assertSame([TRUE, Queue::NO_RUN_BUDGET], [$run['error'], $run['text']]);
+    self::assertStringContainsString('seat', Queue::NO_RUN_BUDGET);
+    self::assertSame($limits, $this->cockpit->queue->limits($in()));
+
+    // An agent's seat has no such tool, and the rule refuses it.
+    self::assertNotContains('queue_limits', array_column((array) self::dig($this->rpc($agent, 'tools/list'), 'result', 'tools'), 'name'));
+    $nine = ['project' => 'demo', 'at_once' => 9];
+    $asked = $this->rpc($agent, 'tools/call', ['name' => 'queue_limits', 'arguments' => $nine]);
+    self::assertTrue(isset($asked['error']) || self::dig($asked, 'result', 'isError') === TRUE, 'an agent\'s seat is refused the tool');
+    try {
+      $this->cockpit->queue->setLimits($in(), ['at_once' => 9], $agent);
+      self::fail('an agent\'s seat set a project\'s limits');
+    }
+    catch (CockpitError $refused) {
+      self::assertSame('the queue\'s limits are a manager\'s: an agent\'s seat does not set them.', $refused->getMessage());
+    }
+    self::assertSame($limits, $this->cockpit->queue->limits($in()));
+
+    // What cockpit_check says of the limits over all projects: where an
+    // admin sets them now.
+    $tools = array_column((array) self::dig($this->rpc($desk, 'tools/list'), 'result', 'tools'), 'description', 'name');
+    self::assertStringContainsString('Only an admin sets those limits, on the Projects page.', self::words($tools['cockpit_check']));
+    self::assertStringNotContainsString('Dashboard', self::words($tools['cockpit_check']));
   }
 
   /**

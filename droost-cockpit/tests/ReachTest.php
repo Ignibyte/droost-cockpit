@@ -106,7 +106,9 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_ticket_remove', 'POST', $ticket, ['reason' => 'From outside.']);
     $ask('cockpit_queue', 'GET', $in);
     $ask('cockpit_queue_place', 'POST', $in, ['ticket' => 'MOOR-2', 'where' => 'top']);
-    $ask('cockpit_queue_limits', 'POST', $in, ['hold' => '1']);
+    $ask('cockpit_queue_hold', 'POST', $in, ['hold' => '1']);
+    $ask('cockpit_settings', 'GET', $in);
+    $ask('cockpit_settings_limits', 'POST', $in, ['at_once' => '7', 'day_budget_usd' => '9']);
     $ask('cockpit_runs', 'GET', $in);
     $ask('cockpit_run', 'GET', $in + ['run' => $second['run']]);
     $ask('cockpit_specs', 'GET', $in);
@@ -253,6 +255,7 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_tickets', 'GET', $own + ['q' => 'passes'], [], 200);
     $ask('cockpit_ticket', 'GET', $own + ['key' => 'TICKET-1'], [], 200);
     $ask('cockpit_queue', 'GET', $own, [], 200);
+    $ask('cockpit_settings', 'GET', $own, [], 200);
     $ask('cockpit_runs', 'GET', $own, [], 200);
     $ask('cockpit_specs', 'GET', $own, [], 200);
     $ask('cockpit_knowledge', 'GET', $own, [], 200);
