@@ -10,7 +10,7 @@
       <div class="card card--flush">
         <div class="card__header"><div class="card__title">{{ title }}</div><div class="card__actions muted">{{ classes|length }}</div></div>
         <table class="table table--compact"><tbody>
-          {% for one in classes %}<tr><td class="mono">{{ one.class }}</td><td class="table__num">{% if one.own %}<span class="badge badge--muted">the cockpit's</span>{% else %}<span class="badge badge--info">extension</span>{% endif %}</td></tr>{% endfor %}
+          {% for one in classes %}<tr>{% if one.name is defined %}<td class="mono">{{ one.name }}</td>{% endif %}<td class="mono">{{ one.class }}</td><td class="table__num">{% if one.unused|default(false) %}<span class="badge badge--warn" title="Another component has this name, and that one draws the pages that name it.">not used</span> {% endif %}{% if one.own %}<span class="badge badge--muted">the cockpit's</span>{% else %}<span class="badge badge--info">extension</span>{% endif %}</td></tr>{% endfor %}
         </tbody></table>
       </div>
     {% endfor %}

@@ -256,15 +256,18 @@ of figures or a chart that a person asked to see is written by a seat
 through the tool `page_write`, and the cockpit shows it under **Pages**
 at an address of its own on the next request: no class, no restart, no
 build. Such a page is content, and only content: Markdown (text, lists,
-links and tables) and charts, each a fenced block marked `chart` that
-holds its figures, which the cockpit draws. It is listed, revised through
+links and tables) and components, each a fenced block that names a
+component and gives its attributes, which the code behind the component
+draws when the page is read (a chart, a ticket, a project's tickets in one
+state, or one of yours: the next part). It is listed, revised through
 `page_rewrite` at a revision with every earlier version kept, and removed
 by a person. The README's tools section says how one is written.
 
 | The page is | It is |
 |---|---|
-| words, tables and charts, the same for everyone who may read it, written once and revised now and then | content: `page_write` |
-| drawn from what the cockpit holds at the moment it is opened (the tickets, the runs, a count) | an extension: a controller that reads the services |
+| words, tables and charts, written once and revised now and then | content: `page_write` |
+| words with a block drawn from what the cockpit holds at the moment it is read (a ticket, a project's tickets in a state, a chart of counts) | content that names a component: `page_write`, with a block marked `component` and a name. One the cockpit does not have is an extension's component (below) |
+| drawn whole from what the cockpit holds at the moment it is opened, in a layout of its own | an extension: a controller that reads the services |
 | something a person acts on: a form, a button, a filter, a sort | an extension |
 | laid out or styled in a way of its own, or holds an image, markup or script | an extension |
 | in need of its own storage, its own rules of who sees what, or its own address | an extension: a controller, or a bundle with its own entities |
@@ -272,8 +275,111 @@ by a person. The README's tools section says how one is written.
 
 A page that asks for more than content is refused when it is written:
 HTML of any kind, an image, a link to anything but an http, an https or a
-mailto address, a kind of chart the cockpit does not draw. The refusal
-says what was found and names this document, and what follows is the way.
+mailto address, a kind of chart the cockpit does not draw, a component
+there is none of. The refusal says what was found and names this document,
+and what follows is the way.
+
+### A component of a page
+
+A component is the code behind a named block of a page. A page names it
+in a fenced block whose first line is `component` and then its name, with
+its attributes as a JSON object inside the block, and the component draws
+what stands there each time the page is read, for whoever reads it. The
+cockpit's own are `chart`, `ticket` and `tickets` (`src/Component/`), and
+they use the socket described here.
+
+A component is **one folder** under `extensions/` that holds three files:
+
+| File | What it is |
+|---|---|
+| a class that implements `Droost\Cockpit\Extension\PageComponentInterface` | the code behind. Symfony finds it: there is no list to add it to |
+| `<name>.html.twig` | its template, named after the component's `name()`, in the same folder as the class. Twig finds it there: no path is configured |
+| `<name>.css` | its stylesheet, if it has styles. The cockpit serves the stylesheets of every component as one sheet, `/pages/components.css`, which the page that shows a page links. Use the design system's variables (`var(--ck-…)`), which follow the theme |
+
+```php
+namespace CockpitExtension\Release;
+
+use Droost\Cockpit\Domain\ActorInterface;
+use Droost\Cockpit\Domain\Projects;
+use Droost\Cockpit\Extension\Given;
+use Droost\Cockpit\Extension\PageComponentInterface;
+
+// extensions/Release/ReleaseComponent.php, beside release.html.twig and release.css.
+final class ReleaseComponent implements PageComponentInterface {
+
+  public function __construct(private readonly Projects $projects, private readonly Calendar $calendar) {}
+
+  public function name(): string { return 'release'; }
+
+  public function draws(): string { return 'The next release of a project, and when it is.'; }
+
+  public function takes(): array { return ['project' => 'the project\'s slug; needed']; }
+
+  public function example(): string { return '{"project": "demo"}'; }
+
+  public function check(array $attributes): void {
+    Given::only($attributes, ['project']);
+    Given::word($attributes, 'project', 60);
+  }
+
+  public function view(array $attributes, ?ActorInterface $reader): ?array {
+    $project = $this->projects->find(Given::word($attributes, 'project', 60));
+    if ($reader === NULL || $project === NULL || !$reader->mayUse($project->id)) {
+      return NULL;
+    }
+    return ['next' => $this->calendar->next($project)];
+  }
+
+}
+```
+
+| Method | What the cockpit does with it |
+|---|---|
+| `name()` | the name a page gives after `component`: lower case letters, digits and dashes. Of two components with one name the cockpit's own is used, and of two extensions' the first found; the Extensions page says which is not used |
+| `draws()`, `takes()`, `example()` | what the tool `page_components` tells a seat that writes a page: what it draws, each attribute and what it is, and the attributes of an example block as JSON |
+| `check($attributes)` | called when a page is saved, with the block's JSON object. Throw a `CockpitError` (`CockpitError::invalid('it needs …')`) with the reason alone: the cockpit says which block of the page it is, names the component, adds what `takes()` says, and saves nothing. `Given::only()` refuses an attribute that is not taken and `Given::word()` reads one that is needed. It is not told who is saving and should read nothing a reader may not see: refuse what the block says, never what is so, or a refusal tells a writer of things in a project they are not in |
+| `view($attributes, $reader)` | called each time the page is read. Answers the variables the template is drawn with, or `NULL` when there is nothing to show |
+
+**The reader.** `$reader` is the person who is reading (an
+`ActorInterface`), or `NULL` when nobody is known to be. A page about
+every project is read by everyone, and a page of one project may name
+another, so a component asks `$reader->mayUse($projectId)` before it reads
+anything of a project, and answers `NULL` when the reader may not: the
+page then holds the line "There is nothing to show here." in the
+component's place. Answer `NULL` too when the thing is not there, so that
+the two cannot be told apart.
+
+**The template** is drawn with what `view()` answered, and always with
+`attributes` (what the page gave) and `reader`. Twig escapes every value,
+so a word of an attribute that holds markup is drawn as text: do not mark
+a value `|raw` unless your own code wrote it. The cockpit's functions and
+filters are there (`path()`, `|label`, `|ago`), and so are its classes
+(`badge`, `mono`, `muted`).
+
+**It draws only.** A component takes no input from the reader: no form,
+no button, no filter. It is drawn at every read and nothing it drew is
+kept, so keep `view()` cheap: a page has up to 20 components. It is shared
+by every page, and there is no code that belongs to one page. If
+`view()` or the template throws, the page holds one line in its place
+that says it could not be drawn, the rest of the page is drawn, and the
+failure is in the cockpit's log. A page that names a component which is
+taken away later is drawn with that block shown as code.
+
+### A source of a chart's figures
+
+A chart may name a `source` in place of its `labels` and `series`: a
+named function that answers the figures when the page is read. Implement
+`Droost\Cockpit\Extension\PageSourceInterface`; it needs no folder of its
+own. `name()` is what a chart gives as `"source"`; `gives()` and `takes()`
+are what `page_components` says of it; `check($given)` is called when the
+page is saved, with the chart's attributes that are not the chart's own
+(`type`, `title`, `unit`, `source`); and `figures($given, $reader)` answers
+`['labels' => […], 'series' => [['name' => …, 'values' => […]]]]`, held to
+what any chart is held to (1 to 60 labels, 1 to 6 series, a number for
+each label), or `NULL` when this reader may not see them. The cockpit's
+own is `tickets-by-state` (`src/Component/Source/TicketsByState.php`). A
+source's name is looked up among the sources there are and nothing else
+is done with it: there is no way for a page to give a query.
 
 **A page of its own** is a controller with a `#[Route]`. Routes in
 `extensions/` are found too. Extend
@@ -368,7 +474,7 @@ Ask for the cockpit's services in a constructor, by class:
 | `Runs` | runs, their events, questions and answers |
 | `Specs` | specs and their revisions |
 | `Knowledge` | entries and the projects' documents |
-| `Pages` | the cockpit's long writing in Markdown, which a seat writes through a tool and a person on the page: notes, research and reports (`Pages::KINDS`), a kind being a label. `latest($actor, $projectId, $limit, $kind)` for what an actor reaches, the newest written first, all of it or one kind; `get($id, $actor, $revision)` for one as it stands or as it stood; `write($projectId, $kind, $title, $summary, $source, $content, $actor)`; and `rewrite($id, $revision, $changes, $actor)`, which must be given the revision that was read, changes what `$changes` names (any of `title`, `kind`, `summary`, `source` and `content`, each whole), keeps what the page was as a version, and refuses when the page is no longer at that revision. `version()` and `versions()` read what it was. `carried($from, $id, $actor)` is the page a scratchpad or a piece of research became. Each takes the actor and answers another project's page as one that is not there. Content a page may not hold (HTML, an image, an unsafe link, a chart that cannot be drawn) is refused by `PageContent::check()`; `PageContent::html()` draws it. `on()` says whether this cockpit has Pages. There is no `Scratchpads` and no `Research` service any more, and no `$cockpit->scratchpads` or `$cockpit->research`: an extension that wrote a scratchpad writes a page of kind `note` |
+| `Pages` | the cockpit's long writing in Markdown, which a seat writes through a tool and a person on the page: notes, research and reports (`Pages::KINDS`), a kind being a label. `latest($actor, $projectId, $limit, $kind)` for what an actor reaches, the newest written first, all of it or one kind; `get($id, $actor, $revision)` for one as it stands or as it stood; `write($projectId, $kind, $title, $summary, $source, $content, $actor)`; and `rewrite($id, $revision, $changes, $actor)`, which must be given the revision that was read, changes what `$changes` names (any of `title`, `kind`, `summary`, `source` and `content`, each whole), keeps what the page was as a version, and refuses when the page is no longer at that revision. `version()` and `versions()` read what it was. `carried($from, $id, $actor)` is the page a scratchpad or a piece of research became. Each takes the actor and answers another project's page as one that is not there. Content a page may not hold (HTML, an image, an unsafe link, a component there is none of or one that cannot be drawn from its block) is refused by `PageContent::check()`; `PageContent::html($content, $reader)` draws it for a reader, its components by `PageComponents` (`$cockpit->pages->components`: `all()`, `sources()`, `catalog()`, `stylesheet()`). `on()` says whether this cockpit has Pages. There is no `Scratchpads` and no `Research` service any more, and no `$cockpit->scratchpads` or `$cockpit->research`: an extension that wrote a scratchpad writes a page of kind `note` |
 | `Todos` | the to-do list: `listing($actor, $projectId, $tag, $all, $dueWithin)` answers `open`, `done` and `older` for what an actor reaches; `get()`, `add()` and `edit()`; `done()` and `reopen()`, which refuse an actor that is neither a person nor a manager's seat; `Todos::due()` reads a time due. Each takes the actor and answers another project's to-do as one that is not there, and each that depends on the time takes the moment as its last argument, for a test |
 | `Seats`, `Projects` | the seats and the projects; `Seats::revoke()` and `Projects::remove()` remove one, a person's only |
 | `Members` | who is in a project: `of()`, `add()` and `remove()` (an admin's or the operator's, each an entry in the People log), `projects($actor)` and `ids($actor)` for what an actor may use, `sees()` and `seats()` for the seats they are shown |

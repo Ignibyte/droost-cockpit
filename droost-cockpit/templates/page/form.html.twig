@@ -52,7 +52,7 @@
       <div class="field">
         <label class="field__label" for="content">Content</label>
         <textarea class="textarea textarea--code" id="content" name="content" rows="24" data-page-editor>{{ values.content }}</textarea>
-        <div class="field__help">Markdown: headings, text, lists, links and tables. A chart is a fenced block marked <code>chart</code> that holds its figures. HTML and images are refused. Never a secret or a token.</div>
+        <div class="field__help">Markdown: headings, text, lists, links and tables. A chart is a fenced block marked <code>chart</code> that holds its figures, and any other component a block marked <code>component</code> and its name, with its attributes as JSON inside (<code>ticket</code>, <code>tickets</code>; the Extensions page lists them). HTML and images are refused. Never a secret or a token.</div>
       </div>
       <div class="form__actions">
         <button class="btn btn--primary" type="submit">{{ page ? 'Save' : 'Write it' }}</button>

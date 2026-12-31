@@ -318,7 +318,7 @@ final class JiraTest extends CockpitTestCase {
     }
     self::assertFalse(self::service(Tools::class)->exists('jira_read'));
     // The cockpit's 59, and the one the stand-in extension adds.
-    self::assertCount(52, self::service(Tools::class)->definitions($this->desk()));
+    self::assertCount(53, self::service(Tools::class)->definitions($this->desk()));
     self::assertArrayNotHasKey('jira', $this->tool($this->desk(), 'project_get', ['project' => 'demo']));
     $args = [
       'project' => 'demo',

@@ -1,0 +1,3 @@
+/* The ticket component of a page: one ticket on one line. */
+.page-ticket { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ck-space-xs) var(--ck-space-s); }
+.page-ticket__title { color: var(--ck-title); font-weight: var(--ck-weight-bold); }

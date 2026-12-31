@@ -28,7 +28,7 @@ before relying on it.
         ▼                             ▼                           ▼
    ┌──────────────────────────── Droost Cockpit ────────────────────────────┐
    │  /                 the pages                                            │
-   │  /mcp              52 tools, 5 prompts, the projects' documents         │
+   │  /mcp              53 tools, 5 prompts, the projects' documents         │
    │  /work-items/v1    tickets and run events, for droost                   │
    │  MySQL             projects, people, seats, tickets, events, runs,      │
    │                    questions, specs, knowledge, pages, to-dos,          │
@@ -111,7 +111,7 @@ files out and keeps the database volume.
 | **Questions** | answers what an agent's session waits on: a question with its options, or a step that needs approval. Each one says what it is about and what there is to read before answering, in links that say what they open: the ticket by its key and title, *Read the spec* with the spec's title when the ticket builds a spec the cockpit holds, *The run: its phases and gates*, and the seat's *session: what the agent did*. A key the cockpit holds no ticket for is words, not a link. A run's question says so when the agent's session on the same ticket waits on a question too, and links to that one: its answer is the one that reaches the agent. The answer goes into the session as theirs. Ticks *Put my answer on record* to not be asked the same again; **Answers on record** lists those, with how often each was given, overruled, and offered and taken or turned down, and retires one. A question near to one on record shows that question, its answer, who recorded it and the words in which the two differ, and *Give the answer on record* gives it in one step |
 | **Agents** | sees each seat's health (online, working, idle, stale, offline, blocked), which agent an agent seat's supervisor starts (Claude Code or Codex), what it holds, its sessions and runs; on a session: its journal, what it asked (with the answer on record offered for a near question), pause and hand back, stop, why the cockpit thinks it is stuck, and *That answer was wrong* for one the record gave or an offered answer a person gave; makes a seat and gets its token, once, and chooses its agent. An admin changes a seat's agent, sets what one session of it may cost, and removes a seat on its page |
 | **Activity** | reads the four logs: what happened to tickets, the run events, the People log: each password that was changed, reset or set, each person let into a project or taken out of one, and each app a person let in and each connection they ended, with who it was about and who did it; and the Removed log: each ticket, spec, scratchpad, piece of research, page, to-do, seat and project removed, in which project, by whom, when and why |
-| **Pages** | reads the cockpit's long writing in Markdown: notes (a working document: where a piece of work stands, a comparison, a plan to read), research (what was found when something was looked into) and reports (a summary, a table of figures, a chart), which a seat wrote through a tool or a person wrote here. The link opens the list of the pages of their projects and of every project, the newest written first, each with its kind, its summary, its project, who wrote it and its revision; a row of tabs narrows it to one kind (`/pages?kind=note`, `research` or `report`). A page has an address of its own, `/pages/<id>`, which can be linked to, and shows its summary, where its content came from, and its content as it was written: text, lists, links and tables, and each chart as a drawing with its figures in a table under it. Writes a new page of any kind, one of research starting with research's headings; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved and what was typed still in the form, when someone rewrote it after the form was opened. Every save keeps the version before: under the content the page lists every version it had, and each opens as it stood, marked as an earlier one. Removes one. The addresses scratchpads and research had lead here: `/scratchpad` and `/research` to the list of that kind, and `/scratchpad/<id>` and `/research/<id>` to the page that one was carried to. With `COCKPIT_PAGES=0` the cockpit has no such pages and none of these addresses |
+| **Pages** | reads the cockpit's long writing in Markdown: notes (a working document: where a piece of work stands, a comparison, a plan to read), research (what was found when something was looked into) and reports (a summary, a table of figures, a chart), which a seat wrote through a tool or a person wrote here. The link opens the list of the pages of their projects and of every project, the newest written first, each with its kind, its summary, its project, who wrote it and its revision; a row of tabs narrows it to one kind (`/pages?kind=note`, `research` or `report`). A page has an address of its own, `/pages/<id>`, which can be linked to, and shows its summary, where its content came from, and its content as it was written: text, lists, links and tables, and each component drawn in the place of the block that names it, for the person who is reading: a chart as a drawing with its figures in a table under it, one ticket, a project's tickets in one state. What that person may not see, a ticket of a project they are not in, is one line that says there is nothing to show. Writes a new page of any kind, one of research starting with research's headings; edits one in place, in an editor with the Markdown on one side and a preview on the other (a plain box of text with scripts off), and is refused, with nothing saved and what was typed still in the form, when someone rewrote it after the form was opened. Every save keeps the version before: under the content the page lists every version it had, and each opens as it stood, marked as an earlier one. Removes one. The addresses scratchpads and research had lead here: `/scratchpad` and `/research` to the list of that kind, and `/scratchpad/<id>` and `/research/<id>` to the page that one was carried to. With `COCKPIT_PAGES=0` the cockpit has no such pages and none of these addresses |
 | **To-do** | reads the to-do list: what a seat or a person wrote down for a person to do or decide, and reminders with a time, for one of their projects or for every project. The open ones come first, soonest due first and the undated after them, each with its description as Markdown, its time due in UTC with the overdue ones marked, its tags, its project and who wrote it; then the ones crossed off in the last 7 days, with who crossed each off, and a link that shows the older ones. Writes one down; edits one; crosses one off with a button and puts one back; removes one |
 | **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
 | **Tickets** | the list, which the page opens on, or the board, a tab away at `?view=board`; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history, and under the comments the questions open on it, from its sessions and its runs: each one's first words, who asked and how long ago, and a link that lands on its answer form on the Questions page, or one line that none is open; removes it. In a project that reads Jira ([Tickets from Jira](#tickets-from-jira)) the page says which Jira project is read and when it last was, has *Read from Jira now* where *New ticket* was, and a ticket has *Open in Jira* where *Edit* was |
@@ -121,7 +121,7 @@ files out and keeps the database volume.
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry |
 | **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project. When the cockpit's environment names a Jira account, an admin sets there that the project's tickets are read from Jira, or stops it |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
-| **Extensions** | what is plugged in to this cockpit |
+| **Extensions** | what is plugged in to this cockpit, the components of a page and the sources of a chart among it: each component with its name and its class, marked when it is not the cockpit's own, and marked not used when the cockpit's own has its name |
 | **Your account** | reached from your name in the top bar: the apps you let in (each connection's app, its seat, when it was let in and last used), and ends one; changes your own password, after giving the one you have |
 
 The links to these pages run across the top, in two bars: the cockpit's
@@ -552,7 +552,7 @@ is.
 | Answers on record | `record_list` | `record_save`\* |
 | Specs | `spec_list`, `spec_get` | `spec_save`, `spec_mark`\* |
 | Knowledge | `knowledge_search`, `knowledge_get` | `knowledge_add` |
-| Pages | `page_list`, `page_get` | `page_write`, `page_rewrite` |
+| Pages | `page_list`, `page_get`, `page_components` | `page_write`, `page_rewrite` |
 | To-dos | `todo_list` | `todo_add`, `todo_edit`, `todo_done`\*, `todo_reopen`\* |
 | Jira | | `jira_read`\* |
 
@@ -612,21 +612,85 @@ chart is a fenced block marked `chart` that holds its figures as JSON:
 
 `type` is `bar` or `line`; there are 1 to 60 `labels` and 1 to 6
 `series`, each a `name` and one number for each label; `unit` may be left
-out; a page has at most 20 charts. The cockpit draws the chart itself, as
-SVG, in the design system's colours for the light and the dark theme, and
-puts the same figures under it as a table, a row for each label and a
-column for each series, so a reader who cannot see the drawing has every
-figure.
+out. The cockpit draws the chart itself, as SVG, in the design system's
+colours for the light and the dark theme, and puts the same figures under
+it as a table, a row for each label and a column for each series, so a
+reader who cannot see the drawing has every figure.
+
+A chart is one of a page's **components**. A component is a fenced block
+whose first line is the word `component` and then the component's name,
+with its attributes as a JSON object inside the block; a block with
+nothing inside it gives no attributes. When the page is read, the code
+behind the component draws what stands in the block's place, from what is
+so at that moment and for the person who is reading. The page holds the
+name and the attributes and nothing else: the code is in a file, the
+cockpit's or an extension's.
+
+````markdown
+```component ticket
+{"project": "demo", "key": "TICKET-12"}
+```
+
+```component tickets
+{"project": "demo", "state": "review"}
+```
+
+```component chart
+{"type": "bar", "title": "Tickets by state", "unit": "tickets",
+ "source": "tickets-by-state", "project": "demo"}
+```
+````
+
+The cockpit has three. `ticket` takes a `project` (its slug) and a `key`,
+and draws the ticket's key, its title and its state, with a link to it.
+`tickets` takes a `project` and a `state` (one of the five ticket states),
+and draws that project's tickets in that state, each with its key and
+title: the first 50, and a line that says how many more there are. `chart`
+is the chart above: a block marked `chart` alone, as pages have always
+held it, and one marked `component chart` are the same component. In place
+of `labels` and `series` a chart may name a `source`, a named function
+that answers the figures each time the page is read; any attribute beside
+`type`, `title`, `unit` and `source` is then the source's. The cockpit has
+one source, `tickets-by-state`, which takes a `project` and answers how
+many tickets it has in each state: the page is not rewritten when a ticket
+moves, and shows the new counts when it is read again. A source is a name
+that is looked up among the sources there are: a `source` that is SQL or
+PHP is a name there is no source of, and is refused. `page_components`
+lists every component and every source, an extension's among them, with
+what each draws and takes and an example block.
+
+A component is handed who is reading, and draws only what that reader may
+see. A reader who is not in the project a `ticket`, a `tickets` or a chart
+from `tickets-by-state` names is shown one line in its place, "There is
+nothing to show here.", and neither a title nor a count; it is the same
+line when the project or the ticket is not there, so the page tells
+nothing of what a reader may not see. A component draws only: it takes no
+input from the reader. It is drawn at every read and nothing it drew is
+kept, so an earlier version of a page is drawn with what is so now, and
+`page_get` answers a block as it was written. A page has at most 20
+components, charts among them.
 
 A page is drawn, and nothing in it runs. When a page is written or
 rewritten, the cockpit refuses content that holds HTML of any kind (a
 `<script>`, a tag with an `on…=` attribute, any other tag, a comment), an
 image, a link to anything but an `http`, an `https` or a `mailto` address
-or one with no scheme, and a chart it cannot draw (figures that are not
-JSON, another `type`, numbers that are not one for each label). The
-refusal names what was found and says that a page which needs more is an
-extension (`docs/extending.md`). What stands inside a code span or a
-fenced block of code is text, and is kept. A page holds no secret and no
+or one with no scheme, a chart it cannot draw (figures that are not
+JSON, another `type`, numbers that are not one for each label, a `source`
+there is none of, a `source` beside figures of its own), a block that
+names a component there is none of, a block that does not hold a JSON
+object, an attribute its component does not take or one it needs and
+lacks, and a twenty-first component. The refusal names what was found and
+says that a page which needs more is an extension (`docs/extending.md`);
+for a component it says which block of the page it is, the name it gave,
+and the components there are or what that component takes. A chart is said
+by its number among the page's charts, any other component by its number
+among the page's component blocks, charts counted. What stands inside a
+code span or any other fenced block of code is text, and is kept. A row
+that names a component which is no longer there is drawn with that block
+as the code it is, and a component that fails while it draws leaves one
+line that says it could not be drawn, with the rest of the page drawn and
+the failure in the cockpit's log. Only a page draws a component: in a
+ticket, a comment, a spec or a knowledge entry the block is code. A page holds no secret and no
 token, as no ticket, spec or entry does.
 
 A to-do is something a person must do or decide, or a reminder with a
@@ -1130,7 +1194,8 @@ freshness.
 
 Listen for the cockpit's events, add a rule to a ticket's moves, add MCP
 tools, dashboard panels, panels beside a ticket, health checks, navigation
-links and pages, without touching the cockpit's code:
+links, pages, components of a page and sources of a chart, without
+touching the cockpit's code:
 [docs/extending.md](docs/extending.md). A class dropped in the
 `extensions/` folder is enough for most of it.
 
@@ -1312,7 +1377,8 @@ the host after `setup` writes it in the container.
   no image button in its toolbar, a save that holds one is refused, and
   the pages' policy shows an image only from the cockpit itself. The
   cockpit draws two kinds of chart, and the editor's preview shows a chart
-  as the block of figures it is: the page draws it once it is saved.
+  and any other component as the block it is: the page draws it once it is
+  saved.
 - **Comparing versions, and putting one back.** Two versions of a page are
   not compared, and an earlier one is not put back with one click: whoever
   wants it reads it and saves the page with its words.
@@ -1330,9 +1396,15 @@ the host after `setup` writes it in the container.
   is kept as it was and drawn with nothing live: the HTML as text, the
   image as the words that describe it. It is held to the rule at its next
   save, which is refused until the HTML or the image is taken out.
-- **Components in a page.** A page's content is fixed words and charts
-  from figures written into it. A block drawn by code from what is so when
-  the page is read is TICKET-83.
+- **A component that takes input, or belongs to one page.** A component
+  of a page draws only: it has no filter, button or form, and a page that
+  needs one is an extension's page. Components are shared: no file of
+  code belongs to one page, and none is for one project only. A component
+  is a block of a page, not part of a sentence or a table cell, and not
+  drawn in a ticket, a comment, a spec or a knowledge entry. What one drew
+  is not kept: an earlier version of a page is drawn with what is so now.
+  There is no component for a person, and one source of figures,
+  `tickets-by-state`.
 - **Erasing for good.** Nothing is deleted through a page, a tool or the
   command, apart from documents a project no longer has and an item a
   person removes from their own vault: a removed thing's rows, a project's
