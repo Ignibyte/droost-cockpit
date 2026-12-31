@@ -9,7 +9,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Droost\Cockpit\Support\Time;
 
 /**
- * A page's title and content as they stood at one revision. Never rewritten.
+ * A page's words as they stood at one revision. Never rewritten.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'page_versions')]
@@ -47,6 +47,16 @@ class PageVersion {
      */
     #[ORM\Column(length: 120)]
     public string $title,
+    /**
+     * The page's summary then.
+     */
+    #[ORM\Column(length: 400)]
+    public string $summary,
+    /**
+     * The page's source line then.
+     */
+    #[ORM\Column(length: 255)]
+    public string $source,
     /**
      * The page's content then.
      */

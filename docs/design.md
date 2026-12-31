@@ -1549,6 +1549,59 @@ Jira itself, and only reads.
   turning it on again takes the tickets up where they were. The ticket's
   log still says `jira` for what a read did.
 
+**One kind of long writing: Pages.** Decided by the owner on 2026-12-30
+(TICKET-82). The cockpit kept three kinds of long writing apart, in the
+order they were built: scratchpads, research and pages, each with a table,
+a service, a page and four tools. What follows replaces what the decisions
+above say of scratchpads and of research as things of their own, and of a
+page as something only a seat writes.
+
+- *Why one.* The three differed by accident. A person could edit a
+  scratchpad and a piece of research and not a page; only a page kept its
+  versions and drew a chart; research had seven fields where the others
+  had one body. A seat chose among twelve tools and three places for one
+  act, and a person looked under three links for one piece of writing.
+- *Why Pages, and not a new name.* "Document" was the first thought, and
+  is taken: a project's own files are its documents, with a table and the
+  tool `document_read`. Pages already kept every version and held content
+  to a rule, so they took the other two in, and the `page_` tools stayed.
+  Turned down: Notes, as a new name for all three (more to rename, and one
+  more word), and Scratchpad for everything.
+- *A kind is a label.* `note`, `research` and `report`. It narrows the
+  list and tells a seat what it is writing, and no rule turns on it: any
+  page has a summary and a source line, keeps its versions, and draws a
+  chart. Research's parts are headings a new piece starts with. Turned
+  down: the page saying which headings a piece lacks, which would have
+  made the kind a rule again.
+- *The old tools are removed, not kept beside the new.* Two sets of tools
+  for one store is what this ends. A seat that calls `scratchpad_write` is
+  told there is no such tool, and `page_write` needs a `kind`, so a caller
+  written for the old page tool is told what is missing and is not left
+  writing reports by default. The cost is that whatever drives a cockpit
+  with the old names is changed before the cockpit is upgraded.
+- *One rule for what a page holds.* Scratchpads and research took any
+  Markdown and drew HTML as text; pages refused HTML and images when they
+  were saved. Pages' rule holds for all, so a refusal comes when the words
+  are written and not as something missing on the page. A row that was
+  carried is not checked by the migration, which changes nobody's words:
+  it is drawn with nothing live, and held to the rule at its next save.
+- *Carried, then dropped, in one migration.* The migration copies every
+  scratchpad and every piece of research into the pages, counts them, and
+  drops the two tables only when the counts agree; a row is copied once,
+  so it can be run again after it stopped. Keeping the tables beside the
+  pages was turned down: two places that look like the truth. A carried
+  page says what it was (`carried_from`), so the address a person kept
+  (`/scratchpad/14`) leads to it. It has one version, since neither table
+  kept an earlier one. Going back makes the two tables again, empty.
+- *The newest written first is by the day it was written.* A carried page
+  gets a new id and keeps its dates, so the list is ordered by when a page
+  was first written and not by its id.
+- *No current scratchpad.* The Scratchpad page opened on the newest one,
+  and `scratchpad_get` with no id read it. The newest note is first in the
+  list of notes, which is where `/scratchpad` leads.
+- *One switch.* `COCKPIT_PAGES` turns off the pages, the tools and the old
+  addresses. `COCKPIT_RESEARCH` is no longer read.
+
 **Coding standard.** Drupal's, as the other droost packages use, though the
 framework is Symfony: one standard across droost.
 

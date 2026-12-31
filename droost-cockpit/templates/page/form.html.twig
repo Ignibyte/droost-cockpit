@@ -1,0 +1,63 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ page ? 'Edit ' ~ page.title : 'New page' }}{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_pages') }}">Pages</a>{% if page %}<a href="{{ path('cockpit_page_show', {id: page.id}) }}">{{ page.title }}</a>{% endif %}<span>{{ page ? 'Edit' : 'New' }}</span>{% endblock %}
+{# The editor is not the cockpit's own: its files are served from here, and
+   the page's policy lets nothing of it reach another site. With scripts off
+   none of it runs, and the form is the plain box below. #}
+{% block head %}
+  <link rel="stylesheet" href="{{ asset('toastui-editor/toastui-editor.css') }}">
+  <link rel="stylesheet" href="{{ asset('toastui-editor/toastui-editor-dark.css') }}">
+  <script defer src="{{ asset('toastui-editor/toastui-editor-all.min.js') }}"></script>
+  <script defer src="{{ asset('page-editor.js') }}?v={{ cockpit_version() }}"></script>
+{% endblock %}
+{% block body %}
+  <form class="card form" method="post" id="page-form">
+    <input type="hidden" name="_token" value="{{ csrf_token('page') }}">
+    {% if page %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+    <div class="card__body stack">
+      {% if page and page.revision != revision %}<div class="flash flash--notice" id="page-form-stale">This form was opened at revision {{ revision }}, and the page is now at revision {{ page.revision }}, last written by {{ page.updatedBy }}. What you typed is below and is not saved. <a href="{{ path('cockpit_page_show', {id: page.id}) }}" target="_blank" rel="noopener">Read it as it is now</a>, then <a href="{{ path('cockpit_page_edit', {id: page.id}) }}">open it again</a> to change that.</div>{% endif %}
+      <div class="field">
+        <label class="field__label" for="title">Title</label>
+        <input class="input" id="title" name="title" value="{{ values.title }}" maxlength="120" required{{ page ? '' : ' autofocus' }}>
+      </div>
+      <div class="field">
+        <label class="field__label" for="kind">Kind</label>
+        <select class="select" id="kind" name="kind">
+          {% for key, name in kinds %}<option value="{{ key }}"{{ values.kind == key ? ' selected' }}>{{ name }}</option>{% endfor %}
+        </select>
+        <div class="field__help">A note is a working document, research is what was found when something was looked into, a report is figures to come back to. It is a label: the list is narrowed by it.</div>
+      </div>
+      <div class="field">
+        {% if page %}
+          <span class="field__label">About</span>
+          <div>{{ page.project ? page.project.name : 'Every project' }}</div>
+        {% else %}
+          <label class="field__label" for="project">About</label>
+          <select class="select" id="project" name="project">
+            {% for one in projects %}<option value="{{ one.slug }}"{{ values.project == one.slug ? ' selected' }}>{{ one.name }}</option>{% endfor %}
+            <option value=""{{ values.project == '' ? ' selected' }}>Every project</option>
+          </select>
+        {% endif %}
+      </div>
+      <div class="field">
+        <label class="field__label" for="summary">Summary</label>
+        <textarea class="textarea" id="summary" name="summary" rows="2" maxlength="400">{{ values.summary }}</textarea>
+        <div class="field__help">What it holds, in a sentence or two. May be empty.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="source">Source</label>
+        <input class="input" id="source" name="source" value="{{ values.source }}" maxlength="255">
+        <div class="field__help">Where its content came from and how old that is. May be empty.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="content">Content</label>
+        <textarea class="textarea textarea--code" id="content" name="content" rows="24" data-page-editor>{{ values.content }}</textarea>
+        <div class="field__help">Markdown: headings, text, lists, links and tables. A chart is a fenced block marked <code>chart</code> that holds its figures. HTML and images are refused. Never a secret or a token.</div>
+      </div>
+      <div class="form__actions">
+        <button class="btn btn--primary" type="submit">{{ page ? 'Save' : 'Write it' }}</button>
+        <a class="btn btn--ghost" href="{{ page ? path('cockpit_page_show', {id: page.id}) : path('cockpit_pages') }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+{% endblock %}

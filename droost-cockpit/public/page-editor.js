@@ -1,5 +1,5 @@
 /**
- * The Scratchpad's editor.
+ * The editor of a page's content.
  *
  * The New and Edit forms work without this file: a box of Markdown and a
  * button. With it, TOAST UI Editor (public/toastui-editor/, MIT) takes the
@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var box = document.querySelector('textarea[data-scratchpad-editor]');
+  var box = document.querySelector('textarea[data-page-editor]');
   if (!box || !box.form || !window.toastui || !window.toastui.Editor) { return; }
 
   var root = document.documentElement;
@@ -26,7 +26,7 @@
   }
 
   var host = document.createElement('div');
-  host.className = 'scratchpad-editor';
+  host.className = 'page-editor';
   box.parentNode.insertBefore(host, box);
 
   var editor;

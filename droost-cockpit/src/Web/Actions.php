@@ -6,7 +6,7 @@ namespace Droost\Cockpit\Web;
 
 use Droost\Cockpit\Controller\VaultController;
 use Droost\Cockpit\Domain\Jira;
-use Droost\Cockpit\Domain\Research;
+use Droost\Cockpit\Domain\Pages;
 use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Mcp\Tools;
 use Symfony\Component\Console\CommandLoader\CommandLoaderInterface;
@@ -65,8 +65,8 @@ final class Actions {
    * The tools a line of the cockpit's environment turns off, and the line.
    */
   private const SWITCHED = [
-    'research_write' => 'COCKPIT_RESEARCH=0',
-    'research_rewrite' => 'COCKPIT_RESEARCH=0',
+    'page_write' => 'COCKPIT_PAGES=0',
+    'page_rewrite' => 'COCKPIT_PAGES=0',
   ];
 
   /**
@@ -84,7 +84,7 @@ final class Actions {
     private readonly Tools $tools,
     #[Autowire(service: 'console.command_loader')]
     private readonly CommandLoaderInterface $commands,
-    private readonly Research $research,
+    private readonly Pages $pages,
     private readonly Jira $jira,
   ) {}
 
@@ -99,7 +99,7 @@ final class Actions {
       $this->router->getRouteCollection(),
       array_keys($this->tools->catalog()),
       array_values($this->commands->getNames()),
-      ($this->research->on() ? [] : self::SWITCHED) + ($this->jira->available() ? [] : self::NEEDS_JIRA),
+      ($this->pages->on() ? [] : self::SWITCHED) + ($this->jira->available() ? [] : self::NEEDS_JIRA),
     );
   }
 

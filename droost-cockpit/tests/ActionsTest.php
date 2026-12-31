@@ -51,6 +51,8 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_login_once' => '||credentials|',
     'cockpit_logout' => '||credentials|',
     'cockpit_oauth_authorize' => '||credentials|',
+    'cockpit_page_edit' => 'page_rewrite|||',
+    'cockpit_page_new' => 'page_write|||',
     'cockpit_page_remove' => '||removing|',
     'cockpit_person_password' => '|user:password||',
     'cockpit_project_add' => 'project_create|project:add||',
@@ -67,12 +69,6 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_queue_place' => 'queue_place|||',
     'cockpit_request_answer' => 'request_answer||answering|',
     'cockpit_request_overrule' => 'request_overrule|||',
-    'cockpit_research_edit' => 'research_rewrite|||',
-    'cockpit_research_new' => 'research_write|||',
-    'cockpit_research_remove' => '||removing|',
-    'cockpit_scratchpad_edit' => 'scratchpad_rewrite|||',
-    'cockpit_scratchpad_new' => 'scratchpad_write|||',
-    'cockpit_scratchpad_remove' => '||removing|',
     'cockpit_session_command' => 'session_command|||',
     'cockpit_spec_edit' => 'spec_save|||',
     'cockpit_spec_mark' => 'spec_mark||deciding|',
@@ -721,31 +717,31 @@ final class ActionsTest extends CockpitTestCase {
   }
 
   /**
-   * With Research off, its two actions are said to be off and do not fail.
+   * With Pages off, their two actions are said to be off and do not fail.
    */
-  public function testResearchTurnedOffIsNotFailure(): void {
-    $this->with('COCKPIT_RESEARCH', '0', function (): void {
-      self::assertFalse(self::service(Tools::class)->exists('research_write'));
+  public function testPagesTurnedOffIsNotFailure(): void {
+    $this->with('COCKPIT_PAGES', '0', function (): void {
+      self::assertFalse(self::service(Tools::class)->exists('page_write'));
 
       $look = self::service(Actions::class)->look();
 
       self::assertSame([], $look['problems']);
       $actions = array_column($look['actions'], NULL, 'route');
-      self::assertSame(['research_write' => 'COCKPIT_RESEARCH=0'], $actions['cockpit_research_new']['off']);
-      self::assertSame(['research_rewrite' => 'COCKPIT_RESEARCH=0'], $actions['cockpit_research_edit']['off']);
-      self::assertSame([], $actions['cockpit_scratchpad_new']['off']);
+      self::assertSame(['page_write' => 'COCKPIT_PAGES=0'], $actions['cockpit_page_new']['off']);
+      self::assertSame(['page_rewrite' => 'COCKPIT_PAGES=0'], $actions['cockpit_page_edit']['off']);
+      self::assertSame([], $actions['cockpit_todo_new']['off'] ?? [], 'and no other action is');
       $printed = $this->cockpit(['actions']);
       self::assertSame(0, $printed['exit']);
-      self::assertMatchesRegularExpression('#^GET\|POST +/research/new +tool research_write \(turned off: COCKPIT_RESEARCH=0\)$#m', $printed['out']);
+      self::assertMatchesRegularExpression('#^GET\|POST +/pages/new +tool page_write \(turned off: COCKPIT_PAGES=0\)$#m', $printed['out']);
     });
     // A tool that is gone for no such reason is a failure.
     $routes = self::service(RouterInterface::class)->getRouteCollection();
-    $tools = array_values(array_diff(array_keys(self::service(Tools::class)->catalog()), ['research_write']));
+    $tools = array_values(array_diff(array_keys(self::service(Tools::class)->catalog()), ['page_write']));
     $kernel = self::$kernel;
     self::assertNotNull($kernel);
     $gone = Actions::check($routes, $tools, array_keys(new Application($kernel)->all('cockpit')), Actions::NEEDS_JIRA);
     self::assertCount(1, $gone['problems']);
-    self::assertStringEndsWith('names the tool research_write, and the cockpit has no such tool.', $gone['problems'][0]);
+    self::assertStringEndsWith('names the tool page_write, and the cockpit has no such tool.', $gone['problems'][0]);
   }
 
   /**

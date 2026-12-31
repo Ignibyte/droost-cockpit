@@ -58,7 +58,7 @@ something that was then undone.
 | `SessionRequestAnswered` | that was answered | `request`, `actor` (`Droost\Cockpit\Domain\TheRecord` when the cockpit answered from what a person put on record) |
 | `SessionStuck` | the cockpit noticed a session is stuck; sent once | `session`, `kind` (`silent`, `quiet`, `repeating`), `detail`, `paused` |
 | `SessionChanged` | an agent's session opened, changed state, ended, or got steps or journal lines (a sync that brings nothing new sends none; one that changes the state and brings lines sends one of each) | `session`, `what` (`opened`, `state`, `ended`, `lines`) |
-| `Removed` | a person removed a ticket, a spec, a scratchpad, a piece of research (`kind` is `research`), a page a seat wrote (`kind` is `page`), a to-do (`kind` is `todo`), a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
+| `Removed` | a person removed a ticket, a spec, a page (`kind` is `page`, whichever kind of page it is; `scratchpad` and `research` are in the log only for what was removed before those were pages), a to-do (`kind` is `todo`), a seat or a project; never sent for a removal that was refused | `removal` (its `kind`, `name`, `title`, `projectSlug`, `reason`, `note`), `actor` |
 
 `actor` is a `Droost\Cockpit\Domain\ActorInterface`: a seat (a program), a person
 signed in, or the operator at the cockpit's own command. `isPerson()` tells
@@ -232,7 +232,7 @@ A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
 `chevron-down`, `sun`, `moon`, `menu`, `external`, `edit`, `play`,
 `pause`, `refresh`, `copy`, `contrast`, `names`, `default`. The cockpit's
 own entries use `dashboard`, `questions`, `agents`, `activity`,
-`scratchpad`, `research`, `pages`, `todo`, `vault`, `projects`, `user`,
+`pages`, `todo`, `vault`, `projects`, `user`,
 `extensions`, `tickets`,
 `queue`, `runs`, `specs`, `knowledge` and `settings`, each once: two
 entries with one icon are hard to tell apart.
@@ -305,7 +305,7 @@ whoever is signed in: a page or a panel that reads that way narrows it to
 `Workbench::ids()` itself. A `TicketPanelInterface` panel is shown on a
 ticket's page, which only someone in its project opens. A Doctrine query of its
 own also finds what was removed, which the services leave out: it asks for
-`removedAt IS NULL` on a ticket, a spec, a scratchpad, a piece of research, a page, a to-do and a project, and for `live = 1`
+`removedAt IS NULL` on a ticket, a spec, a page, a to-do and a project, and for `live = 1`
 on a seat.
 
 ## Say what else does what a page does
@@ -368,9 +368,7 @@ Ask for the cockpit's services in a constructor, by class:
 | `Runs` | runs, their events, questions and answers |
 | `Specs` | specs and their revisions |
 | `Knowledge` | entries and the projects' documents |
-| `Scratchpads` | the working documents: `latest($actor)` and `current($actor)` for what an actor reaches, `get()`, `write()`, and `rewrite()`, which must be given the revision that was read and refuses when the scratchpad is no longer at it. Each takes the actor and answers another project's scratchpad as one that is not there |
-| `Research` | the pieces of research: `latest($actor)` for what an actor reaches, `get()`, `write($projectId, $parts, $actor)`, and `rewrite($id, $revision, $parts, $actor)`, which must be given the revision that was read, changes the parts it is given and refuses when the piece is no longer at that revision. `$parts` is an array by name: `title`, `question`, `sources`, `verified`, `inferred`, `age`, `decisions`, `body`; `Research::PARTS` has each part's heading and the most characters it holds. Each takes the actor and answers another project's piece as one that is not there. `on()` says whether this cockpit has Research turned on (`COCKPIT_RESEARCH`): off, the cockpit shows no page, link or tool of its own for it, and the service works as before |
-| `Pages` | the pages a seat writes through a tool: `latest($actor)` for what an actor reaches, `get($id, $actor, $revision)` for one as it stands or as it stood, `write($projectId, $title, $content, $actor)`, and `rewrite($id, $revision, $title, $content, $actor)`, which must be given the revision that was read, changes the title, the content or both (`NULL` leaves one as it was), keeps what the page was as a version and refuses when the page is no longer at that revision. Both refuse content a page may not hold, through `PageContent::check()`: HTML, an image, an unsafe link, a chart that cannot be drawn. `PageContent::html()` draws content (`page_content` in Twig), and `Chart::read()` reads a chart's figures. Each takes the actor and answers another project's page as one that is not there. `on()` says whether this cockpit has Pages turned on (`COCKPIT_PAGES`): off, the cockpit shows no address, link or tool of its own for them, and the service works as before |
+| `Pages` | the cockpit's long writing in Markdown, which a seat writes through a tool and a person on the page: notes, research and reports (`Pages::KINDS`), a kind being a label. `latest($actor, $projectId, $limit, $kind)` for what an actor reaches, the newest written first, all of it or one kind; `get($id, $actor, $revision)` for one as it stands or as it stood; `write($projectId, $kind, $title, $summary, $source, $content, $actor)`; and `rewrite($id, $revision, $changes, $actor)`, which must be given the revision that was read, changes what `$changes` names (any of `title`, `kind`, `summary`, `source` and `content`, each whole), keeps what the page was as a version, and refuses when the page is no longer at that revision. `version()` and `versions()` read what it was. `carried($from, $id, $actor)` is the page a scratchpad or a piece of research became. Each takes the actor and answers another project's page as one that is not there. Content a page may not hold (HTML, an image, an unsafe link, a chart that cannot be drawn) is refused by `PageContent::check()`; `PageContent::html()` draws it. `on()` says whether this cockpit has Pages. There is no `Scratchpads` and no `Research` service any more, and no `$cockpit->scratchpads` or `$cockpit->research`: an extension that wrote a scratchpad writes a page of kind `note` |
 | `Todos` | the to-do list: `listing($actor, $projectId, $tag, $all, $dueWithin)` answers `open`, `done` and `older` for what an actor reaches; `get()`, `add()` and `edit()`; `done()` and `reopen()`, which refuse an actor that is neither a person nor a manager's seat; `Todos::due()` reads a time due. Each takes the actor and answers another project's to-do as one that is not there, and each that depends on the time takes the moment as its last argument, for a test |
 | `Seats`, `Projects` | the seats and the projects; `Seats::revoke()` and `Projects::remove()` remove one, a person's only |
 | `Members` | who is in a project: `of()`, `add()` and `remove()` (an admin's or the operator's, each an entry in the People log), `projects($actor)` and `ids($actor)` for what an actor may use, `sees()` and `seats()` for the seats they are shown |
@@ -382,12 +380,12 @@ Ask for the cockpit's services in a constructor, by class:
 | `Sessions` | agent sessions, what they wait on, and how one is stuck |
 | `Reading` | what a question is about: `about($questionOrRequest)` answers its ticket's key, the ticket and the spec it builds when the cockpit holds them, the run, the session, and for a run's question the session's question that waits beside it (`cockpit_about()` in Twig); `requests($ticket)` and `questions($ticket)` are the questions open on a ticket. It does not ask who is looking: narrow to `Workbench::ids()` first, as with any reading across projects |
 | `Answers` | the answers on record |
-| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Scratchpads::remove()`, `Research::remove()`, `Pages::remove()`, `Todos::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
+| `Removals` | the Removed log: `latest($actor, $projectIds)`. `Tickets::remove()`, `Specs::remove()`, `Pages::remove()`, `Todos::remove()`, `Seats::revoke()` and `Projects::remove()` refuse any actor that is not a person, so a tool an extension adds cannot remove anything |
 
 Change things through these services and not by writing to the entities:
 the rules (who may move a ticket, that a ticket's log is never rewritten,
 that a move is one of the table's) are in the services, and so are the
-events. `Tickets`, `Specs`, `Scratchpads`, `Research`, `Pages` and `Todos` refuse an actor who may not
+events. `Tickets`, `Specs`, `Pages` and `Todos` refuse an actor who may not
 use the project, as if the project were not there; hand them the person signed in
 (`WebController::person()`) and the rule holds for your page too. Reading through Doctrine (`EntityManagerInterface`, the entities in
 `Droost\Cockpit\Entity`) is fine.

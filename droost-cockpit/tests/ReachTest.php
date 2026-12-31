@@ -36,7 +36,7 @@ final class ReachTest extends CockpitTestCase {
    *
    * Rae is in the first project (harbour) and Kit in the second (quayside).
    *
-   * @return array{demo: array{project: int, person: \Droost\Cockpit\Entity\User, desk: \Droost\Cockpit\Entity\Seat, agent: \Droost\Cockpit\Entity\Seat, token: string}, second: array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}, rae: \Droost\Cockpit\Entity\User, kit: \Droost\Cockpit\Entity\User}
+   * @return array{demo: array{project: int, person: \Droost\Cockpit\Entity\User, desk: \Droost\Cockpit\Entity\Seat, agent: \Droost\Cockpit\Entity\Seat, token: string}, second: array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, note: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int}, rae: \Droost\Cockpit\Entity\User, kit: \Droost\Cockpit\Entity\User}
    *   The demo, the second project's things, and the two people.
    */
   private function scene(): array {
@@ -53,7 +53,7 @@ final class ReachTest extends CockpitTestCase {
   /**
    * What is asked of each route, for the second project.
    *
-   * @param array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, scratchpad: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int} $second
+   * @param array{project: int, slug: string, seat: \Droost\Cockpit\Entity\Seat, token: string, ticket: string, run: string, spec: string, entry: int, note: int, research: int, page: int, todo: int, document: string, question: int, session: int, request: int, answered: int, answer: int} $second
    *   The second project's things.
    *
    * @return list<array{route: string, method: string, parameters: array<array-key, mixed>, fields: array<array-key, mixed>, expect: int, admin: int}>
@@ -137,31 +137,25 @@ final class ReachTest extends CockpitTestCase {
     $instead = ['project' => 'harbour', 'supersedes' => $second['entry']];
     $ask('cockpit_knowledge_new', 'GET', $instead, [], 404, 404);
     $ask('cockpit_knowledge_new', 'POST', $instead, $entry, 404, 404);
-    // A scratchpad is under no project's address: the second project's is
-    // not found by its number, and none is written into that project.
-    $pad = ['id' => $second['scratchpad']];
-    $text = ['title' => 'Retitled', 'summary' => '', 'source' => '', 'body' => 'Other words.'];
-    $ask('cockpit_scratchpad_show', 'GET', $pad);
-    $ask('cockpit_scratchpad_edit', 'GET', $pad);
-    $ask('cockpit_scratchpad_edit', 'POST', $pad, $text + ['revision' => '1']);
-    $ask('cockpit_scratchpad_remove', 'GET', $pad);
-    $ask('cockpit_scratchpad_remove', 'POST', $pad, ['reason' => 'From outside.']);
-    $ask('cockpit_scratchpad_new', 'POST', [], $text + ['project' => $second['slug']]);
-    // Nor is a piece of research: the second project's is not found by its
-    // number, and none is written into that project.
-    $piece = ['id' => $second['research']];
-    $parts = ['title' => 'Retitled', 'question' => 'Slipped in?', 'body' => 'Other words.'];
-    $ask('cockpit_research_show', 'GET', $piece);
-    $ask('cockpit_research_edit', 'GET', $piece);
-    $ask('cockpit_research_edit', 'POST', $piece, $parts + ['revision' => '1']);
-    $ask('cockpit_research_remove', 'GET', $piece);
-    $ask('cockpit_research_remove', 'POST', $piece, ['reason' => 'From outside.']);
-    $ask('cockpit_research_new', 'POST', [], $parts + ['project' => $second['slug']]);
+    // A page is under no project's address: the second project's note, its
+    // piece of research and its report are not found by their numbers, as
+    // they stand or as they stood, are not rewritten or removed, and none
+    // is written into that project.
+    $text = ['title' => 'Retitled', 'kind' => 'note', 'summary' => '', 'source' => '', 'content' => 'Other words.'];
+    foreach ([$second['note'], $second['research']] as $id) {
+      $ask('cockpit_page_show', 'GET', ['id' => $id]);
+      $ask('cockpit_page_edit', 'GET', ['id' => $id]);
+      $ask('cockpit_page_edit', 'POST', ['id' => $id], $text + ['revision' => '1']);
+      $ask('cockpit_page_remove', 'GET', ['id' => $id]);
+      $ask('cockpit_page_remove', 'POST', ['id' => $id], ['reason' => 'From outside.']);
+    }
+    $ask('cockpit_page_new', 'POST', [], $text + ['project' => $second['slug']]);
     // Nor is a page a seat wrote: the second project's is not found by its
     // number, as it stands or as it stood, and is not removed.
     $page = ['id' => $second['page']];
     $ask('cockpit_page_show', 'GET', $page);
     $ask('cockpit_page_version', 'GET', $page + ['revision' => 1]);
+    $ask('cockpit_page_edit', 'GET', $page);
     $ask('cockpit_page_remove', 'GET', $page);
     $ask('cockpit_page_remove', 'POST', $page, ['reason' => 'From outside.']);
     // Nor is a to-do: the second project's is not found by its number, to
@@ -219,12 +213,19 @@ final class ReachTest extends CockpitTestCase {
     $ask('cockpit_questions', 'GET', [], [], 200);
     $ask('cockpit_question_record', 'GET', [], [], 200);
     $ask('cockpit_question_record', 'GET', ['retired' => '1'], [], 200);
-    $ask('cockpit_scratchpad', 'GET', [], [], 200);
-    $ask('cockpit_scratchpads', 'GET', [], [], 200);
-    $ask('cockpit_scratchpad_new', 'GET', [], [], 200);
-    $ask('cockpit_research', 'GET', [], [], 200);
-    $ask('cockpit_research_new', 'GET', [], [], 200);
     $ask('cockpit_pages', 'GET', [], [], 200);
+    foreach (['note', 'research', 'report'] as $kind) {
+      $ask('cockpit_pages', 'GET', ['kind' => $kind], [], 200);
+    }
+    $ask('cockpit_page_new', 'GET', [], [], 200);
+    // The addresses scratchpads and research had lead to the Pages list,
+    // for anyone; and nothing in the demo was carried from either, so the
+    // address of one answers that there is none, an admin too.
+    $ask('cockpit_scratchpad', 'GET', [], [], 301, 301);
+    $ask('cockpit_scratchpads', 'GET', [], [], 301, 301);
+    $ask('cockpit_research', 'GET', [], [], 301, 301);
+    $ask('cockpit_carried', 'GET', ['from' => 'scratchpad', 'id' => 1], [], 404, 404);
+    $ask('cockpit_carried', 'GET', ['from' => 'research', 'id' => 1], [], 404, 404);
     $ask('cockpit_todos', 'GET', [], [], 200);
     $ask('cockpit_todos', 'GET', ['all' => '1'], [], 200);
     $ask('cockpit_todo_new', 'GET', [], [], 200);

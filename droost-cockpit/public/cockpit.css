@@ -1565,3 +1565,6 @@ a.pill:focus-visible { border-radius: var(--ck-radius-pill); }
   .main { padding: 0; }
   .card, .stat, .question { box-shadow: none; break-inside: avoid; }
 }
+
+/* A page's summary: under its title in the list, and above its content. */
+.table .page__summary { font-size: var(--ck-font-size-s); max-width: 60ch; }
