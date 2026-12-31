@@ -1,6 +1,6 @@
 ---
 title: Scratchpads, research and pages are one kind of document: Markdown a person can edit on the page, with every earlier version kept
-status: review
+status: done
 ticket_number: 82
 type: feature
 priority: 20

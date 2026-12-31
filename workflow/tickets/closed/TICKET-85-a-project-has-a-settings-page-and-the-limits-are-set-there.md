@@ -1,6 +1,6 @@
 ---
 title: A project has a Settings page, and the limits are set there, per project, and no longer on the Dashboard
-status: review
+status: done
 ticket_number: 85
 type: feature
 priority: 23

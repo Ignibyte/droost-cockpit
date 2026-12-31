@@ -1,6 +1,6 @@
 ---
 title: A project's specs show on its Specs page, and it is decided who keeps a spec: droost or the cockpit
-status: review
+status: done
 ticket_number: 88
 type: bug
 priority: 26

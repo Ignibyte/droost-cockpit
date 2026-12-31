@@ -1,6 +1,6 @@
 ---
 title: Version 0.6.0: the version's places say 0.6.0, ready to push and release
-status: review
+status: done
 ticket_number: 92
 type: task
 created: 2026-12-31

@@ -1,6 +1,6 @@
 ---
 title: A page holds components: a named block in its Markdown is drawn by PHP behind it, from a folder of its own
-status: review
+status: done
 ticket_number: 83
 type: feature
 priority: 21

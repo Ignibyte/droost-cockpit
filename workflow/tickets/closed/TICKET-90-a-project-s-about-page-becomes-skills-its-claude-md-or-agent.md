@@ -1,6 +1,6 @@
 ---
 title: A project's About page becomes Skills: its CLAUDE.md or AGENTS.md to edit, and its hooks and skills
-status: review
+status: done
 ticket_number: 90
 type: feature
 priority: 28
