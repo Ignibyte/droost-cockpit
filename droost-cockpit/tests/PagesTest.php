@@ -99,7 +99,9 @@ final class PagesTest extends CockpitTestCase {
     ], $cockpits);
     self::assertSame([NULL, 'Cockpit', 'Release'], $crawler->filter('.topbar .nav__list')->each(static fn ($group): ?string => $group->attr('aria-label')));
     $projects = $crawler->filter('.masthead > .projectbar .nav__label')->each(static fn ($label): string => $label->text());
-    self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'About'], $projects);
+    self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'About', 'Settings'], $projects);
+    // The cockpit's own bar has no Settings: there is none for all projects.
+    self::assertNotContains('Settings', $cockpits);
 
     // Which project the second bar is of, and which of its links this is.
     self::assertSelectorTextContains('.projectbar__name', 'Harbour Lights');
@@ -110,7 +112,7 @@ final class PagesTest extends CockpitTestCase {
     // A page of no project keeps the project's bar, and marks its own link.
     $crawler = $this->browser->request('GET', '/agents');
     self::assertSame(['Agents'], $crawler->filter('.masthead [aria-current="page"]')->each(static fn ($link): string => trim($link->text())));
-    self::assertCount(6, $crawler->filter('.projectbar .nav__link'));
+    self::assertCount(7, $crawler->filter('.projectbar .nav__link'));
 
     // With a second project the name is the switch.
     $this->cockpit->projects->create('pier', 'Pier Shop', 'The shop.', 'git@example.test:pier/shop.git');

@@ -657,7 +657,7 @@ final class QueueTest extends CockpitTestCase {
       }
       catch (CockpitError $refused) {
         self::assertSame(403, $refused->status, $who);
-        self::assertSame('the limits over all projects are an admin\'s: an admin sets them on the Dashboard, and no seat sets them.', $refused->getMessage(), $who);
+        self::assertSame('the limits over all projects are an admin\'s: an admin sets them on the Projects page, and no seat sets them.', $refused->getMessage(), $who);
       }
       self::assertSame($none, $this->cockpit->queue->overAllLimits(), $who);
     }

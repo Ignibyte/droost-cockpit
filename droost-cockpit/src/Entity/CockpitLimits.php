@@ -11,7 +11,7 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * How many tickets agents may work at once over all projects, and what a
  * day's sessions over all projects may cost. An admin sets them on the
- * Dashboard. The row is also what a request for work locks, so the cockpit
+ * Projects page. The row is also what a request for work locks, so the cockpit
  * decides one request at a time over all projects.
  */
 #[ORM\Entity]

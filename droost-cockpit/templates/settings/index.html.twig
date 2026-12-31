@@ -1,0 +1,38 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as icons %}
+{% import '_ui.html.twig' as ui %}
+{% block title %}Settings{% endblock %}
+{% block subtitle %}What is set for this project and for no other.{% endblock %}
+{% block crumbs %}<a href="{{ path('cockpit_project', {project: project.slug}) }}">{{ project.name }}</a><span>Settings</span>{% endblock %}
+{% block body %}
+  {# A page of cards, one for each thing that is set. Each card is a block of its own, with its own id and its own form. #}
+  <div class="stack" id="settings">
+    {% block settings_limits %}
+      <div class="card" id="limits">
+        <div class="card__header"><div class="card__title">Limits</div></div>
+        <form class="card__body stack" method="post" action="{{ path('cockpit_settings_limits', {project: project.slug}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('settings') }}">
+          <div class="grid grid--2">
+            <div class="field">
+              <label class="field__label" for="at_once">Tickets at once</label>
+              <input class="input" id="at_once" name="at_once" type="number" min="0" max="50" value="{{ limits.at_once }}">
+              <div class="field__help">0 is one for each agent and no other limit. An agent never works two at once.</div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="day_budget_usd">A day may cost (US dollars)</label>
+              <input class="input" id="day_budget_usd" name="day_budget_usd" inputmode="decimal" value="{{ limits.day_budget_usd }}" placeholder="no limit">
+              <div class="field__help">When today's sessions have cost this much, nothing new starts until tomorrow. What is being worked goes on.</div>
+            </div>
+          </div>
+          <div class="form__actions"><button class="btn btn--primary" type="submit">Save limits</button></div>
+          {% if limits.changed_by %}<p class="field__help" id="limits-changed">Last changed by {{ limits.changed_by }}, {{ project.queueChangedAt|ago }}.</p>{% endif %}
+          {% if over_all.at_once or over_all.day_budget_usd is not null %}
+            <p class="field__help" id="settings-over-all">Over all projects the cockpit allows {{ over_all.at_once ? over_all.at_once ~ ' ticket' ~ (over_all.at_once == 1 ? '' : 's') ~ ' at once' : 'any number at once' }} and {{ over_all.day_budget_usd is not null ? '$' ~ over_all.day_budget_usd|number_format(2) ~ ' a day' : 'any cost a day' }}; those limits hold beside this project's own. An admin sets them on <a href="{{ path('cockpit_projects') }}#limits-over-all">the Projects page</a>.</p>
+          {% endif %}
+          <p class="field__help">How many are being worked and what today has cost is on <a href="{{ path('cockpit_queue', {project: project.slug}) }}">the Queue page</a>, where the queue is held and released.</p>
+        </form>
+      </div>
+    {% endblock %}
+    {% block settings_more %}{% endblock %}
+  </div>
+{% endblock %}

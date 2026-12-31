@@ -65,11 +65,12 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_question_answer' => 'question_answer||answering|',
     'cockpit_question_record_add' => 'record_save|||',
     'cockpit_question_record_retire' => 'record_save|||',
-    'cockpit_queue_limits' => 'queue_limits|||',
+    'cockpit_queue_hold' => 'queue_limits|||',
     'cockpit_queue_place' => 'queue_place|||',
     'cockpit_request_answer' => 'request_answer||answering|',
     'cockpit_request_overrule' => 'request_overrule|||',
     'cockpit_session_command' => 'session_command|||',
+    'cockpit_settings_limits' => 'queue_limits|||',
     'cockpit_spec_edit' => 'spec_save|||',
     'cockpit_spec_mark' => 'spec_mark||deciding|',
     'cockpit_spec_new' => 'spec_save|||',
@@ -659,7 +660,7 @@ final class ActionsTest extends CockpitTestCase {
     catch (CockpitError $error) {
       $refused = $error->getMessage();
     }
-    self::assertStringContainsString('no seat sets them', $refused);
+    self::assertSame('the limits over all projects are an admin\'s: an admin sets them on the Projects page, and no seat sets them.', $refused);
   }
 
   /**
@@ -672,6 +673,12 @@ final class ActionsTest extends CockpitTestCase {
     self::assertMatchesRegularExpression('#^POST +/p/\{project\}/tickets/\{key\}/move +tool ticket_move; excepted: deciding$#m', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/agents/\{name\}/agent +cockpit seat:agent$#m', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/limits +waits on TICKET-80$#m', $printed['out']);
+    // A project's limits are set on its Settings page and its queue is held
+    // on its Queue page: each is the tool queue_limits, and the address the
+    // two shared is gone.
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/settings/limits +tool queue_limits$#m', $printed['out']);
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/queue/hold +tool queue_limits$#m', $printed['out']);
+    self::assertStringNotContainsString('/p/{project}/queue/limits', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/vault/add +excepted: vault$#m', $printed['out']);
     foreach (Actions::EXCEPTIONS as $name => $reason) {
       self::assertStringContainsString($name . ': ' . $reason . "\n", $printed['out']);

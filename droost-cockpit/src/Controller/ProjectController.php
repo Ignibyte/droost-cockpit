@@ -21,6 +21,8 @@ final class ProjectController extends WebController {
 
   /**
    * The projects the person is in; every project, for an admin.
+   *
+   * An admin has the form of the limits over all projects here as well.
    */
   #[Route('/projects', name: 'cockpit_projects', methods: ['GET'])]
   public function index(): Response {
@@ -28,7 +30,10 @@ final class ProjectController extends WebController {
     foreach ($this->workbench->projects() as $project) {
       $projects[] = ['project' => $project, 'counts' => $this->cockpit->projects->counts($project)];
     }
-    return $this->render('project/index.html.twig', ['projects' => $projects]);
+    return $this->render('project/index.html.twig', [
+      'projects' => $projects,
+      'over_all' => $this->cockpit->queue->overAllLimits(),
+    ]);
   }
 
   /**

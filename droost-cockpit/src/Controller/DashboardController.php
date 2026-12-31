@@ -16,7 +16,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * The dashboard: every panel the cockpit and its extensions have.
  *
- * It is also where an admin sets the limits over all projects.
+ * The limits over all projects are posted here, from the form an admin has
+ * on the Projects page.
  */
 final class DashboardController extends WebController {
 
@@ -58,12 +59,11 @@ final class DashboardController extends WebController {
     }
     return $this->render('dashboard/index.html.twig', [
       'panels' => $rendered,
-      'over_all' => $this->cockpit->queue->overAllLimits(),
     ]);
   }
 
   /**
-   * Sets the limits over all projects. An admin's.
+   * Sets the limits over all projects. An admin's, on the Projects page.
    */
   #[Route('/limits', name: 'cockpit_limits', methods: ['POST'])]
   #[Does(ticket: 'TICKET-80')]
@@ -74,7 +74,7 @@ final class DashboardController extends WebController {
       'at_once' => self::whole(self::field($request, 'at_once')),
       'day_budget_usd' => self::amount(self::field($request, 'day_budget_usd')),
     ], $this->person()), 'The limits over all projects are saved.');
-    return $this->redirectToRoute('cockpit_dashboard', [], Response::HTTP_SEE_OTHER);
+    return $this->redirectToRoute('cockpit_projects', [], Response::HTTP_SEE_OTHER);
   }
 
   /**

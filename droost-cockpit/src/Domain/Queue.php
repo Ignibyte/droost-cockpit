@@ -293,7 +293,7 @@ final class Queue {
    */
   public function setOverAll(array $changes, ActorInterface $by): array {
     if (!$by instanceof User || !$by->isAdmin()) {
-      throw CockpitError::forbidden('the limits over all projects are an admin\'s: an admin sets them on the Dashboard, and no seat sets them.');
+      throw CockpitError::forbidden('the limits over all projects are an admin\'s: an admin sets them on the Projects page, and no seat sets them.');
     }
     $atOnce = NULL;
     if (array_key_exists('at_once', $changes)) {

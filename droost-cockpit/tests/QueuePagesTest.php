@@ -88,7 +88,7 @@ final class QueuePagesTest extends CockpitTestCase {
   }
 
   /**
-   * A person arranges the queue, holds it and sets its limits on its page.
+   * A person arranges the queue and holds it there; no limit is set there.
    */
   public function testPersonRunsTheQueue(): void {
     ['project' => $project, 'token' => $token] = $this->scene();
@@ -105,31 +105,66 @@ final class QueuePagesTest extends CockpitTestCase {
     self::assertSelectorTextContains('#queue-verdict', 'Next is TICKET-2');
     self::assertSame(['TICKET-2', 'TICKET-1', 'TICKET-3'], array_column($this->cockpit->tickets->list($project, 'ready'), 'id'));
 
+    // Holding and releasing are a button here, posted to an address of
+    // their own.
+    self::assertSame('/p/demo/queue/hold', $this->browser->getCrawler()->selectButton('Hold the queue')->form()->getFormNode()->getAttribute('action'));
     $this->browser->submitForm('Hold the queue');
+    self::assertResponseRedirects('/p/demo/queue');
     $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'The queue is held.');
     self::assertSelectorTextContains('#queue-verdict', 'The queue is held by Chad');
     self::assertNull($this->api($token, '/queue/next')['ticket'], 'held on the page, it gives an agent nothing');
+    self::assertSame('/p/demo/queue/hold', $this->browser->getCrawler()->selectButton('Release the queue')->form()->getFormNode()->getAttribute('action'));
     $this->browser->submitForm('Release the queue');
-    $this->browser->followRedirect();
+    $crawler = $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'The queue is released.');
+    self::assertFalse($this->cockpit->queue->limits($this->cockpit->projects->entity($project))['held']);
 
-    $this->browser->submitForm('Save limits', ['at_once' => '1', 'day_budget_usd' => '$25']);
-    $this->browser->followRedirect();
-    self::assertSelectorTextContains('.flash--success', 'Limits saved.');
-    $limits = $this->cockpit->queue->limits($this->cockpit->projects->entity($project));
-    self::assertSame([FALSE, 1, 25.0, 'Chad'], [
-      $limits['held'],
-      $limits['at_once'],
-      $limits['day_budget_usd'],
-      $limits['changed_by'],
-    ]);
-    $this->browser->submitForm('Save limits', ['at_once' => 'many']);
-    $this->browser->followRedirect();
-    self::assertSelectorTextContains('.flash--error', 'whole number from 0 to 50');
+    // No form here sets the limits: they are set on the Settings page, which
+    // this page links to.
+    self::assertSelectorNotExists('#at_once');
+    self::assertSelectorNotExists('#day_budget_usd');
+    self::assertSelectorNotExists('input[name="at_once"], input[name="day_budget_usd"]');
+    self::assertCount(0, $crawler->selectButton('Save limits'));
+    self::assertSame([], array_values(array_filter(
+      $crawler->filter('form')->each(static fn ($form): string => (string) $form->attr('action')),
+      static fn (string $action): bool => str_contains($action, 'limits'),
+    )), 'no form posts to an address of limits');
+    self::assertSelectorExists('#queue-limits a[href="/p/demo/settings#limits"]');
+    self::assertSelectorTextContains('#queue-limits', 'They are set on the project\'s Settings page.');
+    self::assertStringNotContainsString('Dashboard', $crawler->filter('.page-body')->text());
 
+    // The address the form had is gone: not found, with a good token too,
+    // and nothing is changed.
+    $form = bin2hex(random_bytes(8));
+    $session = $this->browser->getRequest()->getSession();
+    $session->set('_csrf/queue', $form);
+    $session->save();
+    $before = $this->everything();
+    $nine = ['_token' => $form, 'at_once' => '9', 'day_budget_usd' => '9'];
+    $this->browser->request('POST', '/p/demo/queue/limits', $nine);
+    self::assertResponseStatusCodeSame(404);
+    $this->browser->request('POST', '/p/demo/queue/limits', ['_token' => $form, 'hold' => '1']);
+    self::assertResponseStatusCodeSame(404);
+    self::assertSame($before, $this->everything());
+    // What is neither holding nor releasing is refused by the rule.
+    $this->browser->request('POST', '/p/demo/queue/hold', ['_token' => $form, 'at_once' => '9']);
+    self::assertResponseRedirects('/p/demo/queue');
+    $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--error', 'Nothing to set');
+    self::assertSame(0, $this->cockpit->queue->limits($this->cockpit->projects->entity($project))['at_once']);
+
+    $chad = $this->cockpit->people->find('chad') ?? self::fail('there is a person chad');
+    $entity = $this->cockpit->projects->entity($project);
+    $this->cockpit->queue->setLimits($entity, ['at_once' => 1, 'day_budget_usd' => 25], $chad);
     $given = $this->api($token, '/queue/next', ['session' => ['cwd' => '/work/site']]);
     self::assertSame('TICKET-2', self::dig($given, 'ticket', 'id'));
     $this->browser->request('GET', '/p/demo/queue');
     self::assertSelectorTextContains('#queue-verdict', '1 ticket is being worked, and the project allows 1 at once.');
+    // Still said against the project's limits.
+    self::assertSelectorTextSame('#queue-now .stat:nth-child(3) .stat__value', '1 of 1');
+    self::assertSelectorTextSame('#queue-now .stat:nth-child(4) .stat__value', '$0.00 of $25.00');
+    self::assertSelectorTextContains('#queue-limits', '1 ticket at once, and $25.00 a day.');
     self::assertSelectorTextContains('#queue-list', 'agent');
 
     $this->browser->request('POST', '/p/demo/queue/place', [
@@ -353,16 +388,31 @@ final class QueuePagesTest extends CockpitTestCase {
   }
 
   /**
-   * An admin sets the limits over all projects on the Dashboard; nobody else.
+   * An admin sets the limits over all projects on the Projects page.
+   *
+   * Nobody else does, and the Dashboard has no form of them.
    */
-  public function testAdminSetsTheLimitsOnTheDashboard(): void {
+  public function testAdminSetsTheLimitsOnTheProjectsPage(): void {
     ['admin' => $admin] = $this->plan();
     $this->browser->loginUser($admin);
 
-    $crawler = $this->browser->request('GET', '/');
+    // The Dashboard has no form of limits, and still has the numbers.
+    $this->browser->request('GET', '/');
+    self::assertResponseIsSuccessful();
+    self::assertSelectorNotExists('#limits-over-all');
+    self::assertSelectorNotExists('form[action="/limits"]');
+    self::assertSelectorNotExists('#over_all_at_once, #over_all_day_budget_usd, input[name="at_once"], input[name="day_budget_usd"]');
+    self::assertSelectorExists('#over-all-working .stat__value');
+    self::assertSelectorExists('#project-demo .project-queue__working');
+
+    $crawler = $this->browser->request('GET', '/projects');
+    self::assertResponseIsSuccessful();
+    self::assertSelectorTextContains('#limits-over-all .card__title', 'Limits over all projects');
+    self::assertSame('/limits', $crawler->filter('#limits-over-all form')->attr('action'));
+    self::assertSelectorTextContains('#limits-over-all-changed', 'Each project\'s own limits, set on its Settings page, hold as well.');
     self::assertSelectorTextContains('#limits-over-all-changed', 'No admin has set them: the cockpit has no limit over all projects.');
     $this->browser->submit($crawler->filter('#limits-over-all form')->form(['at_once' => '3', 'day_budget_usd' => '$4']));
-    self::assertResponseRedirects('/');
+    self::assertResponseRedirects('/projects');
     $crawler = $this->browser->followRedirect();
     self::assertSelectorTextContains('.flash--success', 'The limits over all projects are saved.');
     self::assertSelectorTextContains('#limits-over-all-changed', 'Last changed by Ada, just now.');
@@ -407,10 +457,13 @@ final class QueuePagesTest extends CockpitTestCase {
     // that carries a good token of their own session.
     $rae = $this->member('rae', 'Rae');
     $this->browser->loginUser($rae);
-    $this->browser->request('GET', '/');
-    self::assertResponseIsSuccessful();
-    self::assertSelectorNotExists('#limits-over-all');
-    self::assertSelectorNotExists('form[action="/limits"]');
+    foreach (['/projects', '/'] as $page) {
+      $this->browser->request('GET', $page);
+      self::assertResponseIsSuccessful();
+      self::assertSelectorNotExists('#limits-over-all');
+      self::assertSelectorNotExists('form[action="/limits"]');
+      self::assertSelectorNotExists('#over_all_at_once');
+    }
     $token = bin2hex(random_bytes(8));
     $session = $this->browser->getRequest()->getSession();
     $session->set('_csrf/limits', $token);
@@ -478,23 +531,27 @@ final class QueuePagesTest extends CockpitTestCase {
   }
 
   /**
-   * A project's Queue page says the limits over all projects beside its own.
+   * A project's Settings page says the limits over all projects too.
    */
-  public function testQueuePageSaysTheLimitsOverAllProjects(): void {
+  public function testSettingsPageSaysTheLimitsOverAllProjects(): void {
     ['admin' => $admin] = $this->plan();
     $this->browser->loginUser($this->member('rae', 'Rae'));
 
-    $this->browser->request('GET', '/p/demo/queue');
-    self::assertSelectorNotExists('#queue-over-all', 'with no limit over all projects, nothing is said of one');
+    $this->browser->request('GET', '/p/demo/settings');
+    self::assertSelectorNotExists('#settings-over-all', 'with no limit over all projects, nothing is said of one');
 
     $this->cockpit->queue->setOverAll(['at_once' => 3, 'day_budget_usd' => 4], $admin);
-    $this->browser->request('GET', '/p/demo/queue');
-    self::assertSelectorTextSame('#queue-over-all', 'Over all projects the cockpit allows 3 tickets at once and $4.00 a day; those limits hold beside this project\'s own. An admin sets them on the Dashboard.');
-    self::assertSelectorExists('#queue-over-all a[href="/#limits-over-all"]');
+    $this->browser->request('GET', '/p/demo/settings');
+    self::assertSelectorTextSame('#settings-over-all', 'Over all projects the cockpit allows 3 tickets at once and $4.00 a day; those limits hold beside this project\'s own. An admin sets them on the Projects page.');
+    self::assertSelectorExists('#settings-over-all a[href="/projects#limits-over-all"]');
+    // The Queue page no longer says where they are set.
+    $queue = $this->browser->request('GET', '/p/demo/queue');
+    self::assertSelectorNotExists('#queue-over-all');
+    self::assertStringNotContainsString('Dashboard', $queue->filter('.page-body')->text());
 
     $this->cockpit->queue->setOverAll(['day_budget_usd' => NULL], $admin);
-    $this->browser->request('GET', '/p/demo/queue');
-    self::assertSelectorTextContains('#queue-over-all', 'the cockpit allows 3 tickets at once and any cost a day');
+    $this->browser->request('GET', '/p/demo/settings');
+    self::assertSelectorTextContains('#settings-over-all', 'the cockpit allows 3 tickets at once and any cost a day');
   }
 
 }

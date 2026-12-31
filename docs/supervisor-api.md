@@ -120,7 +120,8 @@ version.
 
 The reasons are looked at in that order, and `why` is the first that holds:
 the seat's own, then the project's, then the cockpit's over all projects. An
-admin sets the limits over all projects on the Dashboard; no seat sets them.
+admin sets the limits over all projects on the Projects page; no seat sets
+them.
 
 The cockpit decides one request at a time over all projects: a request made
 while another is being decided, for a seat of any project, waits for it. Of
