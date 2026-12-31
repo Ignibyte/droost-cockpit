@@ -1,6 +1,6 @@
 ---
 title: An extension can be for one project: its pages, links and tools are there for the projects it is turned on in
-status: ready
+status: review
 ticket_number: 87
 type: feature
 priority: 25

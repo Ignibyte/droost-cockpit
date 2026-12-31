@@ -7,6 +7,7 @@ namespace Droost\Cockpit\Twig;
 use Droost\Cockpit\Cockpit;
 use Droost\Cockpit\Domain\Changes;
 use Droost\Cockpit\Domain\Diff;
+use Droost\Cockpit\Domain\Extensions;
 use Droost\Cockpit\Domain\Health;
 use Droost\Cockpit\Domain\PageContent;
 use Droost\Cockpit\Domain\Reading;
@@ -59,6 +60,8 @@ final class CockpitExtension extends AbstractExtension {
    *   What a question is about.
    * @param \Droost\Cockpit\Domain\PageContent $pageContent
    *   What draws a page a seat wrote.
+   * @param \Droost\Cockpit\Domain\Extensions $extensions
+   *   Which projects an extension that is for projects is on for.
    */
   public function __construct(
     private readonly Cockpit $cockpit,
@@ -71,6 +74,7 @@ final class CockpitExtension extends AbstractExtension {
     private readonly iterable $nav,
     private readonly Reading $reading,
     private readonly PageContent $pageContent,
+    private readonly Extensions $extensions,
   ) {}
 
   /**
@@ -125,6 +129,10 @@ final class CockpitExtension extends AbstractExtension {
     $route = is_string($route) ? $route : '';
     $items = [];
     foreach ($this->nav as $provider) {
+      // An extension that is off for the project looked at is not asked.
+      if (!$this->extensions->asked($provider, $project)) {
+        continue;
+      }
       foreach ($provider->items($project) as $item) {
         $items[] = $item;
       }

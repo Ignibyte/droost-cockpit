@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Domain\Extensions;
 use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -29,12 +30,15 @@ final class DashboardController extends WebController {
    *   Which project is being looked at.
    * @param iterable<\Droost\Cockpit\Extension\DashboardPanelInterface> $panels
    *   The panels.
+   * @param \Droost\Cockpit\Domain\Extensions $extensions
+   *   Which projects an extension that is for projects is on for.
    */
   public function __construct(
     Cockpit $cockpit,
     Workbench $workbench,
     #[AutowireIterator('cockpit.dashboard_panel')]
     private readonly iterable $panels,
+    private readonly Extensions $extensions,
   ) {
     parent::__construct($cockpit, $workbench);
   }
@@ -46,7 +50,11 @@ final class DashboardController extends WebController {
   public function index(): Response {
     $panels = [];
     foreach ($this->panels as $panel) {
-      $panels[] = $panel;
+      // An extension that is on for none of the person's projects is not
+      // asked.
+      if ($this->extensions->askedFor($panel, $this->person())) {
+        $panels[] = $panel;
+      }
     }
     usort($panels, static fn ($a, $b): int => $a->weight() <=> $b->weight());
     $rendered = [];
