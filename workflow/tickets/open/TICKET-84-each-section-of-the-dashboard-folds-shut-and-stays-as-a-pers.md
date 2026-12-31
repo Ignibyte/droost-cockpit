@@ -1,6 +1,6 @@
 ---
 title: Each section of the Dashboard folds shut and stays as a person left it, and no two sections share a row
-status: ready
+status: review
 ticket_number: 84
 type: feature
 priority: 22

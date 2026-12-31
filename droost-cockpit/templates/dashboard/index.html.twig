@@ -12,11 +12,14 @@
       {{ ui.empty('You are in no project yet.', 'An admin lets you into one: on the project\'s About page, or on the host with cockpit member:add <project> ' ~ app.user.username ~ '.') }}
     {% endif %}
   {% endif %}
-  <div class="stack">
+  {# Each section folds from its heading. What a person folded is kept in their browser, under their username. #}
+  <div class="stack" data-fold="{{ app.user.username }}">
   <div class="dashboard" id="dashboard" data-refresh="15" data-live="tickets runs questions agents sessions">
     {% for panel in panels %}
-      <section class="dashboard__panel dashboard__panel--{{ panel.width }}" id="panel-{{ panel.id }}">{{ panel.html|raw }}</section>
+      <section class="dashboard__panel" id="panel-{{ panel.id }}"><details class="dashboard__fold" open><summary class="dashboard__heading">{{ panel.title }}</summary>{{ panel.html|raw }}</details></section>
     {% endfor %}
   </div>
   </div>
+  {# Shuts what the person folded as the page is read, before it is painted. #}
+  {{ cockpit_inline('fold') }}
 {% endblock %}

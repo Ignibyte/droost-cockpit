@@ -8,13 +8,14 @@ use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Domain\Sessions;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Extension\DashboardPanelTitleInterface;
 use Droost\Cockpit\Web\Workbench;
 use Twig\Environment;
 
 /**
  * The questions agents are waiting on a person to answer.
  */
-final class QuestionsPanel implements DashboardPanelInterface {
+final class QuestionsPanel implements DashboardPanelInterface, DashboardPanelTitleInterface {
 
   public function __construct(
     private readonly Environment $twig,
@@ -33,6 +34,13 @@ final class QuestionsPanel implements DashboardPanelInterface {
   /**
    * {@inheritdoc}
    */
+  public function title(): string {
+    return 'Questions';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function weight(): int {
     return 10;
   }
@@ -41,7 +49,7 @@ final class QuestionsPanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function width(): string {
-    return 'half';
+    return 'full';
   }
 
   /**

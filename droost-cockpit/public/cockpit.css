@@ -761,19 +761,13 @@ pre code, pre .code { padding: 0; border-radius: 0; background: none; color: inh
   .grid--side { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
 }
 
-/* Dashboard: panels on a six-column grid. --------------------------------- */
+/* Dashboard: sections one under another, each folded from its heading. ---- */
 .dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ck-gap); }
-.dashboard__panel { display: flex; flex-direction: column; gap: var(--ck-gap); min-width: 0; } /* the gap is between a panel's cards */
-.dashboard__panel > .card:only-child { flex: 1 1 auto; } /* neighbours end level */
-@container main (min-width: 40rem) {
-  .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dashboard__panel--full { grid-column: 1 / -1; }
-}
-@container main (min-width: 60rem) {
-  .dashboard { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .dashboard__panel--half { grid-column: span 3; }
-  .dashboard__panel--third { grid-column: span 2; }
-}
+.dashboard__panel { min-width: 0; }
+.dashboard__fold > * + * { margin-block-start: var(--ck-gap); } /* the gap is between a section's cards */
+.dashboard__fold > .dashboard__heading { width: auto; padding-block: var(--ck-space-xxs); color: var(--ck-title); font-size: var(--ck-font-size-l); font-weight: var(--ck-weight-bold); letter-spacing: -.02em; }
+.dashboard__fold[open] > .dashboard__heading { margin-block-end: 0; }
+.dashboard__fold > .dashboard__heading + * { margin-block-start: var(--ck-space-xs); }
 /* A project's queue in one line, with how many are worked and what today cost beside it. */
 .project-queue { margin-block-start: var(--ck-space-s); }
 .project-queue > p { margin: 0; }

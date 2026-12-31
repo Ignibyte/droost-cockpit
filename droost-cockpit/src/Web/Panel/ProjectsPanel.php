@@ -8,6 +8,7 @@ use Droost\Cockpit\Domain\Projects;
 use Droost\Cockpit\Domain\Queue;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Extension\DashboardPanelTitleInterface;
 use Droost\Cockpit\Web\Workbench;
 use Twig\Environment;
 
@@ -19,7 +20,7 @@ use Twig\Environment;
  * projects, it says the same two numbers against the cockpit's limits: the
  * totals are numbers only, whatever projects the person is in.
  */
-final class ProjectsPanel implements DashboardPanelInterface {
+final class ProjectsPanel implements DashboardPanelInterface, DashboardPanelTitleInterface {
 
   public function __construct(
     private readonly Environment $twig,
@@ -33,6 +34,13 @@ final class ProjectsPanel implements DashboardPanelInterface {
    */
   public function id(): string {
     return 'projects';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function title(): string {
+    return 'Projects';
   }
 
   /**

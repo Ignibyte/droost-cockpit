@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Controller;
 
 use Droost\Cockpit\Cockpit;
+use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Extension\DashboardPanelTitleInterface;
 use Droost\Cockpit\Extension\Does;
 use Droost\Cockpit\Web\Workbench;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -54,12 +56,23 @@ final class DashboardController extends WebController {
     foreach ($panels as $panel) {
       $html = $panel->render(NULL);
       if ($html !== NULL) {
-        $rendered[] = ['id' => $panel->id(), 'width' => $panel->width(), 'html' => $html];
+        $rendered[] = ['id' => $panel->id(), 'title' => self::heading($panel), 'html' => $html];
       }
     }
     return $this->render('dashboard/index.html.twig', [
       'panels' => $rendered,
     ]);
+  }
+
+  /**
+   * What a panel's section is headed.
+   *
+   * The title the panel gives, when it gives one. Otherwise its id, with
+   * its dashes as spaces and its first letter a capital.
+   */
+  public static function heading(DashboardPanelInterface $panel): string {
+    $title = $panel instanceof DashboardPanelTitleInterface ? trim($panel->title()) : '';
+    return $title !== '' ? $title : ucfirst(trim(str_replace('-', ' ', $panel->id())));
   }
 
   /**

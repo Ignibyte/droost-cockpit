@@ -7,13 +7,14 @@ namespace Droost\Cockpit\Web\Panel;
 use Droost\Cockpit\Domain\Runs;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Extension\DashboardPanelInterface;
+use Droost\Cockpit\Extension\DashboardPanelTitleInterface;
 use Droost\Cockpit\Web\Workbench;
 use Twig\Environment;
 
 /**
  * The runs under way: where each is and what is failing.
  */
-final class RunsPanel implements DashboardPanelInterface {
+final class RunsPanel implements DashboardPanelInterface, DashboardPanelTitleInterface {
 
   public function __construct(
     private readonly Environment $twig,
@@ -31,6 +32,13 @@ final class RunsPanel implements DashboardPanelInterface {
   /**
    * {@inheritdoc}
    */
+  public function title(): string {
+    return 'Runs';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function weight(): int {
     return 20;
   }
@@ -39,7 +47,7 @@ final class RunsPanel implements DashboardPanelInterface {
    * {@inheritdoc}
    */
   public function width(): string {
-    return 'half';
+    return 'full';
   }
 
   /**
