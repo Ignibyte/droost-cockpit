@@ -25,6 +25,7 @@
     </div>
   {% else %}
     {{ ui.empty('No spec yet.', 'Write one here, or have your desktop app or an agent draft it: it stays a draft until you approve it.') }}
+    <p class="muted">A droost run's spec is kept here when its supervisor sends it, under its ticket's key. For the runs that are over, or a run with no supervisor, <code>cockpit spec:read {{ project.slug }} &lt;the project's folder&gt;</code> brings in every spec in the checkout's droost folder (<code>ddev cockpit spec:read</code> in the project).</p>
   {% endif %}
   <p class="muted">{% if retired %}<a href="{{ path('cockpit_specs', {project: project.slug}) }}">Hide the retired ones</a>{% else %}<a href="{{ path('cockpit_specs', {project: project.slug, retired: 1}) }}">Show the retired ones too</a>{% endif %}</p>
 {% endblock %}

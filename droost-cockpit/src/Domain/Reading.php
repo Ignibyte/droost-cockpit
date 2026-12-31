@@ -8,7 +8,6 @@ use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Entity\Question;
 use Droost\Cockpit\Entity\Run;
 use Droost\Cockpit\Entity\SessionRequest;
-use Droost\Cockpit\Entity\Spec;
 use Droost\Cockpit\Entity\Ticket;
 
 /**
@@ -16,17 +15,21 @@ use Droost\Cockpit\Entity\Ticket;
  *
  * A person asked "does this look right?" has to find what "this" is. This
  * says which ticket a question is on and what the cockpit holds to read
- * before answering: the spec the ticket builds, the run, the agent's
- * session. It names only what the cockpit holds: a key no ticket has is a
- * key and nothing more, and a file a run names in the project's checkout
- * is not a spec here.
+ * before answering: the spec the ticket builds, or the one kept for it from
+ * a droost run, the run, the agent's session. It names only what the
+ * cockpit holds: a key no ticket has is a key and nothing more, and a file
+ * a run names in the project's checkout is a spec here once it was sent
+ * and kept (Specs::keep()).
  *
  * It reads, and changes nothing. It does not ask who is looking: a page
  * shows a question only to someone in its project, and asks this after.
  */
 final class Reading {
 
-  public function __construct(private readonly Unit $unit) {}
+  public function __construct(
+    private readonly Unit $unit,
+    private readonly Specs $specs,
+  ) {}
 
   /**
    * What a question, or a session's request, is about.
@@ -64,7 +67,7 @@ final class Reading {
     return [
       'key' => $key,
       'ticket' => $ticket,
-      'spec' => self::spec($ticket),
+      'spec' => $ticket === NULL ? NULL : $this->specs->of($ticket),
       'run' => $run,
       'session' => $session,
       'also' => $asked instanceof Question && $key !== NULL ? $this->beside($project, $key) : NULL,
@@ -128,14 +131,6 @@ final class Reading {
       'key' => trim($key),
       'removedAt' => NULL,
     ]);
-  }
-
-  /**
-   * The spec a ticket builds, when the cockpit holds it.
-   */
-  private static function spec(?Ticket $ticket): ?Spec {
-    $spec = $ticket?->spec;
-    return $spec === NULL || $spec->removedAt !== NULL ? NULL : $spec;
   }
 
   /**

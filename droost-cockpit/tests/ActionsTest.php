@@ -403,7 +403,7 @@ final class ActionsTest extends CockpitTestCase {
     }
     ksort($declared);
     self::assertSame(self::INVENTORY, $declared);
-    self::assertSame([5, 14], [$vault, $api]);
+    self::assertSame([5, 15], [$vault, $api]);
     // No tool and no command is named vault, or anything like it.
     $kernel = self::$kernel;
     self::assertNotNull($kernel);

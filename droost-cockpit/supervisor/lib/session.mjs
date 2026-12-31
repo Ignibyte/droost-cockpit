@@ -14,6 +14,7 @@ import { ClaudeDriver } from './claude.mjs';
 import { CodexDriver, NO_ACCEPT_EDITS, POLICY } from './codex.mjs';
 import { GateGuard } from './guard.mjs';
 import { narrate, report } from './narrator.mjs';
+import { runSpec } from './spec.mjs';
 import { SUPERVISED_NOTE, clip, now, summarise } from './words.mjs';
 import { worktreeNote } from './worktree.mjs';
 
@@ -124,6 +125,8 @@ export class SupervisedSession {
     this.resumeText = null;
     this.idle = null;
     this.report = null;
+    this.specSent = null; // the spec's text the cockpit last took
+    this.specTooLargeSaid = false;
     this.gone = false; // the cockpit said the session or the seat is over
     this.syncFailing = false; // a sync got an answer that was not the cockpit's, and none has got through since
     this.driver = agent === 'codex' ? new CodexDriver(this, codex) : new ClaudeDriver(this);
@@ -380,6 +383,30 @@ export class SupervisedSession {
     }
   }
 
+  // The spec droost's run of the session's ticket wrote, sent when a turn
+  // ends: the open run's file, or the archived copy once the run is over.
+  // The cockpit keeps it under the ticket's key, each change a revision.
+  async sendSpec() {
+    if (!this.ticket) return;
+    const top = (this.git(this.cwd, 'rev-parse', '--show-toplevel') || '').trim();
+    const found = runSpec([this.cwd, ...(top && top !== this.cwd ? [top] : [])], this.ticket);
+    if (!found) return;
+    if (found.tooLarge) {
+      // Said once: the file stays too large at the end of every turn.
+      if (!this.specTooLargeSaid) this.event('error', `the spec ${found.tooLarge} is over 1 MiB: it is not sent to the cockpit`);
+      this.specTooLargeSaid = true;
+      return;
+    }
+    if (found.text === this.specSent) return;
+    try {
+      await this.cockpit.putSpec(this.ticket, found.text, found.run);
+      this.specSent = found.text;
+    } catch {
+      // The spec is a courtesy, as the diff is: the session does not depend
+      // on it, and the next turn's end sends it again.
+    }
+  }
+
   // The agent is at work again: a session idle since its last turn is not
   // ended for it.
   stillWorking() {
@@ -387,10 +414,12 @@ export class SupervisedSession {
     this.idle = null;
   }
 
-  // A turn has ended, however it ended: its change is sent, and a session
-  // that is not ending waits, idle, for what a person says next.
+  // A turn has ended, however it ended: its change and its run's spec are
+  // sent, and a session that is not ending waits, idle, for what a person
+  // says next.
   async turnEnded() {
     await this.sendDiff();
+    await this.sendSpec();
     if (this.ending) return;
     this.status = 'idle';
     this.flushNarrator();

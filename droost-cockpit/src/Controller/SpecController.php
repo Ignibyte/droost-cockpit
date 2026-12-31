@@ -71,6 +71,7 @@ final class SpecController extends WebController {
       'shown' => $shown,
       'revisions' => $this->cockpit->specs->revisions($entity),
       'tickets' => $this->cockpit->specs->tickets($entity),
+      'kept' => $this->cockpit->specs->keptFor($entity),
       'states' => Spec::STATES,
     ]);
   }
