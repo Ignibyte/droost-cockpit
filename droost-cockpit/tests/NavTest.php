@@ -166,7 +166,7 @@ final class NavTest extends CockpitTestCase {
       'Runs',
       'Specs',
       'Knowledge',
-      'About',
+      'Skills',
       'Settings',
     ], $names);
   }
@@ -333,6 +333,8 @@ final class NavTest extends CockpitTestCase {
     });
     self::assertCount(16, $icons, 'six of the cockpit, three of its second group, seven of the project');
     self::assertSame('gear', $icons['Settings']);
+    self::assertSame('skills', $icons['Skills'], 'Skills is where About was, with an icon of its own');
+    self::assertArrayNotHasKey('About', $icons);
     self::assertSame(array_values($icons), array_values(array_unique($icons)), 'no two entries name the same icon');
     $drawn = [];
     foreach ($icons as $entry => $icon) {

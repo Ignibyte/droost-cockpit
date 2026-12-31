@@ -331,12 +331,12 @@ final class RemovingTest extends CockpitTestCase {
     $this->browser->loginUser($admin);
 
     // Work under way refuses it, and the project's seat still works.
-    $crawler = $this->browser->request('GET', '/p/quayside');
-    $this->browser->click($crawler->filter('.page-actions a.btn--danger')->link());
+    $crawler = $this->browser->request('GET', '/p/quayside/settings');
+    $this->browser->click($crawler->filter('#remove a.btn--danger')->link());
     self::assertSelectorTextContains('#remove', 'kiosk-agent');
     $before = $this->everything();
     $this->browser->submitForm('Remove it', ['reason' => 'The kiosk closed.']);
-    self::assertResponseRedirects('/p/quayside');
+    self::assertResponseRedirects('/p/quayside/settings#remove');
     $this->browser->followRedirect();
     self::assertSame(sprintf('Quayside Kiosk has work under way: MOOR-1 is in progress, and session %d is open. Move its tickets on or back to the queue, and stop its sessions, first.', $second['session']), trim($this->browser->getCrawler()->filter('.flash--error')->text()));
     self::assertSame($before, $this->everything());
@@ -363,6 +363,8 @@ final class RemovingTest extends CockpitTestCase {
     // Its pages, its sessions' and its seats' pages are not there.
     $gone = [
       '/p/quayside',
+      '/p/quayside/skills',
+      '/p/quayside/settings',
       '/p/quayside/tickets',
       '/p/quayside/tickets/MOOR-1',
       '/p/quayside/specs/mooring-pass-layout',
@@ -459,7 +461,7 @@ final class RemovingTest extends CockpitTestCase {
       '/pages/3' => '/pages/3/remove',
       '/todo' => '/todo/1/remove',
       '/agents/desk' => '/agents/desk/remove',
-      '/p/harbour' => '/projects/harbour/remove',
+      '/p/harbour/settings' => '/projects/harbour/remove',
     ];
     foreach ($things as $page => $remove) {
       $crawler = $this->browser->request('GET', $page);

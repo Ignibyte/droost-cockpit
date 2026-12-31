@@ -153,7 +153,7 @@ would take a quarter of the width. So the links are two bars: the
 cockpit's own (Dashboard, Questions, Agents, Scratchpad,
 Projects, Extensions, and People for an admin: a link that answers 403 is not shown),
 and under it the current project's (Tickets, Queue, Runs,
-Specs, Knowledge, About), with the project's name or the switch at its
+Specs, Knowledge, Skills, Settings), with the project's name or the switch at its
 start. A bar wider than the pane scrolls sideways and fades at the edge
 that has more; nothing opens or collapses. Where a page is (its
 breadcrumb) is a line above its title.
@@ -441,8 +441,8 @@ and only the person's answer changed.
 - *An entry written for every project stays everyone's.* It belongs to no
   project, so it is no project's secret.
 
-Members are kept on the project's About page, where an admin asks who is
-in it, and with `cockpit member:add`, `member:remove` and `member:list`.
+Members are kept on the project's Settings page (its About page until
+2026-12-30), where an admin asks who is in it, and with `cockpit member:add`, `member:remove` and `member:list`.
 
 **Removed means hidden, and nothing is erased** (2026-12-15). A person
 removes a ticket, a spec, a seat or a project. Each row is kept and marked
@@ -1786,6 +1786,84 @@ over all projects is told an admin sets them on the Projects page.
   project. Settings has an icon of its own (`gear`): the bar's rule is that
   no two links draw the same shape, and About keeps `settings` until
   TICKET-90 gives it another.
+
+**About is Skills: what an agent is told, with an edit a person puts into
+the project** (2026-12-30, TICKET-90). The owner: "About should show
+editable version of the CLAUDE.md or AGENTS.md. It shoudl then show all the
+claude hooks and skills. Rename this to Skills. Most of this stuff on this
+page can be removed and/or moved into a settings. We dont need dashboard
+info here at all". The link About in a project's bar is Skills, at
+`/p/{project}/skills`, and `/p/{project}` leads there for good. The page
+holds three things: the project's `AGENTS.md` and `CLAUDE.md` as it last
+sent them, each with a box for an edit; the hooks in its
+`.claude/settings.json`; and its skills and commands.
+
+- *The cockpit keeps an edit, and a person puts it into the checkout.* The
+  file is in the project's checkout, which the cockpit reads and has never
+  written to. An edit is a row (`document_edits`): the whole text, who
+  saved it, when, the sha256 of the file's text it was written against,
+  and what became of it. It reaches the file by a command the person runs
+  where the checkout is, `cockpit project:edited <project> AGENTS.md >
+  AGENTS.md`, which prints the edit and writes nothing: the person's shell
+  writes the file, `git diff` shows it, a person commits it. When the
+  project next sends the file with exactly the edit's text, the edit is
+  marked as in the project (`Knowledge::putDocument()`, so a sync and a
+  seat's `PUT /documents` both do it). The cost is that an edit is two
+  steps and is not live when Save is pressed, and the page says so until
+  then. In return, nothing reaches an agent that a person with the
+  checkout did not put there, every edit says who wanted it, and the
+  change is seen as a diff before and after it lands.
+- *Turned down: the cockpit writes the file where it runs beside the
+  checkout.* It needs the add-on's mount made writable, does nothing for a
+  cockpit on another machine, and makes a signed-in browser session a way
+  to change every agent's instructions with no one looking at a diff.
+- *Turned down: the supervisor writes the edit as an uncommitted change.*
+  A supervisor takes no work in a checkout with uncommitted changes to
+  tracked files, so the edit would block the seat it was meant for; with
+  `--worktrees` the change is in no ticket's worktree and no agent reads
+  it; and it would be the first thing the cockpit tells a supervisor to do
+  to a project's files.
+- *Turned down: a page that is read-only, with a copy button.* Nothing is
+  edited, nothing says who wanted which change, and the words are lost
+  with the browser tab.
+- *Only a person writes or withdraws an edit.* What an agent is told is
+  the most valuable thing in a project to change without being seen, so it
+  is not an agent's to change: `DocumentEdits` refuses every actor that is
+  not a person, there is no tool for either, and the two actions are the
+  exception `told` of the check of actions. Any person in the project may:
+  being in a project is yes or no. An agent is told the file, never the
+  edit: `document_read` and the Knowledge page answer the file as the
+  project sent it.
+- *One edit waits for a file.* A later save replaces the one that waits,
+  and is refused when the form it came from was opened before that one was
+  saved, naming who saved it, with what was typed left in the box. An edit
+  that the project's file moved under still waits, and its lines are shown
+  against the file as it is now: it is the whole text the person wants,
+  not a patch.
+- *The hooks and skills are read from what the project sends.* The
+  cockpit's container may have no checkout, and what the project sent is
+  what every other page shows. `cockpit project:sync` sends three more
+  kinds of file: `.claude/settings.json`, each skill's `SKILL.md`, and
+  each `.md` under `.claude/commands/`; no other file under `.claude`, and
+  nothing there that is reached through a symlink, which may lead out of
+  the project. The settings file is kept whole as a document, as any file
+  is, and the page lists its hooks alone: its other settings are not what
+  the page is for. A file that is not JSON, or whose hooks are not laid
+  out as hooks are, is said to be unreadable and lists none. Left out:
+  hooks and skills that are not the project's (a person's own `~/.claude`,
+  a plugin's, `.claude/settings.local.json`), and changing any of them on
+  the page.
+- *What About held that is a setting is on Settings*, each as a card: the
+  project's name, where its code is and what it is; what an agent is told
+  first; its facts, to read; who is in it; where its tickets are read
+  from; and the link that removes it. Their forms post under
+  `/p/{project}/settings/` and land on Settings again; no rule changed.
+  The addresses they had under `/p/{project}/` are gone with no redirect,
+  as a form's are. Removed from the page, since another page says each:
+  the tickets counted by state (the Projects list, the Tickets page), the
+  list of documents (Knowledge), the seats (Agents).
+- *Skills has an icon of its own* (`skills`). `settings`, which About
+  drew, is no link's now.
 
 **Each section of the Dashboard folds, and no two share a row**
 (2026-12-30, TICKET-84). The owner asked for sections that fold and for no

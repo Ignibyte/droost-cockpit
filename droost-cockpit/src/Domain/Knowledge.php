@@ -6,6 +6,7 @@ namespace Droost\Cockpit\Domain;
 
 use Droost\Cockpit\CockpitError;
 use Droost\Cockpit\Entity\Document;
+use Droost\Cockpit\Entity\DocumentEdit;
 use Droost\Cockpit\Entity\KnowledgeEntry;
 use Droost\Cockpit\Entity\Project;
 use Droost\Cockpit\Event\KnowledgeAdded;
@@ -264,6 +265,7 @@ final class Knowledge {
    */
   public function putDocument(int $projectId, string $path, string $body): bool {
     $path = ltrim(trim($path), '/');
+    $this->landed($projectId, $path, $body);
     if ($path === '' || strlen($path) > 255 || str_contains($path, '..')) {
       throw CockpitError::invalid('a document needs its path inside the project.');
     }
@@ -356,6 +358,26 @@ final class Knowledge {
       throw CockpitError::notFound(sprintf('the project has sent no document %s.', $path));
     }
     return ['path' => $document->path, 'synced_at' => Time::text($document->syncedAt), 'body' => $document->body];
+  }
+
+  /**
+   * Marks a person's edit of a file as in the project.
+   *
+   * When the project sends AGENTS.md or CLAUDE.md with exactly the text of
+   * the edit that waits for it (DocumentEdits), the edit waits no longer.
+   */
+  private function landed(int $projectId, string $path, string $body): void {
+    if (!in_array($path, DocumentEdits::PATHS, TRUE)) {
+      return;
+    }
+    $edit = $this->unit->em->getRepository(DocumentEdit::class)->findOneBy([
+      'project' => $projectId,
+      'path' => $path,
+      'state' => DocumentEdit::WAITING,
+    ]);
+    if ($edit !== NULL && $edit->project->removedAt === NULL && $edit->sha === hash('sha256', $body)) {
+      $this->unit->atomic(static fn () => $edit->end(DocumentEdit::LANDED));
+    }
   }
 
   /**

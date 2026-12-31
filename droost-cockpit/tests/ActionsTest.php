@@ -56,11 +56,6 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_page_remove' => '||removing|',
     'cockpit_person_password' => '|user:password||',
     'cockpit_project_add' => 'project_create|project:add||',
-    'cockpit_project_edit' => 'project_update|||',
-    'cockpit_project_first_prompt' => 'queue_limits|||',
-    'cockpit_project_jira' => '|project:jira||',
-    'cockpit_project_member_add' => '|member:add||',
-    'cockpit_project_member_remove' => '|member:remove||',
     'cockpit_project_remove' => '||removing|',
     'cockpit_question_answer' => 'question_answer||answering|',
     'cockpit_question_record_add' => 'record_save|||',
@@ -70,7 +65,14 @@ final class ActionsTest extends CockpitTestCase {
     'cockpit_request_answer' => 'request_answer||answering|',
     'cockpit_request_overrule' => 'request_overrule|||',
     'cockpit_session_command' => 'session_command|||',
+    'cockpit_settings_about' => 'project_update|||',
+    'cockpit_settings_first_prompt' => 'queue_limits|||',
+    'cockpit_settings_jira' => '|project:jira||',
     'cockpit_settings_limits' => 'queue_limits|||',
+    'cockpit_settings_member_add' => '|member:add||',
+    'cockpit_settings_member_remove' => '|member:remove||',
+    'cockpit_skills_edit' => '||told|',
+    'cockpit_skills_withdraw' => '||told|',
     'cockpit_spec_edit' => 'spec_save|||',
     'cockpit_spec_mark' => 'spec_mark||deciding|',
     'cockpit_spec_new' => 'spec_save|||',
@@ -314,7 +316,7 @@ final class ActionsTest extends CockpitTestCase {
     self::assertSame(
       'GET|POST /p/{project}/stand-in (route stand_in_silent, Droost\Cockpit\Tests\Support\ActionPages::silent) changes something and does not say what else does the same.'
       . ' Write a tool or a command that does it and name it beside the route: #[Does(tool: \'…\')] or #[Does(command: \'…\')].'
-      . ' If it stays a person\'s, name the exception: #[Does(except: \'…\')], one of vault, answering, deciding, credentials, removing, browser, program.'
+      . ' If it stays a person\'s, name the exception: #[Does(except: \'…\')], one of vault, answering, deciding, credentials, removing, told, browser, program.'
       . ' If it waits on a decision, name its ticket: #[Does(ticket: \'…\')].'
       . ' docs/extending.md says more under "Say what else does what a page does".',
       $look['problems'][0],
@@ -349,7 +351,7 @@ final class ActionsTest extends CockpitTestCase {
 
     self::assertSame([$at('noSuchTool') . ' names the tool ticket_teleport, and the cockpit has no such tool.'], $problems('noSuchTool'));
     self::assertSame([$at('noSuchCommand') . ' names the command ticket:teleport, and there is no `cockpit ticket:teleport`.'], $problems('noSuchCommand'));
-    self::assertSame([$at('noSuchException') . ' names the exception whim, which is not in the list (Actions::EXCEPTIONS): vault, answering, deciding, credentials, removing, browser, program.'], $problems('noSuchException'));
+    self::assertSame([$at('noSuchException') . ' names the exception whim, which is not in the list (Actions::EXCEPTIONS): vault, answering, deciding, credentials, removing, told, browser, program.'], $problems('noSuchException'));
     self::assertSame([$at('noSuchTicket') . ' names the ticket later, which is not a ticket\'s id (TICKET-80).'], $problems('noSuchTicket'));
     self::assertSame([$at('hollow') . ' has a #[Does] that names nothing: give it a tool, a command, an exception or a ticket.'], $problems('hollow'));
   }
@@ -361,7 +363,7 @@ final class ActionsTest extends CockpitTestCase {
     // Read as the check's source has it, and not as the analyser knows it.
     $list = new \ReflectionClassConstant(Actions::class, 'EXCEPTIONS')->getValue();
     self::assertIsArray($list);
-    self::assertSame(['vault', 'answering', 'deciding', 'credentials', 'removing', 'browser', 'program'], array_keys($list));
+    self::assertSame(['vault', 'answering', 'deciding', 'credentials', 'removing', 'told', 'browser', 'program'], array_keys($list));
     foreach ($list as $name => $reason) {
       self::assertGreaterThan(60, strlen(self::words($reason)), $name . ' says why');
     }
@@ -680,6 +682,11 @@ final class ActionsTest extends CockpitTestCase {
     self::assertMatchesRegularExpression('#^POST +/p/\{project\}/queue/hold +tool queue_limits$#m', $printed['out']);
     self::assertStringNotContainsString('/p/{project}/queue/limits', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/vault/add +excepted: vault$#m', $printed['out']);
+    // What an agent is told is a person's to change: the two actions of
+    // a project's Skills page are that exception, and no tool does either.
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/skills/edit +excepted: told$#m', $printed['out']);
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/skills/withdraw +excepted: told$#m', $printed['out']);
+    self::assertStringContainsString("told: What an agent is told is a person's to change.", $printed['out']);
     foreach (Actions::EXCEPTIONS as $name => $reason) {
       self::assertStringContainsString($name . ': ' . $reason . "\n", $printed['out']);
     }

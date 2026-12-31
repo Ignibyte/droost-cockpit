@@ -57,7 +57,7 @@ final class QueuePagesTest extends CockpitTestCase {
   public function testPersonSetsFirstWords(): void {
     ['project' => $project] = $this->scene();
 
-    $crawler = $this->browser->request('GET', '/p/demo');
+    $crawler = $this->browser->request('GET', '/p/demo/settings');
     self::assertResponseIsSuccessful();
     self::assertSame(Queue::FIRST_PROMPT, $crawler->filter('#first_prompt')->text(NULL, FALSE), 'the box is never empty: it starts with the cockpit\'s own words');
     self::assertSelectorTextContains('#first-prompt .card__actions', 'the cockpit\'s own words');
@@ -65,7 +65,7 @@ final class QueuePagesTest extends CockpitTestCase {
 
     $form = $crawler->filter('#first-prompt form')->form(['first_prompt' => 'Build {ticket} as AGENTS.md says. {body}']);
     $this->browser->submit($form);
-    self::assertResponseRedirects('/p/demo#first-prompt');
+    self::assertResponseRedirects('/p/demo/settings#first-prompt');
     $crawler = $this->browser->followRedirect();
     self::assertSelectorTextContains('.flash--success', 'Saved.');
     self::assertSame('Build {ticket} as AGENTS.md says. {body}', $crawler->filter('#first_prompt')->text(NULL, FALSE));
@@ -84,7 +84,7 @@ final class QueuePagesTest extends CockpitTestCase {
     self::assertNull($this->cockpit->unit->em->getConnection()->fetchOne('SELECT first_prompt FROM projects WHERE id = ?', [$project]), 'and the project keeps none of its own');
 
     $this->browser->request('GET', '/p/demo/queue');
-    self::assertSelectorExists('a[href="/p/demo#first-prompt"]');
+    self::assertSelectorExists('a[href="/p/demo/settings#first-prompt"]');
   }
 
   /**

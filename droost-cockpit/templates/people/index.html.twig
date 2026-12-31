@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 {% block title %}People{% endblock %}
-{% block subtitle %}Everyone who can sign in to the cockpit's pages. A person is added on the cockpit's host, with <code class="nowrap">cockpit user:add</code>, and let into a project on the project's About page.{% endblock %}
+{% block subtitle %}Everyone who can sign in to the cockpit's pages. A person is added on the cockpit's host, with <code class="nowrap">cockpit user:add</code>, and let into a project on the project's Settings page.{% endblock %}
 {% block crumbs %}<span>People</span>{% endblock %}
 {% block body %}
   <div class="card card--flush" id="people">
@@ -15,7 +15,7 @@
             {% if person.isAdmin %}
               <span class="muted">every project</span>
             {% else %}
-              {% for slug in person.memberships|map(m => m.project.slug)|sort %}<a class="mono" href="{{ path('cockpit_project', {project: slug}) }}#members">{{ slug }}</a>{{ not loop.last ? ', ' }}{% else %}<span class="muted">none yet</span>{% endfor %}
+              {% for slug in person.memberships|map(m => m.project.slug)|sort %}<a class="mono" href="{{ path('cockpit_settings', {project: slug}) }}#members">{{ slug }}</a>{{ not loop.last ? ', ' }}{% else %}<span class="muted">none yet</span>{% endfor %}
             {% endif %}
           </td>
           <td class="muted nowrap"{% if person.lastLoginAt %} title="{{ person.lastLoginAt|when }}"{% endif %}>{{ person.lastLoginAt ? person.lastLoginAt|ago : 'never' }}</td>

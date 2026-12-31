@@ -100,7 +100,7 @@ final class PagesTest extends CockpitTestCase {
     ], $cockpits);
     self::assertSame([NULL, 'Cockpit', 'Release'], $crawler->filter('.topbar .nav__list')->each(static fn ($group): ?string => $group->attr('aria-label')));
     $projects = $crawler->filter('.masthead > .projectbar .nav__label')->each(static fn ($label): string => $label->text());
-    self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'About', 'Settings'], $projects);
+    self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'Skills', 'Settings'], $projects);
     // The cockpit's own bar has no Settings: there is none for all projects.
     self::assertNotContains('Settings', $cockpits);
 
@@ -146,7 +146,8 @@ final class PagesTest extends CockpitTestCase {
       '/people' => 'signs in as',
       '/projects' => 'Harbour Lights',
       '/extensions' => 'ticket_move',
-      '/p/harbour' => 'HR1: New markup lives in an SDC component',
+      '/p/harbour/skills' => 'New markup lives in an SDC component.',
+      '/p/harbour/settings' => 'HR1: New markup lives in an SDC component',
       '/p/harbour/tickets' => 'Footer overlaps content on mobile',
       '/p/harbour/tickets?view=list' => 'Spike: ticket shop embed',
       '/p/harbour/tickets?view=board' => 'Footer overlaps content on mobile',
@@ -266,8 +267,10 @@ final class PagesTest extends CockpitTestCase {
     self::assertCount(1, $this->browser->getCrawler()->filter('table.table'));
     self::assertCount(0, $this->browser->getCrawler()->filter('#board'));
 
-    // The links to a state's tickets, on the Dashboard and on the project.
-    foreach (['/' => '#panel-projects a.stat', '/p/harbour' => 'a.stat'] as $path => $selector) {
+    // The links to a state's tickets, on the Dashboard. The project's
+    // Skills page counts no tickets (TICKET-90).
+    self::assertCount(0, $this->browser->request('GET', '/p/harbour/skills')->filter('a.stat'));
+    foreach (['/' => '#panel-projects a.stat'] as $path => $selector) {
       $links = $this->browser->request('GET', $path)->filter($selector)->reduce(static fn (Crawler $link): bool => str_contains((string) $link->attr('href'), '/p/harbour/tickets'));
       self::assertGreaterThan(0, $links->count(), $path . ' links to the tickets of a state');
       foreach ($links->each(static fn (Crawler $link): string => (string) $link->attr('href')) as $href) {

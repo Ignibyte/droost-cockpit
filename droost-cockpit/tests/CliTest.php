@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Droost\Cockpit\Tests;
 
 use Droost\Cockpit\Cli\CommandLine;
+use Droost\Cockpit\Domain\DocumentEdits;
 use Droost\Cockpit\Domain\OAuthError;
 use Droost\Cockpit\Domain\Operator;
 use Droost\Cockpit\Entity\User;
 use Droost\Cockpit\Extension\ReadinessFinding;
+use Droost\Cockpit\Tests\Support\ClaudeProject;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -447,6 +450,118 @@ final class CliTest extends CockpitTestCase {
     self::assertSame([0, "/bin/false brief answered no facts.\n"], [$silent['exit'], $silent['err']]);
     self::assertSame([0, 'could not run ' . $fixtures . "/no-droost brief.\n"], [$missing['exit'], $missing['err']]);
     self::assertStringContainsString('demo: 3 document(s)', $missing['out'], 'the documents are kept either way');
+  }
+
+  /**
+   * A sync keeps the project's hooks, skills and commands, and no more (AC-3).
+   */
+  public function testSyncKeepsTheProjectsClaudeFiles(): void {
+    $project = $this->project();
+    $dir = $this->folder();
+    ClaudeProject::make($dir, $this->folder());
+    $paths = fn (): array => array_column($this->cockpit->knowledge->documents($project), 'path');
+
+    $synced = $this->cockpit(['project:sync', 'demo', $dir]);
+
+    self::assertSame(
+      [0, "demo: 8 document(s), 8 changed, 0 removed.\n", ''],
+      [$synced['exit'], $synced['out'], $synced['err']],
+    );
+    self::assertSame(ClaudeProject::KEPT, $paths());
+    foreach (ClaudeProject::files() as $path => $text) {
+      self::assertSame($text, $this->cockpit->knowledge->document($project, $path)['body'], $path);
+    }
+    // Not a person's own settings, not another file under .claude, and
+    // nothing reached through a link.
+    $kept = implode("\n", $paths());
+    foreach (['settings.local.json', 'notes', 'loose', 'agents', 'linked', 'out/', 'far.md'] as $left) {
+      self::assertStringNotContainsString($left, $kept, $left . ' is not kept');
+    }
+    self::assertSame([], $this->cockpit->knowledge->search('outside', $project, 'document'));
+    self::assertSame([], $this->cockpit->knowledge->search('a-persons-own', $project, 'document'));
+
+    // The settings, a skill or a folder of commands that is itself a link
+    // is not kept either; what is gone from the project is gone here.
+    $files = new Filesystem();
+    $files->remove([$dir . '/.claude/settings.json', $dir . '/.claude/skills/plain', $dir . '/.claude/commands/git']);
+    $files->symlink($dir . '/.claude/settings.local.json', $dir . '/.claude/settings.json');
+    $again = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 5 document(s), 0 changed, 3 removed.\n", $again['out']);
+    self::assertSame([
+      '.claude/commands/review.md',
+      '.claude/skills/deploy/SKILL.md',
+      '.claude/skills/empty/SKILL.md',
+      'AGENTS.md',
+      'CLAUDE.md',
+    ], $paths());
+
+    // A `.claude` that is a link is not gone into at all.
+    $files->rename($dir . '/.claude', $dir . '/claude-elsewhere');
+    $files->symlink($dir . '/claude-elsewhere', $dir . '/.claude');
+    $linked = $this->cockpit(['project:sync', 'demo', $dir]);
+    self::assertSame("demo: 2 document(s), 0 changed, 3 removed.\n", $linked['out']);
+    self::assertSame(['AGENTS.md', 'CLAUDE.md'], $paths());
+  }
+
+  /**
+   * The command `project:edited` prints the waiting edit's bytes (AC-8).
+   */
+  public function testEditedPrintsTheWaitingEditsBytes(): void {
+    $project = $this->project();
+    $this->cockpit->knowledge->putDocument($project, 'AGENTS.md', "# Demo\n");
+    $this->cockpit->knowledge->putDocument($project, 'CLAUDE.md', "@AGENTS.md\n");
+    $edits = self::service(DocumentEdits::class);
+    // No line end at its end, a tab, and letters outside ASCII.
+    $edited = "# Démo\n\n\tBuild with care — always.\n<info>not a tag</info>\nno line end";
+
+    $none = $this->cockpit(['project:edited', 'demo', 'AGENTS.md']);
+    self::assertSame([1, '', "no edit of AGENTS.md waits in demo.\n"], [$none['exit'], $none['out'], $none['err']]);
+
+    $edits->save($this->cockpit->projects->bySlug('demo'), 'AGENTS.md', $edited, new Operator());
+    $printed = $this->cockpit(['project:edited', 'demo', 'AGENTS.md']);
+    $quiet = $this->cockpit(['project:edited', 'demo', 'AGENTS.md', '--quiet']);
+
+    self::assertSame([0, $edited, ''], [$printed['exit'], $printed['out'], $printed['err']], 'byte for byte, and nothing else');
+    self::assertSame($edited, $quiet['out'], '--quiet does not empty the file');
+    // The page's link answers the same bytes.
+    $this->browser->loginUser($this->member());
+    $this->browser->request('GET', '/p/demo/skills/edited/AGENTS.md');
+    self::assertSame($printed['out'], $this->browser->getResponse()->getContent());
+
+    // As a person runs it: the script itself, and a shell that writes what
+    // it prints into the file. The file is the edit, byte for byte; with no
+    // edit waiting the shell is told so by the exit code.
+    $root = dirname(__DIR__);
+    $dir = $this->folder();
+    $environment = [
+      'APP_ENV' => 'test',
+      'DATABASE_URL' => is_string($_SERVER['DATABASE_URL'] ?? NULL) ? $_SERVER['DATABASE_URL'] : FALSE,
+      'SYMFONY_DOTENV_VARS' => FALSE,
+      'PHP' => PHP_BINARY,
+      'COCKPIT' => $root . '/bin/cockpit',
+    ];
+    $typed = '"$PHP" "$COCKPIT" project:edited demo %1$s > %1$s';
+    $shell = Process::fromShellCommandline(sprintf($typed, 'AGENTS.md'), $dir, $environment, NULL, 60);
+    $shell->run();
+    self::assertSame([0, ''], [$shell->getExitCode(), $shell->getErrorOutput()]);
+    self::assertSame($edited, file_get_contents($dir . '/AGENTS.md'));
+    $shell = Process::fromShellCommandline(sprintf($typed, 'CLAUDE.md'), $dir, $environment, NULL, 60);
+    $shell->run();
+    self::assertSame([1, "no edit of CLAUDE.md waits in demo.\n"], [$shell->getExitCode(), $shell->getErrorOutput()]);
+    self::assertSame('', file_get_contents($dir . '/CLAUDE.md'));
+
+    // No edit of the other file; no other file; no such project.
+    $other = $this->cockpit(['project:edited', 'demo', 'CLAUDE.md']);
+    $readme = $this->cockpit(['project:edited', 'demo', 'README.md']);
+    $nowhere = $this->cockpit(['project:edited', 'nowhere', 'AGENTS.md']);
+    self::assertSame([1, '', "no edit of CLAUDE.md waits in demo.\n"], [$other['exit'], $other['out'], $other['err']]);
+    $root = "an edit is of AGENTS.md or CLAUDE.md at the project's root, not of README.md.\n";
+    self::assertSame([1, '', $root], [$readme['exit'], $readme['out'], $readme['err']]);
+    self::assertSame([1, '', "no project nowhere.\n"], [$nowhere['exit'], $nowhere['out'], $nowhere['err']]);
+
+    // Once it is withdrawn, or in the project, none waits.
+    $edits->withdraw($this->cockpit->projects->bySlug('demo'), 'AGENTS.md', new Operator());
+    self::assertSame([1, ''], self::pick($this->cockpit(['project:edited', 'demo', 'AGENTS.md']), 'exit', 'out'));
   }
 
   /**

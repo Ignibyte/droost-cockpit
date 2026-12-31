@@ -81,12 +81,18 @@ final class ReachTest extends CockpitTestCase {
     };
 
     // The second project's own pages and forms, under its slug.
-    $ask('cockpit_project', 'GET', $in);
-    $ask('cockpit_project_edit', 'POST', $in, ['name' => 'Renamed', 'repo' => '', 'description' => '']);
-    $ask('cockpit_project_first_prompt', 'POST', $in, ['first_prompt' => 'Do {ticket} now.']);
-    $ask('cockpit_project_jira', 'POST', $in, ['account' => 'main', 'jira_project' => 'SLIPPED']);
-    $ask('cockpit_project_member_add', 'POST', $in, ['person' => 'rae']);
-    $ask('cockpit_project_member_remove', 'POST', $in, ['person' => 'kit']);
+    // The project's own address leads an admin on to its Skills page.
+    $ask('cockpit_project', 'GET', $in, [], 404, 301);
+    $ask('cockpit_skills', 'GET', $in);
+    $ask('cockpit_skills_edit', 'POST', $in, ['path' => 'AGENTS.md', 'body' => 'Slipped in.', 'seen' => '0']);
+    $ask('cockpit_skills_withdraw', 'POST', $in, ['path' => 'AGENTS.md']);
+    // No edit waits in the second project, so an admin is told so.
+    $ask('cockpit_skills_edited', 'GET', $in + ['path' => 'AGENTS.md'], [], 404, 404);
+    $ask('cockpit_settings_about', 'POST', $in, ['name' => 'Renamed', 'repo' => '', 'description' => '']);
+    $ask('cockpit_settings_first_prompt', 'POST', $in, ['first_prompt' => 'Do {ticket} now.']);
+    $ask('cockpit_settings_jira', 'POST', $in, ['account' => 'main', 'jira_project' => 'SLIPPED']);
+    $ask('cockpit_settings_member_add', 'POST', $in, ['person' => 'rae']);
+    $ask('cockpit_settings_member_remove', 'POST', $in, ['person' => 'kit']);
     $ask('cockpit_tickets', 'GET', $in);
     $ask('cockpit_tickets', 'GET', $in + ['view' => 'list']);
     // No project here reads Jira, so an admin is told there is no such page.
@@ -259,7 +265,7 @@ final class ReachTest extends CockpitTestCase {
     $ask('release_calendar', 'GET', [], [], 200);
     $ask('release_calendar_project', 'GET', ['project' => 'harbour'], [], 200);
     $own = ['project' => 'harbour'];
-    $ask('cockpit_project', 'GET', $own, [], 200);
+    $ask('cockpit_skills', 'GET', $own, [], 200);
     $ask('cockpit_tickets', 'GET', $own + ['view' => 'list'], [], 200);
     $ask('cockpit_tickets', 'GET', $own + ['q' => 'passes'], [], 200);
     $ask('cockpit_ticket', 'GET', $own + ['key' => 'TICKET-1'], [], 200);
