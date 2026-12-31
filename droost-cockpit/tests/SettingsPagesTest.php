@@ -104,7 +104,7 @@ final class SettingsPagesTest extends CockpitTestCase {
 
     $crawler = $this->browser->request('GET', '/p/demo/queue');
     self::assertResponseIsSuccessful();
-    self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'About', 'Settings'], self::bar($crawler, 'projectbar'));
+    self::assertSame(['Tickets', 'Queue', 'Runs', 'Specs', 'Knowledge', 'Skills', 'Settings'], self::bar($crawler, 'projectbar'));
     $link = $crawler->filter('.masthead > .projectbar .nav__link')->last();
     self::assertSame(['Settings', '/p/demo/settings'], [trim($link->filter('.nav__label')->text()), $link->attr('href')]);
     self::assertNotContains('Settings', self::bar($crawler, 'topbar'), 'the cockpit\'s own bar has no Settings');
@@ -115,8 +115,8 @@ final class SettingsPagesTest extends CockpitTestCase {
     self::assertSame('/p/demo/settings', $this->browser->getRequest()->getPathInfo());
     self::assertSelectorTextContains('h1', 'Settings');
     self::assertSame(['Settings'], self::current($crawler));
-    // About is the current link on its own page, and Settings is not there.
-    self::assertSame(['About'], self::current($this->browser->request('GET', '/p/demo')));
+    // Skills is the current link on its own page, and Settings is not there.
+    self::assertSame(['Skills'], self::current($this->browser->request('GET', '/p/demo/skills')));
 
     // An admin who is in no project opens it too.
     self::assertSame([], $this->cockpit->members->of($this->cockpit->projects->bySlug('other')), 'nobody was let into it');
@@ -269,6 +269,93 @@ final class SettingsPagesTest extends CockpitTestCase {
   }
 
   /**
+   * Settings holds what About held that is a setting (TICKET-90, AC-13).
+   *
+   * Each form's save lands on Settings again, and each is held to the rule
+   * it was held to. Tickets from Jira is in JiraTest, which sets an account.
+   */
+  public function testSettingsHoldsWhatAboutHeld(): void {
+    ['demo' => $demo, 'admin' => $admin] = $this->scene();
+    $this->person('pat', 'Pat');
+    $this->cockpit->projects->update('demo', [
+      'facts' => ['drupal' => '11.4.13', 'house_rules' => ['HR1: New markup lives in an SDC component']],
+    ]);
+    $cards = static fn (Crawler $page): array => $page->filter('#settings > .card')->each(static fn (Crawler $card): string => (string) $card->attr('id'));
+    $forms = static fn (Crawler $page): array => $page->filter('#settings form')->each(static fn (Crawler $form): string => (string) $form->attr('action'));
+
+    // A person in the project who is no admin: the name, what an agent is
+    // told first, the facts to read, who is in it; no form to let in or
+    // take out, nothing of Jira and no Remove….
+    $crawler = $this->browser->request('GET', '/p/demo/settings');
+    self::assertSame(['limits', 'about', 'first-prompt', 'facts', 'members'], $cards($crawler));
+    self::assertSame(['/p/demo/settings/limits', '/p/demo/settings/about', '/p/demo/settings/first-prompt'], $forms($crawler));
+    self::assertSame(['name', 'repo', 'description'], $crawler->filter('#about input:not([type=hidden]), #about textarea')->each(static fn (Crawler $field): string => (string) $field->attr('name')));
+    self::assertStringContainsString('HR1: New markup lives in an SDC component', $crawler->filter('#facts')->text());
+    self::assertCount(0, $crawler->filter('#facts form, #facts input, #facts button'), 'the facts are to read');
+    self::assertStringContainsString('Chad', $crawler->filter('#members')->text());
+    self::assertCount(0, $crawler->filter('#members form, #members button'));
+    self::assertCount(0, $crawler->filter('a[href$="/remove"]'));
+
+    // The form of its name, its code and what it is lands on Settings.
+    $about = ['name' => 'Demo Shop', 'repo' => 'git@example.test:demo.git', 'description' => 'A shop.'];
+    $this->browser->submit($crawler->filter('#about form')->form($about));
+    self::assertResponseRedirects('/p/demo/settings#about');
+    $crawler = $this->browser->followRedirect();
+    self::assertSelectorTextContains('.flash--success', 'Saved.');
+    self::assertSame(['Demo Shop', 'git@example.test:demo.git', 'A shop.'], self::pick($this->cockpit->projects->get('demo'), 'name', 'repo', 'description'));
+    // What an agent is told first lands there too, and keeps its rule.
+    $this->browser->submit($crawler->filter('#first-prompt form')->form(['first_prompt' => 'Build {ticket} the demo way. {body}']));
+    self::assertResponseRedirects('/p/demo/settings#first-prompt');
+    $crawler = $this->browser->followRedirect();
+    self::assertSame('Build {ticket} the demo way. {body}', $this->cockpit->queue->firstPrompt($this->cockpit->projects->entity($demo))['text']);
+    $this->browser->submit($crawler->filter('#first-prompt form')->form(['first_prompt' => 'No ticket named.']));
+    self::assertResponseRedirects('/p/demo/settings#first-prompt');
+    $this->browser->followRedirect();
+    self::assertSelectorExists('.flash--error');
+    self::assertSame('Build {ticket} the demo way. {body}', $this->cockpit->queue->firstPrompt($this->cockpit->projects->entity($demo))['text']);
+
+    // Someone who is no admin is refused when they send what an admin sends.
+    $token = $this->formToken();
+    $before = $this->everything();
+    $sent = [
+      '/p/demo/settings/members/add' => ['person' => 'pat'],
+      '/p/demo/settings/members/remove' => ['person' => 'chad'],
+      '/p/demo/settings/jira' => ['account' => 'main', 'jira_project' => 'DEMO'],
+    ];
+    foreach ($sent as $address => $fields) {
+      $this->browser->request('POST', $address, $fields + ['_token' => $token]);
+      self::assertResponseStatusCodeSame(403, $address);
+    }
+    $this->browser->request('GET', '/projects/demo/remove');
+    self::assertResponseStatusCodeSame(403);
+    self::assertSame($before, $this->everything(), 'a refused form changed nothing');
+    // The addresses the forms had on About are not there.
+    foreach (['/p/demo/edit', '/p/demo/first-prompt', '/p/demo/members/add', '/p/demo/members/remove', '/p/demo/jira'] as $old) {
+      $this->browser->request('POST', $old, ['_token' => $token]);
+      self::assertContains($this->browser->getResponse()->getStatusCode(), [404, 405], $old);
+    }
+
+    // An admin has the forms to let in and take out, and Remove….
+    $this->browser->loginUser($admin);
+    $crawler = $this->browser->request('GET', '/p/demo/settings');
+    self::assertSame(['limits', 'about', 'first-prompt', 'facts', 'members', 'remove'], $cards($crawler));
+    self::assertContains('/p/demo/settings/members/add', $forms($crawler));
+    self::assertContains('/p/demo/settings/members/remove', $forms($crawler));
+    self::assertSame('/projects/demo/remove', $crawler->filter('#remove a.btn--danger')->attr('href'));
+    $this->browser->submit($crawler->filter('#members form[action$="/members/add"]')->form(['person' => 'pat']));
+    self::assertResponseRedirects('/p/demo/settings#members');
+    self::assertTrue($this->cockpit->people->entity('pat')->mayUse($demo));
+    $crawler = $this->browser->followRedirect();
+    $out = $crawler->filter('#members form[action$="/members/remove"]')->reduce(static fn (Crawler $form): bool => $form->filter('input[name=person]')->attr('value') === 'pat');
+    $this->browser->submit($out->form());
+    self::assertResponseRedirects('/p/demo/settings#members');
+    self::assertFalse($this->cockpit->people->entity('pat')->mayUse($demo));
+    // The page that asks once more leads back to Settings.
+    $crawler = $this->browser->request('GET', '/projects/demo/remove');
+    self::assertGreaterThan(0, $crawler->filter('a[href="/p/demo/settings"]')->count());
+  }
+
+  /**
    * A person outside the project finds no page and no form's address.
    */
   public function testPersonOutsideProjectFindsNeither(): void {
@@ -333,7 +420,7 @@ final class SettingsPagesTest extends CockpitTestCase {
     // No page that speaks of limits names the Dashboard as where they are
     // set, or the Queue page as where a project's are.
     $gone = '/sets? (them|those limits|the limits[^.]*) on (<a[^>]*>)?the Dashboard|limits[^.]*, on its Queue page|limits[^.]* (are )?set on (<a[^>]*>)?(the|its) Queue page/i';
-    foreach (['/', '/projects', '/p/demo/queue', '/p/demo/settings', '/p/demo'] as $page) {
+    foreach (['/', '/projects', '/p/demo/queue', '/p/demo/settings', '/p/demo/skills'] as $page) {
       $this->browser->request('GET', $page);
       self::assertResponseIsSuccessful();
       self::assertDoesNotMatchRegularExpression($gone, (string) $this->browser->getResponse()->getContent(), $page);

@@ -115,11 +115,12 @@ files out and keeps the database volume.
 | **Vault** | keeps passwords and other secrets sealed, their own and nobody else's: no other person, an admin included, and no seat, tool or command reads an item or learns the vault password. Sets a vault password the first time, which is its own and not the one they sign in with, at least 12 characters, kept nowhere: lose it and what the vault holds is lost. Then sees their items by name with the date each was added, and never a value; adds one, a name and a value, which is sealed as it is saved and needs no vault password; shows one or removes one by typing the vault password, every time; changes the vault password. A shown value is in the answer to that one request, which no cache keeps. A removed item's row is deleted. A name is not encrypted, so it is no place for a secret |
 | **Tickets** | the list, which the page opens on, or the board, a tab away at `?view=board`; files a ticket; on a ticket: reads it, moves it, hands it to a seat, says which tickets it waits on, comments, sees its runs, its diff and its history, and under the comments the questions open on it, from its sessions and its runs: each one's first words, who asked and how long ago, and a link that lands on its answer form on the Questions page, or one line that none is open; removes it. In a project that reads Jira ([Tickets from Jira](#tickets-from-jira)) the page says which Jira project is read and when it last was, has *Read from Jira now* where *New ticket* was, and a ticket has *Open in Jira* where *Edit* was |
 | **Queue** | sees in one line what starts next and why, or why nothing does; arranges the ready tickets; sees what each is missing before it may start; holds the queue and releases it; sees how many are being worked and what today has cost against the project's limits, which are set on its Settings page |
-| **Settings** | a project's own, the last link of its bar, at `/p/<project>/settings`: sets the project's two limits, how many of its tickets are worked at once and what a day may cost, and sees who last changed them. What is set there is that project's and no other's; the cockpit has no Settings page for all projects |
+| **Skills** | a project's own, where About was in its bar, at `/p/<project>/skills`; `/p/<project>` leads there. Three things and nothing else. What an agent is told in the project: its `AGENTS.md` and its `CLAUDE.md`, those at its root, each as the project last sent it, in a plain box of text. A person changes the text and saves, and the cockpit keeps the edit with who saved it and when; it writes nothing into the project. The page then says the edit is not in the project yet, shows the lines it adds and removes against the project's file, and names the command and the link that give the edit's text ([A project's Skills page](#a-projects-skills-page)). Withdraws a waiting edit, and sees under each file the edits it had and what became of each. Its hooks: those in its `.claude/settings.json`, in the file's order, each with the event it fires on, what it matches, its kind and its command or prompt, and nothing else of that file. Its skills and commands, each with its name and what it says of itself, and a link to the file. The hooks, the skills and the commands are read there and not changed |
+| **Settings** | a project's own, the last link of its bar, at `/p/<project>/settings`: a card for each thing that is set. Its two limits, how many of its tickets are worked at once and what a day may cost, and who last changed them. Its name, where its code is and what it is. What an agent is told as it starts a ticket (the cockpit's own words until the project has its own). Its facts, from `droost brief`, to read. Who is in it, each with who let them in and when; an admin lets a person in there and takes one out. When the cockpit's environment names a Jira account, an admin sets there that the project's tickets are read from Jira, or stops it. An admin removes the project from there. What is set there is that project's and no other's; the cockpit has no Settings page for all projects |
 | **Runs** | sees each run's phase, attempts and failing gates, and every event with its whole record. A gate is failing when its verdict stops a phase (droost's `failed`, `error-tool-missing` and `error-tool-failed`, the workflow's `failed` and `did_not_run`) or is one the cockpit does not know; one that is `off`, `waived`, `reported`, `skipped-no-site` or `skipped`, or passed, is not. An attempt's line names the failing gates and counts the others by verdict: `code, attempt 1: failing phpcs, phpstan; 1 passed, 6 off` |
 | **Specs** | writes and edits specs; every change is a revision; compares revisions; approves; retires one, or removes one made by mistake. A droost run's spec is listed here under its ticket's key once it was kept ([Specs, and diffs](#specs-and-diffs)), and its page names that ticket; with no spec yet the page says where a run's spec comes from and names `spec:read` |
 | **Knowledge** | searches what seats and people wrote down, the specs and the project's documents; writes an entry. The project's wiki pages are on a card of their own, "Wiki", each by its title and with when it was read; the project's other files are under "The project's documents". A wiki page opens with its title, its path, when it was read and the date droost wrote on it, and its text as Markdown, without the block droost writes at its head. The search finds a wiki page by its words and names it by its title, and the kind `wiki` finds wiki pages only |
-| **Projects** | the projects they are in. On a project's About page: its facts, documents and seats, and who is in it, each with who let them in and when; sets what an agent is told as it starts a ticket (the cockpit's own words until the project has its own). An admin lets a person in there, and takes one out, and removes the project. When the cockpit's environment names a Jira account, an admin sets there that the project's tickets are read from Jira, or stops it. On the Projects page itself an admin adds a project and sets the limits over all projects |
+| **Projects** | the projects they are in, each with its tickets counted by state; a project's name opens its Skills page. An admin adds a project there and sets the limits over all projects. What is set for one project is on its Settings page |
 | **People** | for an admin: everyone who can sign in, the name they sign in with, whether they are an admin, which projects they are in and when they last signed in; resets someone else's password, which the cockpit makes and shows once |
 | **Extensions** | what is plugged in to this cockpit, the components of a page and the sources of a chart among it: each component with its name and its class, marked when it is not the cockpit's own, and marked not used when the cockpit's own has its name. An extension that is for projects is listed under its title with its classes and, for each project, whether it is on, who last changed that and when; an admin turns it on for a project there, and off |
 | **Your account** | reached from your name in the top bar: the apps you let in (each connection's app, its seat, when it was let in and last used), and ends one; changes your own password, after giving the one you have |
@@ -180,7 +181,7 @@ logged under their name.
 
 **A person sees the projects they are let into**, and no other. A person
 who was just added is in none: an admin lets them into a project on its
-About page, under *Who is in it*, or on the host with
+Settings page, under *Who is in it*, or on the host with
 `ddev cockpit member:add <project> <name>`; `member:remove` takes them out,
 and `member:list <project>` prints who is in it and who let each in. Either
 holds from the person's next click, without their signing in again. Being
@@ -423,7 +424,7 @@ who uses the cockpit can point it at another host. An address that is not
 redirect is not followed; and an address on a private network (a host that
 resolves to a loopback, link-local or private address) is not asked.
 
-**A project turns it on.** An admin, on the project's About page (the card
+**A project turns it on.** An admin, on the project's Settings page (the card
 *Tickets from Jira*: the account by name, and the Jira project's key), or
 whoever runs the cockpit:
 
@@ -598,6 +599,57 @@ Each document says when it was last read, whether or not its text had
 changed, so a page that says an hour was read an hour ago. To keep a
 project's wiki current the command is run again: by hand, or by a timer of
 whoever runs the cockpit. The cockpit has no timer of its own for it.
+
+## A project's Skills page
+
+The page shows what the project last sent, so the project sends it first.
+`cockpit project:sync <project> <its directory>` (with the add-on:
+`ddev cockpit project:sync`) keeps the project's own files as documents:
+`AGENTS.md`, `CLAUDE.md`, `README.md` and droost's lever file at its root,
+the text files under `droost/wiki`, `droost/intake` and `docs`, and the
+project's Claude files: `.claude/settings.json`, each
+`.claude/skills/<name>/SKILL.md` and each `.md` file under
+`.claude/commands/`. It keeps no other file under `.claude`
+(`settings.local.json` is a person's own) and nothing under `.claude`
+that is reached through a symlink. A file that is gone from the project is
+gone from the cockpit after the next sync. `.claude/settings.json` is kept
+whole, as any document is: the Skills page lists its hooks and nothing else
+of it, and the Knowledge page and `document_read` give the file.
+
+**An edit is kept, and a person puts it into the project.** A person in the
+project changes `AGENTS.md` or `CLAUDE.md` in the box on the Skills page and
+saves. The cockpit keeps the edit: the whole text, who saved it, when, and
+which text of the file it was written against. It writes to no checkout, and
+an agent is told the file, never the edit: `document_read` and the Knowledge
+page go on answering the file as the project sent it. The edit reaches the
+file by one command, run where the project's checkout is:
+
+```bash
+cockpit project:edited <project> AGENTS.md > AGENTS.md
+# with the add-on, in the project:
+ddev cockpit project:edited AGENTS.md > AGENTS.md
+git diff AGENTS.md      # look at it, then commit it
+ddev cockpit project:sync
+```
+
+`project:edited` prints the waiting edit's text, byte for byte and nothing
+else, and exits 0; it writes no file itself, the shell does. When no edit
+waits for the file it prints nothing, says so on stderr and exits 1. The
+page's link *download the edit's text* answers the same bytes. Once the
+project sends the file with exactly the edit's text, the page says the edit
+is in the project and since when, and no edit waits. If the project sends
+another text meanwhile, the edit still waits, the page says the project's
+file changed after the edit was written, and the lines shown are against the
+file as it is now.
+
+A save is refused, and keeps nothing, when the text is the project's file
+unchanged, when it is over 1 MiB, when the file is not `AGENTS.md` or
+`CLAUDE.md` at the project's root, when the project has not sent that file,
+and when another edit of the file was saved after the form was opened: that
+refusal names who saved it and leaves what was typed in the box. A later
+edit replaces the one that waits; a person in the project withdraws one.
+Only a person writes or withdraws an edit: no tool does either, and the rule
+refuses a seat.
 
 ## The MCP tools
 
@@ -861,6 +913,7 @@ The exceptions are one list, in the check, each with its reason:
 | `deciding` | approving a spec, accepting a ticket as done | they are the person's decisions. `spec_mark` and `ticket_move` record their word; no seat decides for them |
 | `credentials` | signing in and out, a person's own password, letting an app in, ending its connection | they prove who a person is: a seat that could do them could become a person |
 | `removing` | removing a ticket, a spec, a page, a to-do or a project | a person removes, from a page that asks once more; the rule refuses every actor that is not a person |
+| `told` | writing an edit of a project's `AGENTS.md` or `CLAUDE.md` on its Skills page, and withdrawing one | what an agent is told is a person's to change: the rule refuses every actor that is not a person, and a person puts the edit into the checkout themselves |
 | `browser` | turning to another project | it changes only what that person's browser has open; a tool names its project in each call |
 | `program` | `/mcp`, `/work-items/v1`, `/oauth/token` | not a page: a program calls it with a seat's token |
 
@@ -1341,7 +1394,7 @@ workflow/bin/workflow relay --all
 `setup` makes the project, its agent seat and the seat's token, which it
 writes to `workflow/state/cockpit.env` (ignored by git); run again, it
 writes over the old line. An admin sees the project at once; anyone else
-is let in on its About page or with `cockpit member:add`. After a ticket is
+is let in on its Settings page or with `cockpit member:add`. After a ticket is
 moved or filed in the files, the fourth command brings the cockpit's copy
 up to date. Under ddev on macOS the env file can take a moment to appear on
 the host after `setup` writes it in the container.
@@ -1365,6 +1418,17 @@ the host after `setup` writes it in the container.
   for want of a Playwright setup, TICKET-61); the answers on record and the
   stuck-session watch with a live agent (TICKET-44); and the add-on
   installed over 0.3.0 in a project under git (TICKET-45).
+- **Writing an edit into a checkout.** A person's edit of `AGENTS.md` or
+  `CLAUDE.md` is kept by the cockpit and put into the project by a person,
+  with `cockpit project:edited` ([A project's Skills
+  page](#a-projects-skills-page)). The cockpit writes it into no checkout,
+  and tells no supervisor to: the add-on mounts the project read-only, and a
+  cockpit that stands alone has no checkout. No tool writes an edit.
+- **Changing a hook, a skill or a command on a page.** The Skills page reads
+  them from what the project sent. Only the two files at a project's root
+  have an edit: not a nested `CLAUDE.md`, not a `SKILL.md`, and not a file
+  the project does not have. What is not the project's is not shown: a
+  person's own `~/.claude`, a plugin's, `.claude/settings.local.json`.
 - **Judging what a question means.** An answer on record is given by itself
   to the same words only, and offered to a question whose words are near.
   Nothing judges meaning: a question that means the same in other words

@@ -311,7 +311,7 @@ final class JiraTest extends CockpitTestCase {
     $this->cockpit->tickets->create($project, 'Fix the footer', 'bug');
     $this->browser->loginUser($this->person('admin', 'Ada', TRUE));
 
-    foreach (['/p/demo', '/p/demo/tickets', '/p/demo/tickets/TICKET-1'] as $path) {
+    foreach (['/p/demo/settings', '/p/demo/tickets', '/p/demo/tickets/TICKET-1'] as $path) {
       $page = $this->page($path);
       self::assertSame(200, $page['status'], $path);
       self::assertStringNotContainsStringIgnoringCase('jira', $page['html'], $path);
@@ -346,7 +346,7 @@ final class JiraTest extends CockpitTestCase {
     $this->shop(FALSE);
     $this->browser->loginUser($this->person('admin', 'Ada', TRUE));
 
-    $this->browser->request('GET', '/p/shop');
+    $this->browser->request('GET', '/p/shop/settings');
     self::assertSelectorExists('#jira select[name="account"] option[value="main"]');
     $this->browser->submitForm('Read its tickets from Jira', ['account' => 'main', 'jira_project' => 'SHOP']);
     $this->browser->followRedirect();
@@ -376,9 +376,9 @@ final class JiraTest extends CockpitTestCase {
 
     // A person who is no admin: the page, and the rule under it.
     $this->browser->loginUser($member);
-    $page = $this->page('/p/shop');
+    $page = $this->page('/p/shop/settings');
     self::assertStringNotContainsStringIgnoringCase('jira', $page['html'], 'a member is shown no setting');
-    $this->browser->request('POST', '/p/shop/jira', ['account' => 'main', 'jira_project' => 'SHOP']);
+    $this->browser->request('POST', '/p/shop/settings/jira', ['account' => 'main', 'jira_project' => 'SHOP']);
     self::assertSame(403, $this->browser->getResponse()->getStatusCode());
     $only = '403 only an admin says where a project\'s tickets are read from.';
     self::assertSame($only, self::refusal(fn () => $this->cockpit->jira->set('shop', 'main', 'SHOP', $member)));
@@ -433,7 +433,7 @@ final class JiraTest extends CockpitTestCase {
       }
     }
     $this->browser->loginUser($this->person('admin', 'Ada', TRUE));
-    $fields = $this->browser->request('GET', '/p/shop')->filter('#jira input, #jira select, #jira textarea')->each(static fn ($field): string => (string) $field->attr('name'));
+    $fields = $this->browser->request('GET', '/p/shop/settings')->filter('#jira input, #jira select, #jira textarea')->each(static fn ($field): string => (string) $field->attr('name'));
     self::assertSame(['_token', 'account', 'jira_project'], $fields);
     self::assertSame([], self::jira()->asked);
   }
@@ -899,7 +899,7 @@ final class JiraTest extends CockpitTestCase {
       $this->browser->submitForm('Read from Jira now');
       $this->browser->followRedirect();
       self::assertNoSecret((string) $this->browser->getResponse()->getContent(), $way . ': the tickets page after the button');
-      foreach (['/p/shop', '/p/shop/tickets', '/p/shop/tickets/SHOP-1', '/p/shop/tickets/SHOP-1?tab=history'] as $path) {
+      foreach (['/p/shop/settings', '/p/shop/tickets', '/p/shop/tickets/SHOP-1', '/p/shop/tickets/SHOP-1?tab=history'] as $path) {
         self::assertNoSecret($this->page($path)['html'], $way . ': ' . $path);
       }
       $said = $this->cockpit(['project:jira', 'shop']);
@@ -1030,7 +1030,7 @@ final class JiraTest extends CockpitTestCase {
     self::assertSame([0, $said], [$off['exit'], $off['out']]);
     self::assertSame(2, $this->rows('tickets', $project), 'the tickets stay');
     $this->browser->loginUser($this->member('mel', 'Mel', 'shop'));
-    foreach (['/p/shop', '/p/shop/tickets'] as $path) {
+    foreach (['/p/shop/settings', '/p/shop/tickets'] as $path) {
       self::assertStringNotContainsStringIgnoringCase('jira', $this->page($path)['html'], $path);
     }
     $crawler = $this->browser->request('GET', '/p/shop/tickets/SHOP-1');
@@ -1098,7 +1098,7 @@ final class JiraTest extends CockpitTestCase {
     // An admin turns it off on the page too.
     $this->cockpit->jira->set('shop', 'main', 'SHOP', new Operator());
     $this->browser->loginUser($this->person('admin', 'Ada', TRUE));
-    $this->browser->request('GET', '/p/shop');
+    $this->browser->request('GET', '/p/shop/settings');
     $this->browser->submitForm('Stop reading Jira');
     $this->browser->followRedirect();
     self::assertSelectorTextContains('.flash--success', 'Shop no longer reads its tickets from Jira. They stay, as ordinary tickets.');
@@ -1145,12 +1145,12 @@ final class JiraTest extends CockpitTestCase {
     $actions = array_column($without['actions'], NULL, 'route');
 
     self::assertSame([], $without['problems']);
-    self::assertSame([[], ['project:jira'], '', ''], self::pick($actions['cockpit_project_jira'] ?? NULL, 'tools', 'commands', 'except', 'ticket'));
+    self::assertSame([[], ['project:jira'], '', ''], self::pick($actions['cockpit_settings_jira'] ?? NULL, 'tools', 'commands', 'except', 'ticket'));
     self::assertSame([['jira_read'], ['jira:read'], '', ''], self::pick($actions['cockpit_tickets_jira_read'] ?? NULL, 'tools', 'commands', 'except', 'ticket'));
     self::assertSame(['jira_read' => 'no COCKPIT_JIRA_<NAME>_SITE, _USER and _TOKEN'], self::dig($actions, 'cockpit_tickets_jira_read', 'off'));
     $printed = $this->cockpit(['actions']);
     self::assertSame(0, $printed['exit']);
-    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/jira +cockpit project:jira$#m', $printed['out']);
+    self::assertMatchesRegularExpression('#^POST +/p/\{project\}/settings/jira +cockpit project:jira$#m', $printed['out']);
     self::assertMatchesRegularExpression('#^POST +/p/\{project\}/tickets/jira-read +tool jira_read \(turned off: no COCKPIT_JIRA_<NAME>_SITE, _USER and _TOKEN\); cockpit jira:read$#m', $printed['out']);
 
     // With an account the tool is there, and nothing is said to be off.

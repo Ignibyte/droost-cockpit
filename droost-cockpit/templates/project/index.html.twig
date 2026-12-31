@@ -22,7 +22,7 @@
       </div>
     {% else %}
       {# The same words whether the cockpit has projects or none: what a person is not in is not there. #}
-      {{ is_granted('ROLE_ADMIN') ? ui.empty('No project yet.') : ui.empty('You are in no project yet.', 'An admin lets you into one, on the project\'s About page.') }}
+      {{ is_granted('ROLE_ADMIN') ? ui.empty('No project yet.') : ui.empty('You are in no project yet.', 'An admin lets you into one, on the project\'s Settings page.') }}
     {% endif %}
     {% if is_granted('ROLE_ADMIN') %}
       <form class="card form" method="post" action="{{ path('cockpit_project_add') }}">

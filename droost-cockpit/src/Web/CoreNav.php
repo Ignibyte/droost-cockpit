@@ -48,8 +48,8 @@ final class CoreNav implements NavProviderInterface {
       yield new NavItem('Runs', 'cockpit_runs', $in, 'runs', $project->name, 10, NULL, 'cockpit_run');
       yield new NavItem('Specs', 'cockpit_specs', $in, 'specs', $project->name, 20, NULL, 'cockpit_spec');
       yield new NavItem('Knowledge', 'cockpit_knowledge', $in, 'knowledge', $project->name, 30, NULL, 'cockpit_knowledge');
-      yield new NavItem('About', 'cockpit_project', $in, 'settings', $project->name, 40, NULL, 'cockpit_project_');
-      // Its own icon: About has `settings` until it is given another.
+      // Where About was. `/p/<project>` leads there.
+      yield new NavItem('Skills', 'cockpit_skills', $in, 'skills', $project->name, 40, NULL, 'cockpit_skills');
       yield new NavItem('Settings', 'cockpit_settings', $in, 'gear', $project->name, 50, NULL, 'cockpit_settings');
     }
     yield new NavItem('Projects', 'cockpit_projects', [], 'projects', 'Cockpit', 0);

@@ -102,7 +102,7 @@
           <div class="card__header"><div class="card__title">Limits</div></div>
           <div class="card__body stack" id="queue-limits">
             <p class="field__help">{{ limits.at_once ? limits.at_once ~ ' ticket' ~ (limits.at_once == 1 ? '' : 's') ~ ' at once' : 'One ticket for each agent at once and no other limit' }}, and {{ limits.day_budget_usd is not null ? '$' ~ limits.day_budget_usd|number_format(2) ~ ' a day' : 'any cost a day' }}. They are set on <a href="{{ path('cockpit_settings', {project: project.slug}) }}#limits">the project's Settings page</a>.</p>
-            <p class="field__help">What an agent is told as it starts a ticket is set on <a href="{{ path('cockpit_project', {project: project.slug}) }}#first-prompt">the project's page</a>.</p>
+            <p class="field__help">What an agent is told as it starts a ticket is set on <a href="{{ path('cockpit_settings', {project: project.slug}) }}#first-prompt">the project's Settings page</a>.</p>
           </div>
         </div>
         <div class="card">

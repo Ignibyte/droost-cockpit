@@ -235,14 +235,15 @@ A `NavItem`'s icon is a name from `templates/_icons.html.twig`: `dashboard`,
 `tickets`, `queue`, `up`, `down`, `top`, `board`, `runs`, `questions`,
 `agents`, `specs`, `knowledge`, `scratchpad`, `research`, `pages`, `todo`,
 `vault`, `projects`,
-`activity`, `extensions`, `settings`, `user`, `logout`, `plus`, `check`,
+`activity`, `extensions`, `settings`, `skills`, `gear`, `user`, `logout`,
+`plus`, `check`,
 `x`, `clock`, `alert`, `diff`, `link`, `search`, `chevron-right`,
 `chevron-down`, `sun`, `moon`, `menu`, `external`, `edit`, `play`,
 `pause`, `refresh`, `copy`, `contrast`, `names`, `default`. The cockpit's
 own entries use `dashboard`, `questions`, `agents`,
 `pages`, `todo`, `vault`, `projects`, `user`,
 `extensions`, `tickets`,
-`queue`, `runs`, `specs`, `knowledge` and `settings`, each once: two
+`queue`, `runs`, `specs`, `knowledge`, `skills` and `gear`, each once: two
 entries with one icon are hard to tell apart.
 A `NavItem` that names none gets `link`. A name the template does not have
 draws `default`, a rounded square with a dot, and is never left blank. An
@@ -450,7 +451,8 @@ public function freeze(Request $request, string $project): Response {
 
 The exceptions are the cockpit's, in `Droost\Cockpit\Web\Actions::EXCEPTIONS`,
 each with its reason: `vault`, `answering`, `deciding`, `credentials`,
-`removing`, `browser` (it changes only what a person's browser has open)
+`removing`, `told` (what an agent is told in a project is a person's to
+change), `browser` (it changes only what a person's browser has open)
 and `program` (an address a program calls with a seat's token, not a
 page). An extension names one of them and cannot add one: an action of
 yours that fits none gets a tool or a command.

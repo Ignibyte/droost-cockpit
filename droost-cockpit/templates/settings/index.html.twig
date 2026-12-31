@@ -33,6 +33,134 @@
         </form>
       </div>
     {% endblock %}
-    {% block settings_more %}{% endblock %}
+    {% block settings_more %}
+      <div class="card" id="about">
+        <div class="card__header"><div class="card__title">The project</div><div class="card__actions muted"><span class="mono">{{ project.slug }}</span> · tickets are {{ project.ticketPrefix }}-&lt;n&gt;</div></div>
+        <form class="card__body stack" method="post" action="{{ path('cockpit_settings_about', {project: project.slug}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('project') }}">
+          <div class="field"><label class="field__label" for="name">Name</label><input class="input" id="name" name="name" value="{{ project.name }}" required></div>
+          <div class="field"><label class="field__label" for="repo">Where its code is</label><input class="input" id="repo" name="repo" value="{{ project.repo }}"></div>
+          <div class="field"><label class="field__label" for="description">What it is</label><textarea class="textarea" id="description" name="description" rows="4">{{ project.description }}</textarea></div>
+          <div class="form__actions"><button class="btn" type="submit">Save</button></div>
+        </form>
+      </div>
+      <div class="card" id="first-prompt">
+        <div class="card__header">
+          <div class="card__title">What an agent is told first</div>
+          <div class="card__actions muted">{% if first.default %}the cockpit's own words{% else %}this project's own{% if first.set_by %}, set by {{ first.set_by }}{% endif %}{% endif %}</div>
+        </div>
+        <form class="card__body stack" method="post" action="{{ path('cockpit_settings_first_prompt', {project: project.slug}) }}">
+          <input type="hidden" name="_token" value="{{ csrf_token('project') }}">
+          <div class="field">
+            <label class="visually-hidden" for="first_prompt">What an agent is told first</label>
+            <textarea class="textarea mono" id="first_prompt" name="first_prompt" rows="9" maxlength="{{ first_most }}" required>{{ first.text }}</textarea>
+            <div class="field__help">The queue gives these words to an agent with each ticket it starts. <code>{ticket}</code>, <code>{title}</code> and <code>{body}</code> are filled in from the ticket; <code>{ticket}</code> has to be there. What is true of every ticket in this project (how droost is started here, what never to touch) belongs here or in its <code>AGENTS.md</code>.</div>
+          </div>
+          <div class="form__actions">
+            <button class="btn" type="submit">Save</button>
+            {% if not first.default %}<button class="btn btn--ghost" type="submit" name="default" value="1" formnovalidate data-confirm="Go back to the cockpit's own words? This project's are not kept.">Use the cockpit's own words</button>{% endif %}
+          </div>
+        </form>
+      </div>
+      <div class="card" id="facts">
+        <div class="card__header"><div class="card__title">Facts</div><div class="card__actions muted">from droost brief, and what a manager adds</div></div>
+        <div class="card__body">
+          {% if project.facts %}
+            <dl class="meta">
+              {% for name, value in project.facts %}
+                <div class="meta__row"><dt>{{ {php: 'PHP', facts_as_of: 'Facts as of'}[name] ?? name|label }}</dt><dd>{% if value is iterable %}{% if value|length <= 12 and value|filter(v => v is iterable)|length == 0 %}<div class="pill-list">{% for k, v in value %}<span class="pill">{{ k matches '/^\\d+$/' ? v : k ~ ': ' ~ v }}</span>{% endfor %}</div>{% else %}<details><summary class="muted">{{ value|length }} entries</summary><pre class="code-block">{{ value|pretty_json }}</pre></details>{% endif %}{% else %}{{ value is same as(true) ? 'yes' : (value is same as(false) ? 'no' : value) }}{% endif %}</dd></div>
+              {% endfor %}
+            </dl>
+          {% else %}
+            {{ ui.empty('No facts yet.', 'cockpit project:sync with droost gives the Drupal and PHP versions, the custom code and the house rules.') }}
+          {% endif %}
+        </div>
+      </div>
+      <div class="card" id="members">
+        <div class="card__header"><div class="card__title">Who is in it</div></div>
+        <div class="card__body stack">
+          {% for member in members %}
+            <div class="row member">
+              <div>
+                <div>{{ member.user.actorName }} <span class="muted">signs in as</span> <span class="mono">{{ member.user.username }}</span>{% if member.user.isAdmin %} <span class="badge badge--muted">admin</span>{% endif %}</div>
+                <div class="muted">let in by {{ member.addedBy }}, <span title="{{ member.addedAt|when }}">{{ member.addedAt|ago }}</span></div>
+              </div>
+              {% if is_granted('ROLE_ADMIN') %}
+                <span class="spacer"></span>
+                <form method="post" action="{{ path('cockpit_settings_member_remove', {project: project.slug}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('members') }}">
+                  <input type="hidden" name="person" value="{{ member.user.username }}">
+                  <button class="btn btn--small" type="submit" data-confirm="Take {{ member.user.actorName }} ({{ member.user.username }}) out of {{ project.name }}?{{ member.user.isAdmin ? ' As an admin they still see it.' : ' Its pages are not there for them from then on.' }}">Take out</button>
+                </form>
+              {% endif %}
+            </div>
+          {% else %}
+            <p class="muted">Nobody was let in yet.</p>
+          {% endfor %}
+          <p class="muted" id="members-admins">{% if admins %}An admin is in every project: {% for admin in admins %}{{ admin.actorName }}{{ not loop.last ? ', ' }}{% endfor %}.{% else %}An admin is in every project. The cockpit has none yet.{% endif %}</p>
+          {% if is_granted('ROLE_ADMIN') %}
+            {% if outside %}
+              <form class="form form--inline" method="post" action="{{ path('cockpit_settings_member_add', {project: project.slug}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('members') }}">
+                <label class="visually-hidden" for="member-person">Person</label>
+                <select class="select" id="member-person" name="person">
+                  {% for person in outside %}<option value="{{ person.username }}">{{ person.actorName }} ({{ person.username }})</option>{% endfor %}
+                </select>
+                <button class="btn" type="submit">Let in</button>
+              </form>
+            {% else %}
+              <p class="muted">Everyone who can sign in is in it. A person is added on the host: <code class="nowrap">cockpit user:add</code>.</p>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+      {% if jira or jira_accounts %}
+        <div class="card" id="jira">
+          <div class="card__header"><div class="card__title">Tickets from Jira</div></div>
+          <div class="card__body stack">
+            {% if jira %}
+              <p>Its tickets are read from the Jira project <span class="mono">{{ jira.project }}</span>{% if jira.site %} at <span class="mono">{{ jira.site }}</span>{% endif %}, with the account <span class="mono">{{ jira.account }}</span>{% if jira.set_by %}, set by {{ jira.set_by }}{% endif %}. {% if jira.read_at %}Last read <span title="{{ jira.read_at|when }}">{{ jira.read_at|ago }}</span>.{% else %}Not read yet.{% endif %}</p>
+              {% if jira.error %}<p class="muted">The last read failed, <span title="{{ jira.failed_at|when }}">{{ jira.failed_at|ago }}</span>: {{ jira.error }}</p>{% endif %}
+            {% endif %}
+            {% if is_granted('ROLE_ADMIN') %}
+              {% if jira_accounts %}
+                <form class="form" method="post" action="{{ path('cockpit_settings_jira', {project: project.slug}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('project-jira') }}">
+                  <div class="field">
+                    <label class="field__label" for="jira-account">Account</label>
+                    <select class="select" id="jira-account" name="account">
+                      {% for name in jira_accounts %}<option value="{{ name }}"{{ jira and jira.account == name ? ' selected' }}>{{ name }}</option>{% endfor %}
+                    </select>
+                    <div class="field__help">An account is three lines of the cockpit's environment, by its name. Its site, user and token are set there and are not shown here.</div>
+                  </div>
+                  <div class="field">
+                    <label class="field__label" for="jira-project">Jira project's key</label>
+                    <input class="input mono" id="jira-project" name="jira_project" value="{{ jira ? jira.project : project.ticketPrefix }}" required>
+                    <div class="field__help">A ticket keeps its own key, so this is the project's ticket prefix, {{ project.ticketPrefix }}.</div>
+                  </div>
+                  <div class="form__actions"><button class="btn" type="submit">{{ jira ? 'Save' : 'Read its tickets from Jira' }}</button></div>
+                </form>
+              {% endif %}
+              {% if jira %}
+                <form method="post" action="{{ path('cockpit_settings_jira', {project: project.slug}) }}">
+                  <input type="hidden" name="_token" value="{{ csrf_token('project-jira') }}">
+                  <input type="hidden" name="off" value="1">
+                  <button class="btn btn--ghost" type="submit" data-confirm="Stop reading {{ project.name }}'s tickets from Jira? They stay, as ordinary tickets.">Stop reading Jira</button>
+                </form>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+      {% if is_granted('ROLE_ADMIN') %}
+        <div class="card" id="remove">
+          <div class="card__header"><div class="card__title">Remove the project</div></div>
+          <div class="card__body stack">
+            <p class="muted">An admin's. A page asks once more and says what goes and what stays.</p>
+            <div><a class="btn btn--ghost btn--danger" href="{{ path('cockpit_project_remove', {project: project.slug}) }}">Remove…</a></div>
+          </div>
+        </div>
+      {% endif %}
+    {% endblock %}
   </div>
 {% endblock %}

@@ -45,6 +45,7 @@ final class Actions {
     'deciding' => 'Approving a spec or a plan and accepting a ticket as done are the person\'s decisions. The tool named beside it records their word; no seat decides for them.',
     'credentials' => 'Signing in and out, a person\'s own password, letting an app in and ending its connection prove who a person is: a seat that could do them could become a person.',
     'removing' => 'A person removes, from a page that asks once more. The rule refuses every actor that is not a person, so no tool removes.',
+    'told' => 'What an agent is told is a person\'s to change. A person writes an edit of a project\'s AGENTS.md or CLAUDE.md on its Skills page, or withdraws one; the rule refuses every actor that is not a person, so no tool does either, and a person puts the edit into the checkout themselves.',
     'browser' => 'It changes only which project this person\'s browser has open, and keeps nothing: a tool names its project in each call.',
     'program' => 'It is not a page: a program calls it with a seat\'s token (the MCP endpoint, the work-items API, an app\'s sign-in).',
   ];
